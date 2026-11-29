@@ -91,6 +91,19 @@ For Sulong, `bazel-graph --cmake-tests` includes source cases, variants, referen
 
 An exact mx test property such as `<path:PROVIDER_JAR>` resolves through the imported JAR index. Use `--test-data SUITE:PROJECT=LABEL` to give a discovered JUnit target a runtime tool or fixture. A matching `--test-jvm-flag` can refer to that input with Bazel's `$(rootpath LABEL)`.
 
+### Native projects that write their own Ninja manifest
+
+Some suites compute a native build in Python: their `NinjaProject` subclass writes the Ninja manifest for each target. The exporter runs that generator for each target platform of the registered C/C++ toolchains and records the compile and archive edges. Gazelle emits an `mx_ninja_project`, which declares one `mx_ninja_archive` per static archive and platform. Each archive replays the recorded compile edges, with their include order and compiler flags, on the Bazel toolchain. Shared libraries in such manifests are not lowered yet. Suite extensions may log to standard output while mx loads them, so write the graph with `--graph-out FILE`.
+
+## Build a standalone mx suite
+
+`tools/generate-suite` generates the BUILD overlay of a suite that lives outside Graal from its mx metadata. The `mx_suite` extension in `//mx:suites.bzl` applies the overlay to a pinned archive or, with `RULES_MX_SUITE_<NAME>`, to a local checkout. The first such lane builds the Shenandoah and G1 libraries of elide-dev/labs-openjdk. [Building the SubstrateVM GC libraries](labs_openjdk/README.md)
+
+```sh
+bazelisk build @labs_openjdk//:hotspot/libshenandoahgc-cr.a @labs_openjdk//:SVM_SHENANDOAHGC
+tools/generate-suite labs_openjdk --check
+```
+
 ## Annotation processors
 
 For each mx-declared processor distribution, the exporter uses mx's resolved service-provider list and emits one native `java_plugin` per processor class. A processed project becomes a rules_java `java_library` with explicit plugins. Bazel runs the processors on its execution platform and exposes generated API to downstream Java compilations. Processor implementation projects and ordinary consumers still use `elide_java_library`.

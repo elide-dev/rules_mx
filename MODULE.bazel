@@ -229,3 +229,13 @@ libffi(
     dev_dependency = True,
     lock = "//graal:libffi.json",
 )
+
+# elide-dev/labs-openjdk's substratevm-gcs suite: the HotSpot GC libraries for SubstrateVM.
+# tools/generate-suite labs_openjdk regenerates the overlay; see labs_openjdk/README.md.
+mx_suite = use_extension("//mx:suites.bzl", "mx_suite", dev_dependency = True)
+mx_suite.archive(
+    name = "labs_openjdk",
+    patches = ["//labs_openjdk:substratevm-gcs.patch"],
+    pin = "//labs_openjdk:source.json",
+)
+use_repo(mx_suite, "labs_openjdk")

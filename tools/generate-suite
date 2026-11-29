@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Generate the BUILD overlay of a standalone mx suite with mx and Gazelle.
+
+A lane is a directory with two files:
+
+  source.json  the pinned source archive: urls, sha256, strip_prefix (and optional commit metadata)
+  suite.json   {"suite": NAME, "suite_dir": PATH-IN-SOURCE, "export_args": [...]}
+
+The generator stages a copy of the source, runs `mx bazel-buildfile --gazelle --all` on the
+suite and Gazelle on the graph, and writes every generated BUILD file as LANE/NAME.patch. The
+mx_suite module extension (//mx:suites.bzl) applies that patch to the pinned archive or to a
+local checkout.
+"""
+
+import argparse
+import difflib
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tarfile
+import tempfile
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+IGNORED = ("BUILD", "BUILD.bazel", "MODULE.bazel", "MODULE.bazel.lock", "WORKSPACE", "WORKSPACE.bazel",
+           ".git", "mxbuild", "__pycache__", "bazel-*")
+
+
+def bazel(command):
+    return [os.environ.get("RULES_MX_GRAPH_BAZEL", "bazelisk"), command]
+
+
+def fetch(pin, directory):
+    archive = directory / "source.tar.gz"
+    request = urllib.request.Request(pin["urls"][0], headers={"User-Agent": "rules_mx-generate-suite"})
+    digest = hashlib.sha256()
+    with urllib.request.urlopen(request) as response, archive.open("wb") as out:
+        while chunk := response.read(1 << 20):
+            digest.update(chunk)
+            out.write(chunk)
+    if pin.get("sha256") and digest.hexdigest() != pin["sha256"]:
+        sys.exit(f"{pin['urls'][0]} has SHA-256 {digest.hexdigest()}, expected {pin['sha256']}")
+    with tarfile.open(archive) as tar:
+        tar.extractall(directory / "source", filter="data")
+    archive.unlink()
+    return directory / "source" / pin["strip_prefix"]
+
+
+def overlay(stage):
+    patch = []
+    for build in sorted(stage.rglob("BUILD.bazel")):
+        path = build.relative_to(stage).as_posix()
+        patch.append(f"diff --git a/{path} b/{path}\nnew file mode 100644\n")
+        patch.extend(difflib.unified_diff([], build.read_text().splitlines(True), fromfile="/dev/null", tofile="b/" + path))
+    return "".join(patch)
+
+
+def emit(path, text, check):
+    if not check:
+        path.write_text(text)
+        return
+    current = path.read_text() if path.exists() else ""
+    if current != text:
+        sys.stderr.writelines(difflib.unified_diff(
+            current.splitlines(True), text.splitlines(True), fromfile=str(path), tofile=str(path) + " (regenerated)", n=2))
+        sys.exit(f"{path.relative_to(ROOT)} differs. Regenerate it with tools/generate-suite.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("lane", type=Path, help="lane directory containing source.json and suite.json, such as labs_openjdk")
+    parser.add_argument("checkout", nargs="?", type=Path, help="source checkout (defaults to the archive in LANE/source.json)")
+    parser.add_argument("--check", action="store_true", help="compare with the checked-in overlay")
+    args = parser.parse_args()
+    lane = (ROOT / args.lane).resolve() if not args.lane.is_absolute() else args.lane
+    config = json.loads((lane / "suite.json").read_text())
+    suite = config["suite"]
+    with tempfile.TemporaryDirectory() as temp:
+        temp = Path(temp).resolve()
+        source = args.checkout.resolve() if args.checkout else fetch(json.loads((lane / "source.json").read_text()), temp)
+        stage = temp / "stage"
+        shutil.copytree(source, stage, symlinks=True, ignore=shutil.ignore_patterns(*IGNORED))
+        (stage / ".mx_vcs_root").touch()
+        (stage / "WORKSPACE").touch()
+        suite_dir = stage / config.get("suite_dir", ".")
+        if not (suite_dir / f"mx.{suite}" / "suite.py").is_file():
+            sys.exit(f"{source} has no mx.{suite}/suite.py at {config.get('suite_dir', '.')}")
+        graph = suite_dir / "mx-graph.json"
+        subprocess.run(
+            [*bazel("run"), "//:mx", "--", "-p", str(suite_dir), "bazel-buildfile", "--gazelle", "--all",
+             "--graph-out", str(graph), *config.get("export_args", [])],
+            cwd=ROOT, check=True,
+            # Discovery reads metadata only. A separate cache keeps it from fetching mx artifacts.
+            env={**os.environ, "MX_CACHE_DIR": str(temp / "mx-cache")},
+        )
+        subprocess.run(
+            [*bazel("run"), "//:gazelle", "--", "-repo_root=" + str(stage),
+             "-mx_graph=" + graph.relative_to(stage).as_posix(), str(suite_dir)],
+            cwd=ROOT, check=True,
+        )
+        (stage / "WORKSPACE").unlink()
+        emit(lane / f"{suite}.patch", overlay(stage), args.check)
+
+
+if __name__ == "__main__":
+    main()

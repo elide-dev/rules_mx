@@ -1,0 +1,5 @@
+{
+  "suite": "substratevm-gcs",
+  "suite_dir": ".",
+  "export_args": ["--declared-only"]
+}
