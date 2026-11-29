@@ -11,8 +11,11 @@ common --repo_env=ANDROID_HOME=
 test --flaky_test_attempts=NoTagSamplingTest@3
 
 build --incompatible_strict_action_env
-build --java_runtime_version=remotejdk_21
-build --tool_java_runtime_version=remotejdk_21
+# Declared as common so that a configuration enabled with `common --config=...` in user.bazelrc,
+# such as dev's Labs JDK 25, overrides them: Bazel applies every rc file's common options before
+# any build options.
+common --java_runtime_version=remotejdk_21
+common --tool_java_runtime_version=remotejdk_21
 build --@rules_python//python/config_settings:bootstrap_impl=script
 build --@rules_go//go/config:pure
 
