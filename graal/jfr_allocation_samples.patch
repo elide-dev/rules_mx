@@ -1,5 +1,5 @@
---- a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/jfr/TestNativeGCAllocationSampleEvent.java
-+++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/jfr/TestNativeGCAllocationSampleEvent.java
+--- a/substratevm/src/com.oracle.svm.test.junit.nativeimage/src/com/oracle/svm/test/junit/nativeimage/jfr/TestNativeGCAllocationSampleEvent.java
++++ b/substratevm/src/com.oracle.svm.test.junit.nativeimage/src/com/oracle/svm/test/junit/nativeimage/jfr/TestNativeGCAllocationSampleEvent.java
 @@ -81,5 +81,5 @@
              }
              String type = event.getClass("objectClass").getName();

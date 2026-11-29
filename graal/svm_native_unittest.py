@@ -20,20 +20,20 @@ import sys
 # tests include the SubstrateVM test suite (_native_unittest_features and
 # _compute_native_unittest_args).
 SVM_TEST_FEATURES = (
-    "com.oracle.svm.test.ImageInfoTest$TestFeature",
-    "com.oracle.svm.test.services.ServiceLoaderTest$TestFeature",
-    "com.oracle.svm.test.services.SecurityServiceTest$TestFeature",
-    "com.oracle.svm.test.ReflectionRegistrationTest$TestFeature",
-    "com.oracle.svm.test.foreign.ForeignTests$TestFeature",
-    "com.oracle.svm.test.BootstrapMethodTest$TestFeature",
+    "com.oracle.svm.test.junit.nativeimage.ImageInfoTest$TestFeature",
+    "com.oracle.svm.test.junit.nativeimage.services.ServiceLoaderTest$TestFeature",
+    "com.oracle.svm.test.junit.nativeimage.services.SecurityServiceTest$TestFeature",
+    "com.oracle.svm.test.junit.nativeimage.ReflectionRegistrationTest$TestFeature",
+    "com.oracle.svm.test.junit.nativeimage.foreign.ForeignTests$TestFeature",
+    "com.oracle.svm.test.junit.nativeimage.BootstrapMethodTest$TestFeature",
 )
 SVM_TEST_OPTIONS = (
     "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk=ALL-UNNAMED",
     "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.libjvm=ALL-UNNAMED",
     "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.properties=ALL-UNNAMED",
     "--add-opens=org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk=ALL-UNNAMED",
-    "-H:AdditionalSecurityProviders=com.oracle.svm.test.services.SecurityServiceTest$NoOpProvider,sun.security.pkcs11.SunPKCS11",
-    "-H:AdditionalSecurityServiceTypes=com.oracle.svm.test.services.SecurityServiceTest$JCACompliantNoOpService",
+    "-H:AdditionalSecurityProviders=com.oracle.svm.test.junit.nativeimage.services.SecurityServiceTest$NoOpProvider,sun.security.pkcs11.SunPKCS11",
+    "-H:AdditionalSecurityServiceTypes=com.oracle.svm.test.junit.nativeimage.services.SecurityServiceTest$JCACompliantNoOpService",
 )
 # IMAGE_ASSERTION_FLAGS, which the mx gate uses for its native unit tests.
 IMAGE_ASSERTIONS = ("-H:+VerifyGraalGraphs", "-H:+VerifyPhases")

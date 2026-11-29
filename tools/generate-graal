@@ -48,11 +48,11 @@ SVM_SUPPORT_JARS = (
 )
 
 SVM_TEST_JARS = (
-    "SVM_DRIVER_TESTS",
+    "SVM_TEST_API",
+    "SVM_NATIVE_UNITTESTS",
     "SVM_TEST_TERMINUS",
     "SVM_TRUFFLE_TESTS",
     "SVM_TESTS WITH SPACE",
-    "SVM_TESTS",
     "SVM_HOSTED_TESTS",
     "STANDALONE_POINTSTO_TESTS",
 )
@@ -63,17 +63,16 @@ SVM_STANDALONE_PROJECTS = (
     "com.oracle.svm.bench",
 )
 
-# `mx native-unittest` without arguments selects the test classes whose names contain one
-# of these strings and builds the ones without custom @NativeImageBuildArgs into one image.
-# mx_substratevm also ignores URLProtocolTraceProcessorTest there: it applies module exports
-# that an image cannot.
-SVM_NATIVE_UNITTEST_SELECTORS = ("com.oracle.svm.test", "com.oracle.svm.configure.test")
 SVM_NATIVE_UNITTEST_IGNORED = (
-    "com.oracle.svm.configure.test.config.URLProtocolTraceProcessorTest",
     # testVM expects `jcmd VM.version` to name GraalVM. The source-built Native Image root is
     # the Labs JDK, not a GraalVM distribution, so images report the Labs JDK version.
-    "com.oracle.svm.test.jcmd.JCmdTest",
+    "com.oracle.svm.test.junit.nativeimage.jcmd.JCmdTest",
 )
+
+# `mx native-unittest` without arguments runs the test classes of these projects and builds the
+# ones without custom @NativeImageBuildArgs into one image. `mx unittest` runs
+# com.oracle.svm.test.junit.hosted and com.oracle.svm.test.junit.shared on the JVM.
+SVM_NATIVE_UNITTEST_PROJECTS = ("com.oracle.svm.test.junit.nativeimage", "com.oracle.svm.test.junit.shared")
 
 # SubstrateVM libraries that mx downloads by URL rather than from Maven, and the target
 # platforms whose platform-specific variants rules_mx pins (the same platforms as the native
@@ -534,17 +533,17 @@ SUITES = {
         "--javac-opt",
         "com.oracle.svm.core.foreign=-Xep:IsInstanceIncompatibleType:WARN",
         "--test-launcher",
-        "substratevm:com.oracle.svm.driver.test=:svm_driver_junit",
-        "--test-launcher",
         "substratevm:com.oracle.svm.with.space.test=@rules_mx//graal:svm_native_resource_guest",
         # JVM unit tests: mx's svm-invariants-tests and standalone-pointsto-unittest
         # configurations and the Graal unit test configuration.
         "--test-launcher",
-        "substratevm:com.oracle.svm.hosted.test=:svm_hosted_junit",
-        "--test-launcher",
         "substratevm:com.oracle.graal.pointsto.standalone.test=:svm_pointsto_junit",
+        # The hosted project holds the driver, hosted and Graal tests (mx's svm-hosted-tests
+        # configuration); the shared project also runs on the JVM with the default configuration.
         "--test-launcher",
-        "substratevm:com.oracle.svm.graal.test=:svm_graal_junit",
+        "substratevm:com.oracle.svm.test.junit.hosted=:svm_hosted_junit",
+        "--test-launcher",
+        "substratevm:com.oracle.svm.test.junit.shared=:svm_shared_junit",
         "--manual-test-project",
         "com.oracle.svm.with.space.test",
         # elide-dev/graal elide-25.6.x: ShenandoahOptions.<clinit> resolves
@@ -562,20 +561,26 @@ SUITES = {
         # MethodHandleInterpreterUtils and HostedPLTGOTConfiguration), so the mx gate's
         # "SVM invariants" task fails the same way.
         "--manual-test-class",
-        "com.oracle.svm.hosted.test.CheckSVMInvariants",
-        # These tests run inside a Native Image (mx svmjunit), not on the JVM.
-        "--manual-test-project",
-        "com.oracle.svm.test",
+        "com.oracle.svm.test.junit.hosted.CheckSVMInvariants",
+        # These tests run inside a Native Image (mx native-unittest), not on the JVM.
         "--manual-test-project",
         "com.oracle.svm.truffle.test",
+        "--manual-test-project",
+        "com.oracle.svm.test.junit.nativeimage",
+        "--manual-test-project",
+        "com.oracle.svm.test.junit.desktop",
         # The image test corpus deliberately exercises unusual and invalid API use.
-        "--javac-opt",
-        "com.oracle.svm.test=-XepDisableAllChecks",
-        # The debug info test helpers evaluate pretty-printer callbacks for their side effects.
-        "--javac-opt",
-        "com.oracle.svm.test.debug=-Xep:ReturnValueIgnored:WARN",
+        *[
+            arg
+            for project in (
+                "com.oracle.svm.test.junit.nativeimage",
+                "com.oracle.svm.test.junit.shared",
+                "com.oracle.svm.test.junit.desktop",
+            )
+            for arg in ("--javac-opt", project + "=-XepDisableAllChecks")
+        ],
         "--generated-dep",
-        "substratevm:com.oracle.svm.test=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
+        "substratevm:com.oracle.svm.test.junit.nativeimage=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
         "--java-dep",
         "substratevm:TRUFFLE_RUNTIME_SVM_VERSION=:TRUFFLE_RUNTIME_SVM_VERSION",
         "--java-dep",
@@ -629,6 +634,9 @@ SUITES = {
         "mx:JUNIT_TOOL=@rules_mx//graal:mx_junit_tool",
         "--java-dep",
         "mx:HAMCREST=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
+        # GR-81871's test projects depend on JUnit directly.
+        "--java-dep",
+        "mx:JUNIT=@contrib_rules_jvm_deps//:junit_junit",
         "--whole-project",
         "com.oracle.svm.processor",
         "--project-release",
@@ -1716,8 +1724,21 @@ def espresso_shared_rules(directory):
         }
     )
     module = suite["distributions"]["ESPRESSO_SVM"]["moduleInfo"]
-    [export] = module["exports"]
-    directives = ["exports " + export.replace("*", pkg) for pkg in packages]
+    # Expand "*" to every shaded package and merge the targets per package, as mx does: a module
+    # declaration may export each package only once.
+    targets = {}
+    for export in module["exports"]:
+        name, _, to = export.partition(" to ")
+        for pkg in packages if name.strip() == "*" else [name.strip()]:
+            qualified = targets.setdefault(pkg, set())
+            if to and qualified is not None:
+                qualified.update(t.strip() for t in to.split(","))
+            elif not to:
+                targets[pkg] = None
+    directives = [
+        f"exports {pkg}" + (f" to {', '.join(sorted(to))}" if to else "")
+        for pkg, to in sorted(targets.items())
+    ]
     directives.append("requires org.graalvm.collections")
     return (
         'load("@rules_mx//graal:espresso.bzl", "espresso_svm")\n'
@@ -1857,35 +1878,44 @@ def svm_test_runners(directory):
         "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
         *concealed,
     ]
+    # SVM_HOSTED_TESTS also holds the driver and Graal tests, which read JVMCI and compiler
+    # internals.
+    hosted_flags += [
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code=ALL-UNNAMED",
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.stack=ALL-UNNAMED",
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.core.common.util=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.hotspot=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.util.json=ALL-UNNAMED",
+    ]
     return (
         'load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")\n'
         f'svm_test_runner(name = "svm_hosted_junit", test_classpath = [":SVM_HOSTED_TESTS"], jvm_flags = {json.dumps(hosted_flags)}, '
         f"modules = {json.dumps(['//compiler:' + name for name in vm_access.values()])}, root_modules = {json.dumps(sorted(vm_access))}, "
         f'jar_property = "svm.test.CheckSVMInvariants.jars", property_jars = {json.dumps(checked)})\n'
         f'svm_test_runner(name = "svm_pointsto_junit", test_classpath = [":STANDALONE_POINTSTO_TESTS"], jvm_flags = {json.dumps(pointsto_flags)})\n'
-        f'svm_test_runner(name = "svm_graal_junit", test_classpath = [":com.oracle.svm.graal.test"], jvm_flags = {json.dumps(["-XX:-UseJVMCICompiler", *concealed])})\n'
+        f'svm_test_runner(name = "svm_shared_junit", test_classpath = [":SVM_NATIVE_UNITTESTS"], jvm_flags = {json.dumps(concealed)})\n'
     )
 
 
 def svm_native_unittests(directory):
-    """In-image JUnit tests over SVM_TESTS, as `mx native-unittest` runs them."""
+    """In-image JUnit tests, as `mx native-unittest` without arguments runs them."""
     graph = json.loads((directory / "mx-graph.json").read_text())
-    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
-    members = suite["distributions"]["SVM_TESTS"]["dependencies"]
     discovered = sorted(
         test
         for project in graph["projects"]
-        if project["name"] in members
+        if project["name"] in SVM_NATIVE_UNITTEST_PROJECTS
         for test in project.get("tests", [])
-        if any(selector in test for selector in SVM_NATIVE_UNITTEST_SELECTORS)
-        and test not in SVM_NATIVE_UNITTEST_IGNORED
+        if test not in SVM_NATIVE_UNITTEST_IGNORED
     )
     return (
         'load("@rules_mx//graal:svm.bzl", "svm_native_unittest")\n'
         # The image build uses every core; cpu:4 keeps other tests from competing with it.
         # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
         # executors lack, so the test runs on the host even under the rbe profile.
-        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, deps = [":SVM_TESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
+        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
     )
 
 
@@ -2758,8 +2788,6 @@ def prepare_suite(suite, stage, peers=()):
             + 'load("@rules_mx//graal:svm.bzl", "svm_compiler_flags")\n'
             'svm_compiler_flags(name = "svm-compiler-flags-builder", builder = ":SVM", '
             'linux = select({"@platforms//os:linux": True, "//conditions:default": False}))\n'
-            'load("@rules_mx//graal:simplelanguage.bzl", "svm_driver_test_runner")\n'
-            'svm_driver_test_runner(name = "svm_driver_junit")\n'
             + svm_support_layouts(directory)
             + svm_native_rules(directory)
             + svm_native_unittests(directory)
@@ -3034,7 +3062,6 @@ def main():
         for suite, patches in {
             "espresso": ("espresso_static_libraries.patch", "espresso_platform_properties.patch"),
             "sulong": ("sulong_external_tests.patch",),
-            "substratevm": ("svm_llvm_scalar_vector.patch",),
         }.items():
             if suite in (*selected, *providers):
                 for filename in patches:
