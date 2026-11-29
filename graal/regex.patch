@@ -861,18 +861,18 @@ diff --git a/regex/src/com.oracle.truffle.regex/src/com/oracle/truffle/regex/tre
 new file mode 100644
 --- /dev/null
 +++ b/regex/src/com.oracle.truffle.regex/src/com/oracle/truffle/regex/tregex/nodes/dfa/BUILD.bazel
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "com.oracle.truffle.regex.srcs",
 +    srcs = [
 +        "AllTransitionsInOneTreeMatcher.java",
-+        "CGTrackingAbstractTransitionNode.java",
-+        "CGTrackingAnchoredFinalTransitionNode.java",
-+        "CGTrackingDFAStateNode.java",
-+        "CGTrackingPreFinalTransitionNode.java",
-+        "CGTrackingTransitionNode.java",
++        "CGTrackingAbstractTransition.java",
++        "CGTrackingAnchoredFinalTransition.java",
++        "CGTrackingDFAState.java",
++        "CGTrackingPreFinalTransition.java",
++        "CGTrackingTransition.java",
 +        "CounterTracker.java",
 +        "CounterTrackerBitSetWithOffset.java",
 +        "CounterTrackerData.java",
@@ -882,19 +882,20 @@ new file mode 100644
 +        "CounterTrackerTrivialAlwaysReEnter.java",
 +        "CounterTrackerTrivialNeverReEnter.java",
 +        "DFAAbstractNode.java",
-+        "DFAAbstractStateNode.java",
-+        "DFAAbstractTransitionNode.java",
-+        "DFABQTrackingStateNode.java",
-+        "DFABQTrackingTransitionConstraintsNode.java",
-+        "DFABQTrackingTransitionOpsNode.java",
++        "DFAAbstractState.java",
++        "DFAAbstractTransition.java",
++        "DFABQTrackingState.java",
++        "DFABQTrackingTransitionConstraints.java",
++        "DFABQTrackingTransitionOps.java",
 +        "DFACaptureGroupLazyTransition.java",
 +        "DFACaptureGroupPartialTransition.java",
 +        "DFACaptureGroupTrackingData.java",
-+        "DFAFindInnerLiteralStateNode.java",
-+        "DFAInitialStateNode.java",
-+        "DFASimpleCGTrackingStateNode.java",
++        "DFAExecutorRecords.java",
++        "DFAFindInnerLiteralState.java",
++        "DFAInitialState.java",
++        "DFASimpleCGTrackingState.java",
 +        "DFASimpleCGTransition.java",
-+        "DFAStateNode.java",
++        "DFAState.java",
 +        "RegressionModeCounterTracker.java",
 +        "SequentialMatchers.java",
 +        "TRegexDFAExecutorDebugRecorder.java",
@@ -905,7 +906,7 @@ new file mode 100644
 +        "TRegexLazyCaptureGroupsRootNode.java",
 +        "TRegexLazyFindStartRootNode.java",
 +        "TRegexTraceFinderRootNode.java",
-+        "TraceFinderDFAStateNode.java",
++        "TraceFinderDFAState.java",
 +    ],
 +    visibility = ["//regex:__pkg__"],
 +)

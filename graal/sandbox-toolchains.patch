@@ -2,7 +2,7 @@ diff --git a/sandbox-toolchains/BUILD.bazel b/sandbox-toolchains/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sandbox-toolchains/BUILD.bazel
-@@ -0,0 +1,611 @@
+@@ -0,0 +1,612 @@
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_project", "mx_whole_java")
 +load("@rules_mx//mx:native_image.bzl", "mx_jvm_tool_launcher", "mx_native_image_executable", "mx_toolchain_tool_layout")
 +
@@ -84,6 +84,7 @@ new file mode 100644
 +    directives = [
 +        "requires org.graalvm.nativeimage.builder",
 +        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.espresso.shared.svm",
 +        "requires transitive org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.nativeimage.base",
 +        "requires transitive org.graalvm.nativeimage.guest.staging",

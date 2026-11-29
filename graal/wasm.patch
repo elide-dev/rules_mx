@@ -2,7 +2,7 @@ diff --git a/wasm/BUILD.bazel b/wasm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/wasm/BUILD.bazel
-@@ -0,0 +1,1492 @@
+@@ -0,0 +1,1506 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +
 +# gazelle:resolve java org.openjdk.jol.info //wasm:JOL
@@ -145,6 +145,7 @@ new file mode 100644
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.arithmetic.WideArithmeticSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.BranchHintSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.BytecodeSuite",
++        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.InstanceCodeSharingSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.MultiInstantiationSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.WasmBranchTargetSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.WasmLegacyCatchOSRSuite",
@@ -168,6 +169,7 @@ new file mode 100644
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.memory.MemorySuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.memory.MultiMemorySuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.memory.ThreadsSuite",
++        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.memory.VectorMemorySuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.table.Table64Suite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.table.TableSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.validation.MultiValueValidationSuite",
@@ -548,6 +550,12 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.InstanceCodeSharingSuite",
++    launcher = ":wasm_junit",
++    test_class = "org.graalvm.wasm.test.suites.bytecode.InstanceCodeSharingSuite",
++)
++
++mx_test_class(
 +    name = "org.graalvm.wasm.test.org.graalvm.wasm.test.suites.bytecode.MultiInstantiationSuite",
 +    launcher = ":wasm_junit",
 +    test_class = "org.graalvm.wasm.test.suites.bytecode.MultiInstantiationSuite",
@@ -683,6 +691,12 @@ new file mode 100644
 +    name = "org.graalvm.wasm.test.org.graalvm.wasm.test.suites.memory.ThreadsSuite",
 +    launcher = ":wasm_junit",
 +    test_class = "org.graalvm.wasm.test.suites.memory.ThreadsSuite",
++)
++
++mx_test_class(
++    name = "org.graalvm.wasm.test.org.graalvm.wasm.test.suites.memory.VectorMemorySuite",
++    launcher = ":wasm_junit",
++    test_class = "org.graalvm.wasm.test.suites.memory.VectorMemorySuite",
 +)
 +
 +mx_test_class(
@@ -2505,7 +2519,7 @@ diff --git a/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/byt
 new file mode 100644
 --- /dev/null
 +++ b/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/bytecode/BUILD.bazel
-@@ -0,0 +1,14 @@
+@@ -0,0 +1,15 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -2513,6 +2527,7 @@ new file mode 100644
 +    srcs = [
 +        "BranchHintSuite.java",
 +        "BytecodeSuite.java",
++        "InstanceCodeSharingSuite.java",
 +        "MultiInstantiationSuite.java",
 +        "WasmBranchTargetSuite.java",
 +        "WasmLegacyCatchOSRSuite.java",
@@ -2587,7 +2602,7 @@ diff --git a/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/mem
 new file mode 100644
 --- /dev/null
 +++ b/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/memory/BUILD.bazel
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -2598,6 +2613,7 @@ new file mode 100644
 +        "MemorySuite.java",
 +        "MultiMemorySuite.java",
 +        "ThreadsSuite.java",
++        "VectorMemorySuite.java",
 +    ],
 +    visibility = ["//wasm:__pkg__"],
 +)

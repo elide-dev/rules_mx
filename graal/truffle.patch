@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9322 @@
+@@ -0,0 +1,9369 @@
 +load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_processor", "mx_project", "mx_resource_layout", "mx_shaded_java", "mx_test_class", "mx_whole_java")
 +
 +# gazelle:resolve java com.oracle.truffle.api.impl //truffle:com.oracle.truffle.api
@@ -43,6 +43,8 @@ new file mode 100644
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.BoxingEliminationTypeSystemTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.BreakpointYieldResumeTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.BytecodeIndexLookupTest",
++        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.BytecodeVersionTest",
++        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.ConstantOperandGuardTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.ConstantOperandTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.ConstantsBufferTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.CustomReturnTest",
@@ -98,6 +100,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.ExceptionHandlerTableTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.InstructionRewritingTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.LocalsTest",
++        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.SerializationTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.SplittingTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.StackValuesTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.TryFinallyTest",
@@ -546,6 +549,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.GeneratedProxyNativeImageTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.GuestFunctionToHostInterfaceProxyTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostAccessTest",
++        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostClassLoaderZipTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostClassLoadingTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostObjectToStringTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostRecordAccessTest",
@@ -587,6 +591,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.SeparatedClassLoadersTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.SourceAPITest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.ThreadInitializationAndDisposalTest",
++        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.TruffleAttachLibraryTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.TruffleFileTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.TypeLiteralTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.ValueAPITest",
@@ -1212,6 +1217,7 @@ new file mode 100644
 +        ":com.oracle.truffle.nfi.test.native.isolation",
 +        ":com.oracle.truffle.object",
 +        ":com.oracle.truffle.polyglot",
++        ":com.oracle.truffle.polyglot.jdk22",
 +        ":com.oracle.truffle.runtime",
 +        ":com.oracle.truffle.sandbox",
 +        ":com.oracle.truffle.sandbox.test",
@@ -1661,6 +1667,20 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.BytecodeVersionTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.bytecode.test.BytecodeVersionTest",
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.ConstantOperandGuardTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.bytecode.test.ConstantOperandGuardTest",
++)
++
++mx_test_class(
 +    name = "com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.ConstantOperandTest",
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
@@ -2043,6 +2063,13 @@ new file mode 100644
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
 +    test_class = "com.oracle.truffle.api.bytecode.test.basic_interpreter.LocalsTest",
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.basic_interpreter.SerializationTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.bytecode.test.basic_interpreter.SerializationTest",
 +)
 +
 +mx_test_class(
@@ -5912,6 +5939,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostClassLoaderZipTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.test.polyglot.HostClassLoaderZipTest",
++)
++
++mx_test_class(
 +    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.HostClassLoadingTest",
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
@@ -6196,6 +6230,13 @@ new file mode 100644
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
 +    test_class = "com.oracle.truffle.api.test.polyglot.ThreadInitializationAndDisposalTest",
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.TruffleAttachLibraryTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.test.polyglot.TruffleAttachLibraryTest",
 +)
 +
 +mx_test_class(
@@ -7254,6 +7295,12 @@ new file mode 100644
 +        "//sdk:NATIVEIMAGE",
 +        "//sdk:POLYGLOT",
 +    ],
++)
++
++mx_project(
++    name = "com.oracle.truffle.polyglot.jdk22",
++    packages = ["//truffle/src/com.oracle.truffle.polyglot.jdk22/src/com/oracle/truffle/polyglot"],
++    visibility = ["//visibility:public"],
 +)
 +
 +mx_jvmci_library(
@@ -8436,7 +8483,6 @@ new file mode 100644
 +        ":TRUFFLE_RUNTIME",
 +        ":TRUFFLE_SL",
 +        ":TRUFFLE_TEST",
-+        "//sdk:NATIVEIMAGE",
 +        "//sdk:POLYGLOT",
 +    ],
 +)
@@ -8594,6 +8640,7 @@ new file mode 100644
 +    overlays = {
 +        ":com.oracle.truffle.api.jdk21": "21",
 +        ":com.oracle.truffle.api.jdk9": "9",
++        ":com.oracle.truffle.polyglot.jdk22": "22",
 +    },
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
@@ -9582,7 +9629,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.bytecode/src/com/oracle/truffle/
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.bytecode/src/com/oracle/truffle/api/bytecode/BUILD.bazel
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -9610,6 +9657,7 @@ new file mode 100644
 +        "BytecodeSupport.java",
 +        "BytecodeTier.java",
 +        "BytecodeTransition.java",
++        "BytecodeVersion.java",
 +        "ConstantOperand.java",
 +        "ContinuationResult.java",
 +        "ContinuationRootNode.java",
@@ -9687,7 +9735,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.bytecode.test/src/com/oracle/tru
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.bytecode.test/src/com/oracle/truffle/api/bytecode/test/BUILD.bazel
-@@ -0,0 +1,62 @@
+@@ -0,0 +1,64 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -9699,6 +9747,8 @@ new file mode 100644
 +        "BreakpointYieldResumeTest.java",
 +        "BytecodeDSLTestLanguage.java",
 +        "BytecodeIndexLookupTest.java",
++        "BytecodeVersionTest.java",
++        "ConstantOperandGuardTest.java",
 +        "ConstantOperandTest.java",
 +        "ConstantsBufferTest.java",
 +        "CustomReturnTest.java",
@@ -9754,7 +9804,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.bytecode.test/src/com/oracle/tru
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.bytecode.test/src/com/oracle/truffle/api/bytecode/test/basic_interpreter/BUILD.bazel
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,27 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -9773,6 +9823,7 @@ new file mode 100644
 +        "ExceptionHandlerTableTest.java",
 +        "InstructionRewritingTest.java",
 +        "LocalsTest.java",
++        "SerializationTest.java",
 +        "SplittingTest.java",
 +        "StackValuesTest.java",
 +        "TryFinallyTest.java",
@@ -11331,7 +11382,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot/BUILD.bazel
-@@ -0,0 +1,114 @@
+@@ -0,0 +1,117 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -11376,6 +11427,7 @@ new file mode 100644
 +        "GeneratedProxyNativeImageTest.java",
 +        "GuestFunctionToHostInterfaceProxyTest.java",
 +        "HostAccessTest.java",
++        "HostClassLoaderZipTest.java",
 +        "HostClassLoadingTest.java",
 +        "HostClassLoadingTestClass1.java",
 +        "HostClassLoadingTestClass2.java",
@@ -11388,6 +11440,7 @@ new file mode 100644
 +        "InteractiveEvalTest.java",
 +        "InternalResourceTest.java",
 +        "InterpreterOnlyWarningTest.java",
++        "IsolatedTruffleClassLoader.java",
 +        "LanguageCacheTest.java",
 +        "LanguageFinalizationFailureTest.java",
 +        "LanguageSPIHostInteropTest.java",
@@ -11431,6 +11484,7 @@ new file mode 100644
 +        "SourceAPITest.java",
 +        "SourceAPITestLanguage.java",
 +        "ThreadInitializationAndDisposalTest.java",
++        "TruffleAttachLibraryTest.java",
 +        "TruffleFileTest.java",
 +        "TypeLiteralTest.java",
 +        "ValueAPITest.java",
@@ -11704,7 +11758,7 @@ diff --git a/truffle/src/com.oracle.truffle.dsl.processor/src/com/oracle/truffle
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.dsl.processor/src/com/oracle/truffle/dsl/processor/bytecode/generator/BUILD.bazel
-@@ -0,0 +1,50 @@
+@@ -0,0 +1,51 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -11745,6 +11799,7 @@ new file mode 100644
 +        "LoopCounterElement.java",
 +        "OldBytecodesBoxElement.java",
 +        "OperationConstantsElement.java",
++        "SerializationEncodingElement.java",
 +        "SourceInformationImplElement.java",
 +        "SourceInformationListElement.java",
 +        "SourceInformationTreeImplElement.java",
@@ -11759,7 +11814,7 @@ diff --git a/truffle/src/com.oracle.truffle.dsl.processor/src/com/oracle/truffle
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.dsl.processor/src/com/oracle/truffle/dsl/processor/bytecode/model/BUILD.bazel
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,29 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -11769,6 +11824,7 @@ new file mode 100644
 +        "BytecodeDSLBuiltins.java",
 +        "BytecodeDSLModel.java",
 +        "BytecodeDSLModels.java",
++        "BytecodeVersion.java",
 +        "ConstantOperandModel.java",
 +        "CustomOperationModel.java",
 +        "DFABuilder.java",
@@ -12061,7 +12117,7 @@ diff --git a/truffle/src/com.oracle.truffle.host/src/com/oracle/truffle/host/BUI
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.host/src/com/oracle/truffle/host/BUILD.bazel
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,40 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -12098,6 +12154,7 @@ new file mode 100644
 +        "HostToValueNode.java",
 +        "HostToValuesNode.java",
 +        "HostUtil.java",
++        "ZipUtils.java",
 +    ],
 +    visibility = ["//truffle:__pkg__"],
 +)
@@ -12494,7 +12551,7 @@ diff --git a/truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/poly
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot/BUILD.bazel
-@@ -0,0 +1,96 @@
+@@ -0,0 +1,97 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -12586,6 +12643,7 @@ new file mode 100644
 +        "SuppressFBWarnings.java",
 +        "SystemThread.java",
 +        "TracingSourceCacheListener.java",
++        "TruffleAttachLibraryLoader.java",
 +        "TruffleContextCleanableReference.java",
 +        "WeakAssumedValue.java",
 +    ],
@@ -12680,6 +12738,24 @@ new file mode 100644
 +        "SymbolTable.java",
 +    ],
 +    visibility = ["//truffle:__pkg__"],
++)
+diff --git a/truffle/src/com.oracle.truffle.polyglot.jdk22/src/com/oracle/truffle/polyglot/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot.jdk22/src/com/oracle/truffle/polyglot/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/truffle/src/com.oracle.truffle.polyglot.jdk22/src/com/oracle/truffle/polyglot/BUILD.bazel
+@@ -0,0 +1,13 @@
++load("@rules_mx//mx:java.bzl", "elide_java_library")
++
++elide_java_library(
++    name = "polyglot",
++    srcs = ["TruffleAttachLibraryLoader.java"],
++    javac_opts = [
++        "--release",
++        "22",
++        "-parameters",
++    ],
++    unified_release = 22,
++    visibility = ["//:__subpackages__"],
 +)
 diff --git a/truffle/src/com.oracle.truffle.runtime/src/META-INF/native-image/org.graalvm.truffle/truffle-runtime/BUILD.bazel b/truffle/src/com.oracle.truffle.runtime/src/META-INF/native-image/org.graalvm.truffle/truffle-runtime/BUILD.bazel
 new file mode 100644

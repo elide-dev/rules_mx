@@ -2,7 +2,7 @@ diff --git a/web-image/BUILD.bazel b/web-image/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/web-image/BUILD.bazel
-@@ -0,0 +1,1081 @@
+@@ -0,0 +1,1086 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_test_class")
@@ -783,6 +783,7 @@ new file mode 100644
 +        "requires org.graalvm.webimage.api",
 +        "requires org.graalvm.wrapped.google.jimfs",
 +        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.espresso.shared.svm",
 +        "requires transitive org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.nativeimage.base",
 +        "requires transitive org.graalvm.nativeimage.guest.staging",
@@ -860,6 +861,7 @@ new file mode 100644
 +        "requires org.graalvm.webimage.api",
 +        "requires org.graalvm.wrapped.google.closure",
 +        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.espresso.shared.svm",
 +        "requires transitive org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.nativeimage.base",
 +        "requires transitive org.graalvm.nativeimage.guest.staging",
@@ -885,6 +887,7 @@ new file mode 100644
 +    directives = [
 +        "requires org.graalvm.nativeimage.driver",
 +        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.espresso.shared.svm",
 +        "requires transitive org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.nativeimage.base",
 +        "requires transitive org.graalvm.nativeimage.guest.staging",
@@ -932,6 +935,7 @@ new file mode 100644
 +        "requires org.graalvm.nativeimage.builder",
 +        "requires org.graalvm.webimage.api",
 +        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.espresso.shared.svm",
 +        "requires transitive org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.nativeimage.base",
 +        "requires transitive org.graalvm.nativeimage.guest.staging",
@@ -1009,6 +1013,7 @@ new file mode 100644
 +        "requires jdk.httpserver",
 +        "requires org.graalvm.extraimage.builder",
 +        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.espresso.shared.svm",
 +        "requires transitive org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.nativeimage.base",
 +        "requires transitive org.graalvm.nativeimage.guest.staging",

@@ -1,7 +1,7 @@
 {
-  "sha256": "c0f76136244e4705402f366a69c286f0f76f15e4ba9c2c57c4b78fa5305b1d6f",
-  "strip_prefix": "graaljs-747d45be06c58f9a959d41d7d8a8af8cca952d2e",
+  "sha256": "ed94cc6c9b641a183b043cb53d229d40cf5a1186a97cb6c69bb988adcb0a5615",
+  "strip_prefix": "graaljs-d7f17a5caa1cc0dd6cd4c6e607753bec3861a6de",
   "urls": [
-    "https://codeload.github.com/elide-dev/graaljs/tar.gz/747d45be06c58f9a959d41d7d8a8af8cca952d2e"
+    "https://codeload.github.com/elide-dev/graaljs/tar.gz/d7f17a5caa1cc0dd6cd4c6e607753bec3861a6de"
   ]
 }
