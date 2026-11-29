@@ -1,12 +1,12 @@
 {
   "commit": {
     "commit.committer": "GitHub <noreply@github.com>",
-    "commit.committer-ts": 1795970775,
-    "commit.rev": "d02a0115dabfec205b44f37d7f3cc7343a0fd2d0"
+    "commit.committer-ts": 1795982236,
+    "commit.rev": "85551770deb622bc78d713a6ef018519265b44ac"
   },
-  "sha256": "0577d2eb634844045186bb7585e4375729d487ee56ecd0e63ba71a98fd220084",
-  "strip_prefix": "labs-openjdk-d02a0115dabfec205b44f37d7f3cc7343a0fd2d0",
+  "sha256": "8307c584d9e1ae4e0f4f3cb352c51062c2ebd7d48928fa817560272b7ace4ccb",
+  "strip_prefix": "labs-openjdk-85551770deb622bc78d713a6ef018519265b44ac",
   "urls": [
-    "https://codeload.github.com/elide-dev/labs-openjdk/tar.gz/d02a0115dabfec205b44f37d7f3cc7343a0fd2d0"
+    "https://codeload.github.com/elide-dev/labs-openjdk/tar.gz/85551770deb622bc78d713a6ef018519265b44ac"
   ]
 }
