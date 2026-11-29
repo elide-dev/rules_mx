@@ -1480,6 +1480,314 @@ def _cmake_native_project(project):
     )
 
 
+# Target platforms of the registered C/C++ toolchains, as (mx os, mx arch, mx libc, profile).
+_NATIVE_PROFILES = (
+    ("darwin", "aarch64", "default", "macos_arm64"),
+    ("linux", "aarch64", "glibc", "linux_arm64"),
+    ("linux", "amd64", "glibc", "linux_amd64"),
+)
+
+_HEADER_EXTENSIONS = (".h", ".hh", ".hpp", ".hxx", ".inc", ".inl", ".ipp", ".tcc")
+
+
+def _ninja_manifest_project(project):
+    """A NinjaProject whose suite class writes its own build manifest.
+
+    DefaultNativeProject and CMakeNinjaProject have dedicated lowerings."""
+    from mx._impl import mx_native
+
+    if not isinstance(project, mx_native.NinjaProject) or isinstance(project, mx_native.DefaultNativeProject):
+        return False
+    if _cmake_native_project(project):
+        return False
+    cls = type(project)
+    return (
+        cls.generate_manifest_for_task is not mx_native.NinjaProject.generate_manifest_for_task
+        or cls.generate_manifest is not mx_native.NinjaProject.generate_manifest
+    )
+
+
+class _NinjaRecorder:
+    """Stands in for ninja_syntax.Writer and records the manifest as data."""
+
+    def __init__(self, output=None, width=78):
+        if output is not None:
+            output.close()
+        self.globals = {}
+        self.rules = {}
+        self.edges = []
+        self.defaults = []
+        self.includes = []
+
+    @staticmethod
+    def _list(value):
+        if value is None:
+            return []
+        return list(value) if isinstance(value, (list, tuple)) else [value]
+
+    @staticmethod
+    def _value(value):
+        if value is None:
+            return ""
+        return " ".join(str(v) for v in value if v) if isinstance(value, (list, tuple)) else str(value)
+
+    def newline(self):
+        pass
+
+    def comment(self, text, *args, **kwargs):
+        pass
+
+    def variable(self, key, value, indent=0):
+        if indent:
+            raise _UnsupportedLowering(f"indented Ninja variable {key}")
+        self.globals[key] = self._value(value)
+
+    def pool(self, name, depth):
+        pass
+
+    def rule(self, name, command, **kwargs):
+        self.rules[name] = command
+
+    def build(self, outputs, rule, inputs=None, implicit=None, order_only=None, variables=None,
+              implicit_outputs=None, pool=None, dyndep=None):
+        outputs = self._list(outputs)
+        pairs = variables.items() if isinstance(variables, dict) else (variables or [])
+        self.edges.append({
+            "outputs": outputs,
+            "rule": rule,
+            "inputs": self._list(inputs),
+            "implicit": self._list(implicit),
+            "variables": {key: self._value(value) for key, value in pairs},
+        })
+        return outputs
+
+    def include(self, path):
+        self.includes.append(path)
+
+    def subninja(self, path):
+        raise _UnsupportedLowering(f"Ninja subninja {path}")
+
+    def default(self, paths):
+        self.defaults.extend(self._list(paths))
+
+    def close(self):
+        pass
+
+
+def _record_ninja_manifest(project, target):
+    """Run the project's manifest generator for target and return the recorded edges.
+
+    The toolchain stands for mx's host GCC Ninja toolchain: its toolchain.ninja is the mx template
+    with the host compilers, so project probes of the compiler see what an mx build sees."""
+    import sys
+    import tempfile
+    import types
+    from mx._impl.mx_native import ToolchainSpec
+
+    template = Path(mx.suite("mx").dir) / "ninja-toolchains" / "gcc.ninja_template"
+    with tempfile.TemporaryDirectory() as temp:
+        toolchain_dir = Path(temp) / "toolchain"
+        toolchain_dir.mkdir()
+        text = template.read_text()
+        for key, default in (("cc", "gcc"), ("cxx", "g++"), ("ar", "ar"), ("cflags", " "), ("cxxflags", " "), ("ldflags", " ")):
+            text = re.sub(rf"<{key}:[^>]*>", default, text)
+        (toolchain_dir / "toolchain.ninja").write_text(text)
+        spec = ToolchainSpec({"kind": "ninja", "target": {"os": target.os, "arch": target.arch, "libc": target.libc}})
+        toolchain = SimpleNamespace(
+            spec=spec,
+            get_path=lambda: str(toolchain_dir),
+            toolchain_dist=SimpleNamespace(asm_requires_cpp=False),
+        )
+        task = SimpleNamespace(toolchain=toolchain, subject=project, out_dir=temp)
+        recorders = []
+
+        def writer(output, width=78):
+            recorders.append(_NinjaRecorder(output, width))
+            return recorders[-1]
+
+        fake = types.ModuleType("ninja_syntax")
+        fake.Writer = writer
+        fake.escape_path = lambda word: word.replace("$ ", "$$ ").replace(" ", "$ ").replace(":", "$:")
+        fake.escape = lambda string: string.replace("$", "$$")
+        fake.as_list = _NinjaRecorder._list
+        saved = sys.modules.get("ninja_syntax")
+        sys.modules["ninja_syntax"] = fake
+        try:
+            project.generate_manifest_for_task(task, temp, "build.ninja")
+        finally:
+            if saved is None:
+                del sys.modules["ninja_syntax"]
+            else:
+                sys.modules["ninja_syntax"] = saved
+    if len(recorders) != 1:
+        raise _UnsupportedLowering(f"{project.name}: expected one Ninja manifest")
+    return recorders[0]
+
+
+def _ninja_expand(value, scope, depth=0):
+    if depth > 8:
+        raise _UnsupportedLowering(f"recursive Ninja variable in {value}")
+
+    def replace(match):
+        token = match[1] or match[2]
+        if token is None:
+            return {"$$": "$", "$ ": " ", "$:": ":", "$\n": ""}[match[0]]
+        return _ninja_expand(scope.get(token, ""), scope, depth + 1)
+
+    return re.sub(r"\$\{([a-zA-Z0-9_.-]+)\}|\$([a-zA-Z0-9_-]+)|\$[$ :\n]", replace, value)
+
+
+def _flag_key(flag):
+    """The setting a compiler flag controls, so that flags of the same setting keep their order."""
+    match = re.match(r"-([DU])\s*([A-Za-z0-9_]+)", flag)
+    if match:
+        return "-D" + match[2]
+    for prefix in ("-f", "-W", "-m"):
+        if flag.startswith(prefix):
+            return prefix + flag[len(prefix):].removeprefix("no-").split("=", 1)[0]
+    if flag.startswith("-O"):
+        return "-O"
+    return flag.split("=", 1)[0]
+
+
+def _shared_flags(flag_lists):
+    """Flags present in every list, in first-list order, that can lead the list without overriding
+    or being overridden by a flag that only some lists pass."""
+    if not flag_lists:
+        return []
+    shared = [flag for flag in dict.fromkeys(flag_lists[0]) if all(flag in flags for flags in flag_lists)]
+    specific = {_flag_key(flag) for flags in flag_lists for flag in flags if flag not in shared}
+    specific |= {_flag_key(flag) for flags in flag_lists for flag in set(flags) if flags.count(flag) > 1}
+    return [flag for flag in shared if _flag_key(flag) not in specific]
+
+
+@cache
+def _ninja_manifest_recipe(project):
+    """Lower the static archives a project's Ninja manifest builds to per-target compile actions.
+
+    The project class computes sources, include directories and compiler flags for each mx
+    target. Ninja runs its commands with /bin/sh, so the flags are shell-split once."""
+    from mx._impl.mx_native import TargetSpec, MultitargetSpec
+
+    attrs = project._orig_attrs
+    unsupported = attrs.keys() - {
+        "class", "subDir", "results", "multitarget", "os_arch", "os", "native", "max_jobs",
+        "buildDependencies", "license", "testProject",
+    }
+    if unsupported:
+        raise _UnsupportedLowering(f"{project.name}: unsupported Ninja project settings {sorted(unsupported)}")
+    # The registered C/C++ toolchain replaces the mx Ninja toolchains.
+    toolchains = {t.toolchain_dist.qualifiedName() for t in getattr(project, "toolchains", [])}
+    remaining = {dep.qualifiedName() for dep in project.buildDependencies} - toolchains - {"mx:NINJA_SYNTAX", "mx:NINJA"}
+    if remaining:
+        raise _UnsupportedLowering(f"{project.name}: Ninja build inputs {sorted(remaining)}")
+    root = Path(project.dir).relative_to(project.suite.dir).as_posix()
+    project_marker = "\0project\0"
+    sources, profiles = {}, {}
+    for os_name, arch, libc, profile in _NATIVE_PROFILES:
+        platform = attrs.get("os_arch", {})
+        archs = platform.get(os_name, platform.get("<others>", {}))
+        branch = archs.get(arch, archs.get("<others>", {}))
+        systems = attrs.get("os", {})
+        branch = systems.get(os_name, systems.get("<others>", {})) | branch
+        if branch.get("ignore"):
+            continue
+        if branch.keys() - {"ignore", "always_build_targets", "multitarget"}:
+            raise _UnsupportedLowering(f"{project.name}: unsupported Ninja settings for {os_name}-{arch}")
+        target = TargetSpec({"os": os_name, "arch": arch, "libc": libc})
+        multitarget = branch.get("multitarget", attrs.get("multitarget", {}))
+        specs = multitarget if isinstance(multitarget, list) else [multitarget]
+        if not any(
+            MultitargetSpec({"os": [os_name], "arch": [arch], "libc": [libc]} | spec).matches(target)
+            and {"host", "*"} & set(spec.get("compiler", ["host"]))
+            for spec in specs
+        ):
+            continue
+        manifest = _record_ninja_manifest(project, target)
+        scope = manifest.globals | {"project": project_marker}
+        producers = {output: edge for edge in manifest.edges for output in edge["outputs"]}
+
+        def expand(edge, key):
+            value = _ninja_expand(edge["variables"].get(key, scope.get(key, "")), scope | edge["variables"])
+            return shlex.split(value)
+
+        def source_path(path):
+            path = _ninja_expand(path, scope)
+            if not path.startswith(project_marker + "/"):
+                raise _UnsupportedLowering(f"{project.name}: Ninja input outside the project: {path}")
+            rel = os.path.normpath(path[len(project_marker) + 1:]).replace(os.sep, "/")
+            if not _resource_path(rel) or not (Path(project.dir) / rel).is_file():
+                raise _UnsupportedLowering(f"{project.name}: missing Ninja source {rel}")
+            return rel
+
+        archives, include_sets = {}, set()
+        for edge in manifest.edges:
+            if edge["rule"] != "ar":
+                continue
+            (output,) = edge["outputs"]
+            if not _resource_path(output) or "/" in output:
+                raise _UnsupportedLowering(f"{project.name}: unsupported archive path {output}")
+            units = {}
+            for member in edge["inputs"]:
+                producer = producers.get(member)
+                if not producer or producer["rule"] not in ("cc", "cxx", "asm") or len(producer["inputs"]) != 1:
+                    raise _UnsupportedLowering(f"{project.name}: {output} member {member} is not a compiled source")
+                includes = []
+                for flag in expand(producer, "includes"):
+                    if not flag.startswith("-I" + project_marker):
+                        raise _UnsupportedLowering(f"{project.name}: unsupported include flag {flag}")
+                    directory = os.path.normpath(flag[len("-I" + project_marker):].lstrip("/") or ".").replace(os.sep, "/")
+                    includes.append("" if directory == "." else directory)
+                include_sets.add(tuple(includes))
+                copts = expand(producer, "cflags")
+                if any(project_marker in flag for flag in copts):
+                    raise _UnsupportedLowering(f"{project.name}: compiler flags name project paths")
+                # The toolchain selects the compiler by source extension, as mx's cc, cxx and asm rules do.
+                units.setdefault(tuple(copts), []).append(source_path(producer["inputs"][0]))
+            archives[output] = units
+        if not archives:
+            continue
+        if len(include_sets) != 1:
+            raise _UnsupportedLowering(f"{project.name}: per-source include directories")
+        common = _shared_flags([copts for units in archives.values() for copts in units])
+        recipes = {}
+        for output, units in sorted(archives.items()):
+            recipe = []
+            for copts, files in units.items():
+                key = tuple(files)
+                name = sources.setdefault(key, f"s{len(sources)}")
+                recipe.append({
+                    "sources": name,
+                    "copts": [flag for flag in copts if flag not in common],
+                })
+            recipes[output] = recipe
+        results = [Path(r).name for r in project.get_results()]
+        missing = [r for r in results if r not in archives]
+        if missing:
+            raise _UnsupportedLowering(f"{project.name}: results without a static archive: {missing}")
+        profiles[profile] = {
+            "subdir": target.subdir,
+            "includes": list(next(iter(include_sets))),
+            "copts": common,
+            "archives": recipes,
+            "results": results,
+        }
+    if not profiles:
+        raise _UnsupportedLowering(f"{project.name}: no compatible native toolchain")
+    extensions = sorted({
+        ext for path in Path(project.dir).rglob("*")
+        if path.is_file() and (ext := "".join(path.suffixes[-1:])) in _HEADER_EXTENSIONS
+    })
+    return {
+        "name": project.name,
+        "root": root,
+        "header_patterns": [f"{root}/**/*{ext}" for ext in extensions],
+        "sources": {name: list(files) for files, name in sources.items()},
+        "profiles": profiles,
+        "testonly": project.is_test_project(),
+    }
+
+
 def _external_cmake_recipe(project, source_name, bindings, pending):
     attrs = project._orig_attrs
     unsupported = attrs.keys() - {
@@ -2081,6 +2389,7 @@ def _can_lower_root(dep):
         or _native_image_executable(dep)
         or _image_library(dep)
         or _default_native(dep)
+        or _ninja_manifest_project(dep)
         or _source_project(dep)
         or _platform_file(dep)
         or _release_file(dep)
@@ -2294,11 +2603,84 @@ def _platform_install_overlay(dist, pending):
     return {"name": dist.name, "format": "tar", "os_layouts": recipes, "testonly": dist.is_test_distribution()}
 
 
+def _native_result_name(expression, os_name):
+    """Expand mx's <lib:...> and <staticlib:...> result names for a target OS."""
+    windows = os_name == "windows"
+    shared = ".dll" if windows else ".dylib" if os_name == "darwin" else ".so"
+    expression = re.sub(r"<staticlib:([\w.+-]+)>", lambda m: m[1] + ".lib" if windows else "lib" + m[1] + ".a", expression)
+    return re.sub(r"<lib:([\w.+-]+)>", lambda m: ("" if windows else "lib") + m[1] + shared, expression)
+
+
+def _arch_layout(dist, pending):
+    """Lower a layout whose os_arch branches add target-specific members, such as native
+    libraries that a Ninja manifest project builds for that target."""
+    attrs = dist._orig_attrs
+    if (
+        attrs.keys() - {"native", "platformDependent", "layout", "os_arch", "description", "maven", "license"}
+        or dist.excludedLibs or dist.hashEntry or dist.fileListEntry or dist.compress
+    ):
+        raise _UnsupportedLowering(f"{dist.name}: needs additional platform layout inputs")
+    profiles = {}
+    for os_name, arch, libc, profile in _NATIVE_PROFILES:
+        archs = attrs["os_arch"].get(os_name, attrs["os_arch"].get("<others>", {}))
+        branch = archs.get(arch, archs.get("<others>", {}))
+        if not branch or branch.get("ignore"):
+            continue
+        if branch.keys() - {"layout"}:
+            raise _UnsupportedLowering(f"{dist.name}: unsupported settings for {os_name}-{arch}")
+        layout = dict(attrs["layout"])
+        for key, value in branch.get("layout", {}).items():
+            if key in layout:
+                raise _UnsupportedLowering(f"{dist.name}: {os_name}-{arch} replaces layout entry {key}")
+            layout[key] = value
+
+        def resolve(path):
+            path = _native_result_name(path.replace("<os>", os_name).replace("<arch>", arch), os_name)
+            if "<" in path or not _resource_path(path.rstrip("/")):
+                raise _UnsupportedLowering(f"{dist.name}: unresolved layout path {path}")
+            return path
+
+        members = {}
+        for destination, source in mx.LayoutDistribution._walk_static_layout(layout, dist.name, distribution_object=dist, context=dist):
+            dest = resolve(destination.removeprefix("./"))
+            kind, path = source["source_type"], source.get("path")
+            if kind == "file" and source.keys() == {"_str_", "source_type", "path"}:
+                if not _resource_path(path) or not (Path(dist.suite.dir) / path).is_file():
+                    raise _UnsupportedLowering(f"{dist.name}: missing layout file {path}")
+                members.setdefault(path, []).append(dest + Path(path).name if destination.endswith("/") else dest)
+                continue
+            if kind != "dependency" or source.keys() - {"_str_", "source_type", "path", "dependency", "optional"}:
+                raise _UnsupportedLowering(f"{dist.name}: unsupported layout source {source['_str_']}")
+            dep = next((p for p in dist.suite.projects if source["dependency"] in (p.name, p.qualifiedName())), None)
+            if dep is None or not _ninja_manifest_project(dep):
+                raise _UnsupportedLowering(f"{dist.name}: unsupported layout producer {source['dependency']}")
+            recipe = _ninja_manifest_recipe(dep)["profiles"].get(profile)
+            member = resolve(path or "")
+            subdir, _, filename = member.rpartition("/")
+            if not recipe or subdir != recipe["subdir"] or filename not in recipe["archives"]:
+                if source.get("optional"):
+                    continue
+                raise _UnsupportedLowering(f"{dist.name}: {dep.name} builds no {member} for {profile}")
+            pending.append(dep)
+            members.setdefault(f":{dep.name}/{profile}/{filename}", []).append(dest + filename if destination.endswith("/") else dest)
+        profiles[profile] = {"members": {label: "\n".join(paths) for label, paths in members.items()}}
+    if not profiles:
+        raise _UnsupportedLowering(f"{dist.name}: no supported layout platforms")
+    return {
+        "name": dist.name,
+        "format": "dir" if type(dist).__name__ == "LayoutDirDistribution" else "tar",
+        "os_layouts": profiles,
+        "testonly": dist.is_test_distribution(),
+    }
+
+
 def _os_layout(dist, pending):
     """Lower OS-specific source layouts without expanding them for the Gazelle host."""
     attrs = dist._orig_attrs
     if "layout" in attrs and "os" in attrs:
         return _platform_install_overlay(dist, pending)
+    if "layout" in attrs and "os_arch" in attrs:
+        return _arch_layout(dist, pending)
     if (
         attrs.keys()
         & {"arch", "layout", "buildDependencies", "dependencies"}
@@ -3330,6 +3712,11 @@ def bazel_buildfile(args):
         help="write reusable Java bindings for emitted targets",
     )
     parser.add_argument(
+        "--graph-out",
+        type=Path,
+        help="write the Gazelle graph to this file instead of standard output, which suite extensions may also log to",
+    )
+    parser.add_argument(
         "--bindings",
         action="append",
         default=[],
@@ -3450,7 +3837,11 @@ def bazel_buildfile(args):
                 result["blocked_roots"] = {k: sorted(v) for k, v in blocked.items()}
             if options.bindings_out:
                 _write_bindings(options.bindings_out, result)
-            print(json.dumps(result, indent=2, sort_keys=True))
+            text = json.dumps(result, indent=2, sort_keys=True)
+            if options.graph_out:
+                options.graph_out.write_text(text + "\n")
+            else:
+                print(text)
     except _UnsupportedLowering as error:
         mx.abort(str(error))
 
@@ -3641,6 +4032,7 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
     image_projects = {}
     bitcode_suites = {}
     native_shared = {}
+    ninja_projects = {}
     netbeans_projects = {}
     netbeans_archives = {}
     source_projects = {}
@@ -3672,6 +4064,7 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
             or project.name in image_projects
             or project.name in bitcode_suites
             or project.name in native_shared
+            or project.name in ninja_projects
             or project.name in source_projects
             or project.name in wasm_programs
             or project.name in wat_projects
@@ -3794,6 +4187,9 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
             continue
         if options.gazelle and project.suite == suite and _default_native(project):
             native_shared[project.name] = _native_shared_recipe(project, pending)
+            continue
+        if options.gazelle and project.suite == suite and _ninja_manifest_project(project):
+            ninja_projects[project.name] = _ninja_manifest_recipe(project)
             continue
         if options.gazelle and project.suite == suite and _release_file(project):
             source_projects[project.name] = _release_file_recipe(project, options)
@@ -4239,6 +4635,7 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
             | thin_launchers.keys()
             | image_projects.keys()
             | native_shared.keys()
+            | ninja_projects.keys()
             | netbeans_projects.keys()
             | netbeans_archives.keys()
             | source_projects.keys()
@@ -4334,6 +4731,8 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
             result["source_exports"] = {name: _source_archive_groups(suite.dependency(name)) for name in sorted(options.export_source_archive)}
         if native_shared:
             result["native_shared"] = [native_shared[n] for n in sorted(native_shared)]
+        if ninja_projects:
+            result["ninja_projects"] = [ninja_projects[n] for n in sorted(ninja_projects)]
         if netbeans_projects:
             result["netbeans_projects"] = [netbeans_projects[n] for n in sorted(netbeans_projects)]
         if netbeans_archives:

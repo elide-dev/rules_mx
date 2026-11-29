@@ -575,6 +575,114 @@ class ExportTest(unittest.TestCase):
             self.assertIn('resources = ["api/src/message.txt"]', result.stdout)
             self.assertIn('mx_resource_prefix("api/src")', result.stdout)
 
+    def test_ninja_manifest_project_and_target_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            suite = Path(directory).resolve()
+            (suite / ".mx_vcs_root").touch()
+            sources = suite / "native" / "lib"
+            (sources / "include").mkdir(parents=True)
+            (sources / "include" / "api.h").write_text("int api(void);\n")
+            (sources / "one.cpp").write_text("int one() { return 1; }\n")
+            (sources / "two_linux.cpp").write_text("int two() { return 2; }\n")
+            (sources / "stub.S").write_text("\n")
+            metadata = suite / "mx.gcs"
+            metadata.mkdir()
+            # A project class that computes its sources and flags per target, as HotSpot's GC
+            # libraries do. Ninja runs commands with /bin/sh, so the define is shell-quoted.
+            (metadata / "mx_gcs.py").write_text(
+                "import os\n"
+                "import mx_native\n"
+                "class LibProject(mx_native.NinjaProject):\n"
+                "    def __init__(self, suite, name, deps, workingSets, subDir, **kwargs):\n"
+                "        d = os.path.join(suite.dir, subDir, name)\n"
+                "        super().__init__(suite, name, subDir, [d], deps, workingSets, d, **kwargs)\n"
+                "    toolchain_kind = 'ninja'\n"
+                "    def get_results(self):\n"
+                "        return ['libdemo.a']\n"
+                "    def _archivable_results(self, target_arch, use_relpath, single):\n"
+                "        yield from ()\n"
+                "    def _build_task(self, target_arch, args, toolchain=None):\n"
+                "        return mx_native.NinjaBuildTask(args, self, target_arch, toolchain=toolchain)\n"
+                "    def generate_manifest_for_task(self, task, output_dir, filename):\n"
+                "        with mx_native.NinjaManifestGenerator(self, output_dir, filename, toolchain=task.toolchain) as gen:\n"
+                "            gen.include(os.path.join(task.toolchain.get_path(), 'toolchain.ninja'))\n"
+                "            target = task.toolchain.spec.target\n"
+                "            gen.include_dirs(['include', '.'])\n"
+                "            srcs = ['one.cpp', 'stub.S'] + (['two_linux.cpp'] if target.os == 'linux' else [])\n"
+                "            for level, flags in (('product', ['-O3']), ('debug', ['-g', '-O0', '-DASSERT'])):\n"
+                "                cflags = ['-fPIC', '-std=c++14'] + flags + [r'-DLEVEL=\\\"' + level + r'\\\"', '-D' + target.arch.upper()]\n"
+                "                objs = [o for s in srcs for o in gen.n.build(level + '/' + s + '.o', 'asm' if s.endswith('.S') else 'cxx', '$project/' + s, variables={'cflags': cflags})]\n"
+                "                gen.ar('libdemo.a' if level == 'product' else 'libdemo-debug.a', objs)\n"
+                "            gen.n.build('libdemo.so', 'linkxx', ['product/one.cpp.o'])\n"
+            )
+            (metadata / "suite.py").write_text(
+                "suite = "
+                + repr({
+                    "name": "gcs",
+                    "mxversion": "7.89.0",
+                    "projects": {
+                        "lib": {
+                            "class": "LibProject",
+                            "subDir": "native",
+                            "multitarget": {"libc": ["glibc", "default"]},
+                            "os_arch": {
+                                "linux": {"<others>": {"ignore": False}},
+                                "darwin": {"aarch64": {"ignore": False}, "<others>": {"ignore": "unsupported"}},
+                                "<others>": {"<others>": {"ignore": "unsupported"}},
+                            },
+                        },
+                    },
+                    "distributions": {
+                        "DEMO": {
+                            "native": True,
+                            "platformDependent": True,
+                            "layout": {"<os>-<arch>/include/": ["file:native/lib/include/api.h"]},
+                            "os_arch": {
+                                "linux": {
+                                    "amd64": {
+                                        "layout": {
+                                            "<os>-<arch>/<staticlib:demo>": {
+                                                "source_type": "dependency", "dependency": "lib",
+                                                "path": "<os>-<arch>/glibc/<staticlib:demo>",
+                                            },
+                                            "<os>-<arch>/<staticlib:demo-musl>": {
+                                                "source_type": "dependency", "dependency": "lib",
+                                                "path": "<os>-<arch>/musl/<staticlib:demo>", "optional": True,
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                })
+            )
+            result = self.run_mx("bazel-buildfile", "--gazelle", "--all", suite=suite)
+            graph = json.loads(result.stdout)
+            (project,) = graph["ninja_projects"]
+            self.assertEqual(project["root"], "native/lib")
+            self.assertEqual(project["header_patterns"], ["native/lib/**/*.h"])
+            self.assertEqual(sorted(project["profiles"]), ["linux_amd64", "linux_arm64", "macos_arm64"])
+            linux = project["profiles"]["linux_amd64"]
+            self.assertEqual(linux["subdir"], "linux-amd64/glibc")
+            self.assertEqual(linux["includes"], ["include", ""])
+            self.assertEqual(linux["copts"], ["-fPIC", "-std=c++14", "-DAMD64"])
+            self.assertEqual(linux["results"], ["libdemo.a"])
+            # The shared library is not lowered; each archive compiles every source once.
+            self.assertEqual(sorted(linux["archives"]), ["libdemo-debug.a", "libdemo.a"])
+            (debug,) = linux["archives"]["libdemo-debug.a"]
+            self.assertEqual(debug["copts"], ["-g", "-O0", "-DASSERT", '-DLEVEL="debug"'])
+            self.assertEqual(project["sources"][debug["sources"]], ["one.cpp", "stub.S", "two_linux.cpp"])
+            (darwin,) = project["profiles"]["macos_arm64"]["archives"]["libdemo.a"]
+            self.assertEqual(project["sources"][darwin["sources"]], ["one.cpp", "stub.S"])
+            (layout,) = graph["tar_layouts"]
+            self.assertEqual(layout["os_layouts"], {
+                "linux_amd64": {"members": {
+                    "native/lib/include/api.h": "linux-amd64/include/api.h",
+                    ":lib/linux_amd64/libdemo.a": "linux-amd64/libdemo.a",
+                }},
+            })
+
     def test_unsupported_project_fails_before_printing_rules(self):
         result = self.run_mx("bazel-buildfile", "com.oracle.jvmtiasmagent", check=False)
         self.assertNotEqual(result.returncode, 0)

@@ -140,6 +140,13 @@ func (g *importer) loadGraph(root, filename string, seen map[label.Label]bool) e
 			Profiles            map[string]map[string]interface{}
 			Testonly            bool
 		} `json:"native_shared"`
+		NinjaProjects []struct {
+			Name, Root     string
+			HeaderPatterns []string `json:"header_patterns"`
+			Sources        map[string][]string
+			Profiles       map[string]map[string]interface{}
+			Testonly       bool
+		} `json:"ninja_projects"`
 		SourceProjects []struct {
 			ParentRelease  string `json:"parent_release"`
 			Provenance     string
@@ -521,6 +528,18 @@ func (g *importer) loadGraph(root, filename string, seen map[label.Label]bool) e
 			return err
 		}
 	}
+	for _, p := range graph.NinjaProjects {
+		r := rule.NewRule("mx_ninja_project", p.Name)
+		r.SetAttr("root", p.Root)
+		r.SetAttr("header_patterns", p.HeaderPatterns)
+		r.SetAttr("sources", p.Sources)
+		r.SetAttr("profiles", p.Profiles)
+		r.SetAttr("testonly", p.Testonly)
+		r.SetAttr("visibility", []string{"//visibility:public"})
+		if err := add(suite, r); err != nil {
+			return err
+		}
+	}
 	for _, p := range graph.SourceProjects {
 		r := rule.NewRule("mx_project_files", p.Name)
 		if p.ParentRelease != "" {
@@ -851,7 +870,7 @@ func (g *importer) loadGraph(root, filename string, seen map[label.Label]bool) e
 
 func graphKind(k string) bool {
 	switch k {
-	case "mx_netbeans_project", "mx_netbeans_distribution", "mx_java_template", "mx_cmake_project", "mx_bootstrap_launchers", "mx_release_file", "mx_platform_file", "mx_native_shared_project", "mx_os_layout", "mx_jvm_tool_launcher", "mx_distribution_alias", "mx_release_archive", "mx_native_image_library", "mx_thin_launcher", "mx_toolchain_tool_layout", "mx_native_image_executable", "mx_patch_module", "mx_native_image_properties", "mx_source_archive", "mx_wasm_programs", "mx_project_files", "mx_wat_project", "mx_sulong_cmake_suite", "mx_bitcode_suite", "mx_exported_tar", "mx_jvmci_library", "mx_shaded_java", "mx_jar_dist", "mx_pom_dist", "mx_resource_layout", "mx_classpath_dist", "mx_files", "mx_project", "mx_whole_java", "mx_processed_java", "mx_processor", "mx_test_class":
+	case "mx_netbeans_project", "mx_netbeans_distribution", "mx_java_template", "mx_cmake_project", "mx_bootstrap_launchers", "mx_release_file", "mx_platform_file", "mx_native_shared_project", "mx_ninja_project", "mx_os_layout", "mx_jvm_tool_launcher", "mx_distribution_alias", "mx_release_archive", "mx_native_image_library", "mx_thin_launcher", "mx_toolchain_tool_layout", "mx_native_image_executable", "mx_patch_module", "mx_native_image_properties", "mx_source_archive", "mx_wasm_programs", "mx_project_files", "mx_wat_project", "mx_sulong_cmake_suite", "mx_bitcode_suite", "mx_exported_tar", "mx_jvmci_library", "mx_shaded_java", "mx_jar_dist", "mx_pom_dist", "mx_resource_layout", "mx_classpath_dist", "mx_files", "mx_project", "mx_whole_java", "mx_processed_java", "mx_processor", "mx_test_class":
 		return true
 	}
 	return false
@@ -860,7 +879,7 @@ func graphKind(k string) bool {
 func (g *importer) Kinds() map[string]rule.KindInfo {
 	kinds := g.javaLanguage.Kinds()
 	managed := map[string]bool{}
-	for _, a := range strings.Fields("parent_artifact installation group version case_inputs source_package template substitutions compiler include_dirs build_inputs aliases ninja home jni use_jdk_headers parent_release provenance suites graalvm_version filename jdk_static_libraries headers profiles os_layouts jdk_archive launcher actual install prefix jdk_homes platform_copts main_class output image_args platform_image_args output_directory classpath modulepath links windows_command runtime roots builders lines java_args groups exports native_cases copts includes sidecars wat2wasm wasm2wat tool sdk modules languages variants config root cases llvm_link format members file_list archive_imports overlays shade shade_inputs manifest platform_artifact_names out content contents directives release snippets_pattern archived_libraries jmh_metadata jni_services truffle_services graal_services graal_test_services module_name add_exports module_exports jni_headers abi_after_javac copies literals srcs deps packages launcher tags data runtime_deps jvm_flags test_class project processor_class generates_api plugins resources mx_resource_root mx_resource_roots unified_release javac_opts javacopts testonly visibility") {
+	for _, a := range strings.Fields("parent_artifact installation group version case_inputs source_package template substitutions compiler include_dirs build_inputs aliases ninja home jni use_jdk_headers parent_release provenance suites graalvm_version filename jdk_static_libraries headers header_patterns sources profiles os_layouts jdk_archive launcher actual install prefix jdk_homes platform_copts main_class output image_args platform_image_args output_directory classpath modulepath links windows_command runtime roots builders lines java_args groups exports native_cases copts includes sidecars wat2wasm wasm2wat tool sdk modules languages variants config root cases llvm_link format members file_list archive_imports overlays shade shade_inputs manifest platform_artifact_names out content contents directives release snippets_pattern archived_libraries jmh_metadata jni_services truffle_services graal_services graal_test_services module_name add_exports module_exports jni_headers abi_after_javac copies literals srcs deps packages launcher tags data runtime_deps jvm_flags test_class project processor_class generates_api plugins resources mx_resource_root mx_resource_roots unified_release javac_opts javacopts testonly visibility") {
 		managed[a] = true
 	}
 	for _, k := range strings.Fields("mx_thin_launcher mx_patch_module mx_jvmci_library mx_shaded_java mx_files mx_project mx_whole_java mx_processed_java mx_processor mx_test_class") {
@@ -872,6 +891,7 @@ func (g *importer) Kinds() map[string]rule.KindInfo {
 	kinds["mx_source_archive"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"groups": true}, MergeableAttrs: managed}
 	kinds["mx_project_files"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"members": true, "srcs": true}, MergeableAttrs: managed}
 	kinds["mx_native_shared_project"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"profiles": true}, MergeableAttrs: managed}
+	kinds["mx_ninja_project"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"profiles": true}, MergeableAttrs: managed}
 	kinds["mx_release_file"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"parent_release": true}, MergeableAttrs: managed}
 	kinds["mx_platform_file"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"variants": true}, MergeableAttrs: managed}
 	kinds["mx_os_layout"] = rule.KindInfo{NonEmptyAttrs: map[string]bool{"os_layouts": true}, MergeableAttrs: managed}
@@ -909,6 +929,7 @@ func (g *importer) Loads() []rule.LoadInfo {
 		rule.LoadInfo{Name: "@rules_mx//mx:java_template.bzl", Symbols: []string{"mx_java_template"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:cmake_project.bzl", Symbols: []string{"mx_cmake_project"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:native_project.bzl", Symbols: []string{"mx_native_shared_project"}},
+		rule.LoadInfo{Name: "@rules_mx//mx:ninja_project.bzl", Symbols: []string{"mx_ninja_project"}},
 		rule.LoadInfo{Name: "@rules_mx//graal:layout.bzl", Symbols: []string{"mx_os_layout"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:thin_launcher.bzl", Symbols: []string{"mx_thin_launcher"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:netbeans.bzl", Symbols: []string{"mx_netbeans_project", "mx_netbeans_distribution"}},
