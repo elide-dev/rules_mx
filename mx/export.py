@@ -1,6 +1,7 @@
 """mx extension for inspecting the resolved graph of a loaded suite."""
 
 import argparse
+import collections
 import fnmatch
 from functools import cache
 import json
@@ -8,6 +9,7 @@ import os
 from xml.etree import ElementTree
 import re
 import shlex
+import tempfile
 import textwrap
 from pathlib import Path
 from types import SimpleNamespace
@@ -4781,3 +4783,231 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
         print("def mx_java_projects():")
         body = textwrap.indent(body, "    ")
     print(body)
+
+
+_NamedModule = collections.namedtuple("_NamedModule", "name")
+
+
+def _java_properties(text):
+    """Parse the java.util.Properties subset that mx writes for Native Image macros."""
+    properties = {}
+    logical = []
+    pending = ""
+    for line in text.splitlines():
+        stripped = line.lstrip()
+        if not pending and (not stripped or stripped[0] in "#!"):
+            continue
+        trailing = len(stripped) - len(stripped.rstrip("\\"))
+        if trailing % 2:
+            pending += stripped[:-1]
+            continue
+        logical.append(pending + stripped)
+        pending = ""
+    if pending:
+        logical.append(pending)
+
+    def unescape(value):
+        return re.sub(r"\\(.)", lambda m: {"t": "\t", "n": "\n"}.get(m.group(1), m.group(1)), value)
+
+    for line in logical:
+        match = re.match(r"((?:[^\\=:\s]|\\.)*)\s*[=:\s]?\s*(.*)$", line)
+        properties[unescape(match.group(1))] = unescape(match.group(2))
+    return properties
+
+
+def _metadata_required_exports(config, missing_jars):
+    """mx's AbstractNativeImageConfig.get_add_exports, read from suite metadata instead of built module JARs."""
+    if config.use_modules is None:
+        return ""
+    required = {}
+    for dist in mx.classpath_entries(config.jar_distributions):
+        if str(dist) in missing_jars or not dist.isJARDistribution() or not _module_info(dist):
+            continue
+        concealed = {}
+        sources = [getattr(dist, "requiresConcealed", {}), _module_info(dist).get("requiresConcealed", {})]
+        sources += [p._orig_attrs.get("requiresConcealed", {}) for p in dist.archived_deps() if p.isJavaProject()]
+        for source in sources:
+            for module, packages in source.items():
+                concealed.setdefault(module, set()).update(packages)
+        for module, packages in concealed.items():
+            for package in packages:
+                required.setdefault((module, package), set()).add(_module_info(dist)["name"])
+    return sorted(
+        f"--add-exports={module}/{package}={','.join(sorted(targets))}"
+        for (module, package), targets in required.items()
+    )
+
+
+@mx.command("mx", "bazel-graalvm", "[--output FILE]")
+def bazel_graalvm(args):
+    """Emit the final GraalVM layout of the selected VM configuration as a Bazel assembly recipe."""
+    import mx_sdk
+    import mx_sdk_vm
+    import mx_sdk_vm_impl as vm
+    from mx._impl import mx_javamodules
+
+    parser = argparse.ArgumentParser(prog="mx bazel-graalvm")
+    parser.add_argument("--output", type=Path, help="write the recipe to this file")
+    options = parser.parse_args(args)
+
+    # Built module JARs are not available at export time. The add-exports that
+    # mx reads from their descriptors come from the same requiresConcealed metadata.
+    mx_sdk.AbstractNativeImageConfig.get_add_exports = _metadata_required_exports
+
+    final = vm.get_final_graalvm_distribution()
+    stage1 = vm.get_stage1_graalvm_distribution()
+    task_args = SimpleNamespace(alt_cc=None, alt_cl=None, alt_cflags=None, alt_ldflags=None)
+
+    def jar_locations(dist):
+        located = {}
+        for dest, source in dist._walk_layout():
+            if source["source_type"] != "dependency" or source.get("path") is not None:
+                continue
+            dep = mx.dependency(source["dependency"], context=dist)
+            if dep.isJARDistribution():
+                located[dest + dep.default_filename() if dest.endswith("/") else dest] = dep
+        return located
+
+    stage1_jars = jar_locations(stage1)
+
+    def strip(path):
+        path = path.removeprefix("./")
+        base = final.jdk_base + "/"
+        if not (path + "/").startswith(base):
+            raise _UnsupportedLowering(f"{final.name}: layout path {path} is outside {base}")
+        return path[len(base):] if len(path) >= len(base) else ""
+
+    def image_recipe(project):
+        config = project.native_image_config
+        properties = mx.project(vm.GraalVmNativeProperties.project_name(config, True))
+        task = properties.getBuildTask(task_args)
+        macro = _java_properties(task.contents())
+        macro_dir = os.path.dirname(task._graalvm_location)
+
+        def resolve(arg):
+            def jar(match):
+                location = os.path.normpath(os.path.join(macro_dir, match.group(1)))
+                dep = stage1_jars.get(location)
+                if dep is None:
+                    raise _UnsupportedLowering(f"{project.name}: no stage1 artifact at {location}")
+                return "{jar:" + dep.qualifiedName() + "}"
+            return re.sub(r"\$\{\.\}/([^:\s]+)", jar, arg)
+
+        if macro.get("Requires"):
+            raise _UnsupportedLowering(f"{project.name}: macro requires {macro['Requires']}")
+        recipe = {
+            "output": os.path.basename(project.output_file()),
+            "shared": isinstance(config, mx_sdk.LibraryConfig),
+        }
+        for key, field in (("ImageClass", "main_class"), ("ImageModule", "main_module")):
+            if key in macro:
+                recipe[field] = macro[key]
+        for key, field in (("ImageClasspath", "classpath"), ("ImageModulePath", "modulepath")):
+            if key in macro:
+                recipe[field] = [resolve(entry)[len("{jar:"):-1] for entry in macro[key].split(":")]
+        flags = [resolve(arg) for arg in macro.get("Args", "").split()]
+        for arg in project.getBuildTask(task_args).get_build_args():
+            if not arg.startswith(("--parallelism=", "--macro:")):
+                flags.append(arg)
+        if recipe["shared"]:
+            flags = [f for f in flags if f != "--shared"]
+        recipe["flags"] = flags
+        # mx runs the image builder on the stage1 GraalVM, whose java.home is this linked image.
+        recipe["java_home"] = "graalvm-stage1-jimage" if vm._needs_stage1_jimage(stage1, final) else "graalvm-jimage"
+        return recipe
+
+    entries = []
+    images = {}
+    jmods = {}
+    jimage = None
+    for dest, source in final._walk_layout():
+        path = strip(dest)
+        kind = source["source_type"]
+        if kind == "skip":
+            continue
+        if kind == "link":
+            entries.append({"path": path, "link": source["path"]})
+            continue
+        if kind == "string":
+            value = source["value"]
+            if not source.get("ignore_value_subst"):
+                value = final.string_substitutions.substitute(value)
+            entries.append({"path": path, "literal": value})
+            continue
+        if kind not in ("dependency", "extracted-dependency"):
+            raise _UnsupportedLowering(f"{final.name}: unsupported layout source {source['_str_']}")
+        dep = mx.dependency(source["dependency"], context=final)
+        member = source.get("path")
+        if kind == "extracted-dependency":
+            entries.append({"path": path, "extract": dep.qualifiedName(), **({"member": member} if member else {})})
+        elif isinstance(dep, vm.GraalVmJImage):
+            if member != "*" or path:
+                raise _UnsupportedLowering(f"{final.name}: unsupported JDK image location {source['_str_']}")
+            jdk = mx_sdk_vm.base_jdk()
+            names = [mx_javamodules.get_module_name(d) for d in dep.deps]
+            default_to_jvmci = dep.default_to_jvmci
+            jimage = {
+                "name": dep.name,
+                "modules": [d.qualifiedName() for d in dep.deps],
+                "module_names": names,
+                "ignore_module_names": sorted(
+                    {mx_javamodules.get_module_name(mx.dependency(d)) for d in dep.jimage_ignore_jars} - {None}
+                ),
+                "missing_export_target_action": dep.missing_export_target_action or vm.default_jlink_missing_export_action(),
+                "vm_options": mx_sdk_vm._get_image_vm_options(
+                    jdk, False, [_NamedModule(n) for n in names], {}, default_to_jvmci=default_to_jvmci
+                ),
+                "vendor_version": vm.graalvm_vendor_version(),
+                "disable_jvmci": mx_sdk_vm.jdk_enables_jvmci_by_default(jdk),
+                "exclude": source.get("exclude", []),
+                "graalvm_version": vm._suite.release_version(),
+                "suites": sorted(s.name for s in mx.suites()),
+            }
+        elif isinstance(dep, vm.JmodModifier):
+            jmods[path] = {
+                "jmod": dep.jmod_file,
+                "libraries": [p.name for p in dep.library_projects if not p.is_skipped()],
+            }
+            entries.append({"path": path, "jmod": path})
+        elif isinstance(dep, vm.GraalVmNativeProperties):
+            task = dep.getBuildTask(task_args)
+            target = path + "native-image.properties" if path.endswith("/") else path
+            entries.append({"path": target, "literal": task.contents()})
+        elif isinstance(dep, vm.GraalVmNativeImage):
+            if member == "*.h" or member is not None:
+                raise _UnsupportedLowering(f"{final.name}: unsupported image result {source['_str_']}")
+            target = path + os.path.basename(dep.output_file()) if path.endswith("/") else path
+            if isinstance(dep, vm.GraalVmLauncher) and not dep.is_native():
+                project_task = dep.getBuildTask(task_args)
+                with tempfile.TemporaryDirectory() as temp:
+                    script = os.path.join(temp, "launcher")
+                    dep.output_file = lambda script=script: script
+                    project_task.build()
+                    entries.append({"path": target, "literal": Path(script).read_text(), "executable": True})
+                continue
+            images[dep.name] = image_recipe(dep)
+            entries.append({"path": target, "image": dep.name})
+        elif dep.isJARDistribution():
+            if member is None:
+                entries.append({"path": path + dep.default_filename() if path.endswith("/") else path, "jar": dep.qualifiedName()})
+            elif member == "*.src.zip" and source.get("optional"):
+                entries.append({"path": path + dep.default_source_filename() if path.endswith("/") else path, "sources": dep.qualifiedName()})
+            else:
+                raise _UnsupportedLowering(f"{final.name}: unsupported JAR result {source['_str_']}")
+        else:
+            raise _UnsupportedLowering(f"{final.name}: unsupported layout dependency {source['_str_']}")
+    if jimage is None:
+        raise _UnsupportedLowering(f"{final.name}: expected a jlinked JDK image")
+    recipe = {
+        "name": final.name,
+        "base_dir": final.jdk_base,
+        "jimage": jimage,
+        "jmods": jmods,
+        "images": images,
+        "entries": entries,
+    }
+    text = json.dumps(recipe, indent=2, sort_keys=True) + "\n"
+    if options.output:
+        options.output.write_text(text)
+    else:
+        print(text, end="")

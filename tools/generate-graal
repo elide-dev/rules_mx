@@ -6,6 +6,7 @@ import base64
 import hashlib
 import difflib
 import json
+import platform
 import os
 import re
 import runpy
@@ -15,6 +16,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -2156,6 +2158,194 @@ def support_layout_rules(directory, names):
     return "\n".join(rules) + "\n"
 
 
+# The GraalVM configuration of Elide's release builds (elide-dev/graal ci/elide/build-dist.sh),
+# without the substratevm-gcs Shenandoah libraries of labs-openjdk.
+GRAALVM_CONFIG = (
+    "--env", "ni-ce",
+    "--dynamicimports=/web-image",
+    "--components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm",
+    "--native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent",
+    "--non-rebuildable-images=lib:jvmcicompiler",
+)
+
+
+def graalvm_rules(directory, stage):
+    """Lower mx's final GraalVM layout distribution for GRAALVM_CONFIG."""
+    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
+        # mx computes the GraalVM layout for the host it runs on.
+        current = (ROOT / "graal/vm.patch").read_text()
+        body = [line[1:] for line in current.split("\n@@", 1)[1].splitlines()[1:] if line.startswith("+")]
+        text = "\n".join(body) + "\n"
+        return text[text.index(GRAALVM_MARKER):]
+    recipe_path = stage / "graalvm.json"
+    subprocess.run(
+        [
+            *bazel_command("run"), "--config=labsjdk", "//:mx", "--",
+            "-p", str(directory), *GRAALVM_CONFIG,
+            "bazel-graalvm", "--output", str(recipe_path),
+        ],
+        cwd=ROOT,
+        check=True,
+        env={
+            **os.environ,
+            "MX_CACHE_DIR": str(stage / ".mx-cache"),
+            # As for other images, the Bazel compilation mode selects debug information.
+            "GENERATE_DEBUGINFO": "false",
+            "DEBUG_IMAGES": "false",
+        },
+    )
+    recipe = json.loads(recipe_path.read_text())
+
+    def label(qualified):
+        suite, _, name = qualified.partition(":")
+        return f"//{suite}:{name}"
+
+    def target(name):
+        return ":" + name.replace("/", "_")
+
+    linux = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+
+    def rule(kind, **attrs):
+        lines = [kind + "("]
+        for key, value in attrs.items():
+            text = repr(value) if isinstance(value, bool) else json.dumps(value, indent=4, sort_keys=True, ensure_ascii=False)
+            lines.append(f"    {key} = " + textwrap.indent(text, "    ").lstrip() + ",")
+        return "\n".join(lines + [")"])
+
+    jimage = recipe["jimage"]
+    rules = [
+        GRAALVM_MARKER,
+        'load("@rules_mx//graal:graalvm.bzl", "graalvm_jimage", "graalvm_jmod")',
+        'load("@rules_mx//mx:native_image.bzl", "mx_native_image_executable", "mx_native_image_library")',
+        rule(
+            "graalvm_jimage",
+            name=jimage["name"],
+            modules=[label(m) for m in jimage["modules"]],
+            module_names=jimage["module_names"],
+            ignore_module_names=jimage["ignore_module_names"],
+            missing_export_target_action=jimage["missing_export_target_action"],
+            vm_options=jimage["vm_options"],
+            vendor_version=jimage["vendor_version"],
+            disable_jvmci=jimage["disable_jvmci"],
+            graalvm_version=jimage["graalvm_version"],
+            provenance="//:mx-source.json",
+            suites=jimage["suites"],
+            platform="linux_amd64",
+            target_compatible_with=linux,
+        ),
+        rule(
+            "filegroup",
+            name=jimage["name"] + ".home",
+            srcs=[":" + jimage["name"]],
+            output_group="home",
+            target_compatible_with=linux,
+        ),
+    ]
+    for name, image in sorted(recipe["images"].items()):
+        jars = {q for key in ("classpath", "modulepath") for q in image.get(key, [])}
+        flags = []
+        for flag in image["flags"]:
+            for qualified in re.findall(r"\{jar:([^}]+)\}", flag):
+                if qualified not in jars:
+                    raise ValueError(f"{name}: {qualified} is not on the image search path")
+            # rules_graalvm expands make variables in image arguments.
+            flag = flag.replace("$", "$$")
+            flags.append(re.sub(r"\{jar:([^}]+)\}", lambda m: f"$(execpath {label(m.group(1))})", flag))
+        # mx runs the builder on the stage1 GraalVM, whose java.home is the linked image. The
+        # Bazel Native Image root runs on Labs JDK, so supply what images read from java.home.
+        if image["java_home"] != jimage["name"]:
+            raise ValueError(f"{name}: no Bazel target for the stage1 image {image['java_home']}")
+        data = []
+        flags.append("-J-Dorg.graalvm.vendorversion=" + jimage["vendor_version"])
+        if any(flag.startswith("-H:LibGraalClassLoader=") for flag in image["flags"]):
+            # HostedLibGraalClassLoader reads the compiler modules from the java.home jimage.
+            home = ":" + jimage["name"] + ".home"
+            data.append(home)
+            flags.append(f"-J-Dlibgraal.java.home=$(execpath {home})")
+        if image.get("main_module"):
+            flags += ["-H:+UnlockExperimentalVMOptions", "-H:Module=" + image["main_module"], "-H:-UnlockExperimentalVMOptions"]
+        paths = {key: [label(q) for q in image[key]] for key in ("classpath", "modulepath") if key in image}
+        if data:
+            paths["data"] = data
+        if image["shared"]:
+            rules.append(rule(
+                "mx_native_image_library",
+                name=name,
+                output=image["output"].removeprefix("lib").removesuffix(".so"),
+                image_args=flags,
+                **paths,
+                visibility=["//visibility:public"],
+            ))
+        else:
+            rules.append(rule(
+                "mx_native_image_executable",
+                name=name,
+                main_class=image["main_class"],
+                output=image["output"],
+                image_args=flags,
+                **paths,
+                visibility=["//visibility:public"],
+            ))
+    for path, jmod in sorted(recipe["jmods"].items()):
+        rules.append(rule(
+            "graalvm_jmod",
+            name=target(path)[1:],
+            jimage=":" + jimage["name"],
+            jmod=jmod["jmod"],
+            libraries=[":" + n for n in jmod["libraries"]],
+            target_compatible_with=linux,
+        ))
+    members, imports, literals, links, executables = {}, {}, {}, {}, []
+    for entry in recipe["entries"]:
+        path = entry["path"]
+        if "jar" in entry:
+            members.setdefault(label(entry["jar"]), []).append(path)
+        elif "image" in entry:
+            members.setdefault(":" + entry["image"], []).append(path)
+        elif "jmod" in entry:
+            members.setdefault(target(entry["jmod"]), []).append(path)
+        elif "extract" in entry:
+            imports.setdefault(label(entry["extract"]), []).append(entry.get("member", "") + "=" + path)
+        elif "link" in entry:
+            links[path] = entry["link"]
+        elif "literal" in entry:
+            literals[path] = entry["literal"]
+            if entry.get("executable"):
+                executables.append(path)
+        elif "sources" not in entry:
+            raise ValueError(f"Unsupported GraalVM layout entry {entry}")
+    name = recipe["name"]
+    rules.append(rule(
+        "mx_archive_layout",
+        name=name,
+        format="dir",
+        jdk_homes={":" + jimage["name"]: json.dumps({"directory": "", "exclude": jimage["exclude"]}, sort_keys=True)},
+        members={k: "\n".join(v) for k, v in members.items()},
+        archive_imports={k: "\n".join(v) for k, v in imports.items()},
+        literals=literals,
+        executable_literals=sorted(executables),
+        links=links,
+        target_compatible_with=linux,
+        visibility=["//visibility:public"],
+    ))
+    rules.append(rule(
+        "mx_archive_layout",
+        name=name + "_ARCHIVE",
+        format="tar",
+        members={},
+        archive_imports={":" + name: "="},
+        release_prefix=recipe["base_dir"],
+        target_compatible_with=linux,
+        visibility=["//visibility:public"],
+    ))
+    rules.append(f'alias(name = "graalvm", actual = ":{name}", visibility = ["//visibility:public"])')
+    rules.append(f'alias(name = "graalvm_archive", actual = ":{name}_ARCHIVE", visibility = ["//visibility:public"])')
+    return "\n".join(rules) + "\n"
+
+
+GRAALVM_MARKER = "# Final GraalVM layout distribution of GRAALVM_CONFIG, lowered from mx bazel-graalvm."
+
+
 def svm_support_layouts(directory):
     names = (
         "TRUFFLE_GRAALVM_SUPPORT",
@@ -2279,6 +2469,7 @@ def prepare_suite(suite, stage, peers=()):
     if suite == "vm":
         (directory / "BUILD.bazel").write_text(
             support_layout_rules(directory, ("VM_GRAALVM_SUPPORT",))
+            + graalvm_rules(directory, stage)
         )
         return
     if suite == "graal-js":

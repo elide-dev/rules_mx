@@ -8,7 +8,7 @@ def _search_path(labels):
     paths = ["$(execpath " + label + ")" for label in labels]
     return select({"@platforms//os:windows": [";".join(paths)], "//conditions:default": [":".join(paths)]})
 
-def _mx_image(name, binary, image_args, classpath, modulepath, **kwargs):
+def _mx_image(name, binary, image_args, classpath, modulepath, data = [], **kwargs):
     """Use the runtime artifacts and search order resolved by mx for this image."""
     args = []
     if classpath:
@@ -18,16 +18,16 @@ def _mx_image(name, binary, image_args, classpath, modulepath, **kwargs):
     native_image(
         name = name,
         executable_name = binary,
-        data = classpath + modulepath,
+        data = classpath + modulepath + data,
         deps = [],
         extra_args = args + image_args,
         **kwargs
     )
 
-def mx_native_image_executable(name, main_class, output, image_args, classpath = [], modulepath = [], visibility = None):
+def mx_native_image_executable(name, main_class, output, image_args, classpath = [], modulepath = [], data = [], visibility = None):
     """Build a standalone executable from an mx image project."""
     binary = select({"@platforms//os:windows": output + ".exe", "//conditions:default": output})
-    _mx_image(name, binary, image_args, classpath, modulepath, main_class = main_class, visibility = visibility)
+    _mx_image(name, binary, image_args, classpath, modulepath, data = data, main_class = main_class, visibility = visibility)
 
 def _image_artifacts_impl(ctx):
     image = ctx.file.image
@@ -61,7 +61,7 @@ _image_artifacts = rule(
     },
 )
 
-def mx_native_image_library(name, output, image_args, classpath = [], modulepath = [], platform_image_args = {}, output_directory = False, visibility = None):
+def mx_native_image_library(name, output, image_args, classpath = [], modulepath = [], data = [], platform_image_args = {}, output_directory = False, visibility = None):
     """Build a Truffle language shared library with its JNI invocation API."""
     binary = select({"@platforms//os:macos": "lib" + output + ".dylib", "//conditions:default": "lib" + output + ".so"})
     if platform_image_args:
@@ -74,6 +74,7 @@ def mx_native_image_library(name, output, image_args, classpath = [], modulepath
         image_args,
         classpath,
         modulepath,
+        data = data,
         shared_library = True,
         visibility = visibility,
         target_compatible_with = select({

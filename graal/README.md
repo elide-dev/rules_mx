@@ -59,7 +59,7 @@ For BuildBuddy, use `tools/buildbuddy test --config=dev --config=buildbuddy-rbe`
 | Web Image | All eight projects and all 12 distributions, including both Native Image macros. | `@graal//web-image:unit_tests` selects the four unit classes. The integration suites need an installed Web Image toolchain. |
 | Espresso Shared | Both named modules, including the source-relocated `ESPRESSO_SVM` used by SubstrateVM. | The SubstrateVM compile exercises the relocated source API. |
 | Visualizer | Both projects and both distributions. Gazelle generates 51 independently buildable Maven reactor modules for C1 Visualizer and Ideal Graph Visualizer. | The install test extracts both TARs, launches each application with the declared JDK and checks the help supplied by its NetBeans modules. |
-| VM | The VM support TAR packages the upstream README and license texts. | CI builds the support TAR. |
+| VM | The VM support TAR packages the upstream README and license texts. The GraalVM CE home of the Elide release configuration, without the Shenandoah libraries, and its release archive on Linux x86-64. See [Assemble GraalVM](#assemble-graalvm). | The release test unpacks the archive and checks `java -version`, libgraal as the default JVMCI compiler, the tracing agent and a Native Image executable. |
 | SubstrateVM | All 72 projects and all 45 distributions, including the `SVM` builder JAR, its processors, staged modules, ObjectFile, Pointsto, Configure, JVMTI, JDWP, the foreign-function support, the Truffle runtime and native TCK permissions feature, GraalOS support, the libzstd decoder, the native builder helpers, the LLVM backend, the JUnit image support, the GraalVM support layout, the tutorial and benchmark projects, every test distribution, and the Native Image driver. The Windows `libjvm` replacement builds only for Windows targets. | 11 configuration and two driver test classes, seven hosted and 20 standalone Pointsto JVM test classes and one Graal test class on Labs JDK 25. `native_unittest` builds the default `mx native-unittest` group of `SVM_TESTS`, 129 classes, into a source-built JUnit image and runs it. Native Image smoke tests build and run executables, including the upstream resource test for JAR names containing spaces. |
 
 Run `tools/graal-coverage --missing` for the full project and distribution inventory, or run `tools/graal-coverage --missing substratevm` to narrow it. Add `--active-only` to exclude roots explicitly deprecated or ignored by mx. At this pin those are the old `LLVM_POM` and the removed `SULONG_TEST_SUITES`. The audit compares upstream declarations with Bazel labels. CI builds and tests the migrated targets.
@@ -253,6 +253,19 @@ The hosted tests (`SVM_HOSTED_TESTS`, mx's `svm-invariants-tests` configuration)
 - `SVM_GRAALVM_SUPPORT` packages the debug helpers, `SVM_HOSTED_NATIVE`, the reporter library, zstd-jni, the reachability metadata schema and the skills. On macOS AArch64 it also contains the pinned standalone `ld64.lld`.
 - `com.oracle.svm.native.jvm.windows` is compatible only with Windows targets. rules_mx pins no Windows Labs JDK, so building it also needs a Windows Labs JDK registered as `//tools:labs_runtime` for the JVM function fallbacks.
 
+## Assemble GraalVM
+
+```sh
+bazelisk build --config=source-native-image //graal/vm:graalvm_ce //graal/vm:release
+bazelisk test --config=source-native-image //graal/vm:release_test
+```
+
+`//graal/vm:graalvm_ce` is the GraalVM home directory and `//graal/vm:release` is its `.tar.gz`. The selection matches Elide's release build: `mx --env ni-ce --dynamicimports=/web-image --components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm --native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent --non-rebuildable-images=lib:jvmcicompiler`, without the `substratevm-gcs` import and its `svmgc` component. `GRAALVM_CONFIG` in `tools/generate-graal` holds these arguments.
+
+The generator asks mx for the final GraalVM layout distribution of that selection with `mx bazel-graalvm`. Each layout entry becomes an input of the home: component JARs, extracted support layouts, links, `lib/jvm.cfg`, and the Native Image macros and bash launchers, whose contents come from mx's build tasks. `graalvm_jimage` links the jlinked JDK base from Labs JDK and the modules that mx selects, with mx's VM options, vendor version, synthesized targets of qualified exports, CDS archive and release metadata. The release file records the pinned source revision. `graalvm_jmod` adds libgraal to `jmods/java.base.jmod`. The Native Image launcher, libgraal and both agents are built with the source-built Native Image toolchain from the classpath, module path and arguments of mx's stage 1 macros, as mx builds them. That toolchain runs on Labs JDK rather than on mx's stage 1 GraalVM, so the images also receive the linked image's vendor version, and libgraal reads the compiler modules from the linked image. Add `-c opt` for the `-O2` images of an mx release build. As in a GraalVM home, the Native Image root installs the driver at `lib/graalvm/svm-driver.jar`, outside the builder module path, so images can put it on their own module path.
+
+The VM layout is computed for the host, so the generator exports it on Linux x86-64 and keeps the checked-in recipe elsewhere. Not yet assembled: the source ZIPs that mx installs beside the JARs, the sources of the linked modules in `lib/src.zip`, macOS, Linux AArch64 and Windows homes, the Shenandoah libraries from labs-openjdk, ThinLTO builds of the static C libraries, and Maven publication.
+
 ## Select the Graal source
 
 `graal/source.json` pins the default archive: its URL, SHA-256 and strip prefix. The `graal` module extension in `graal/extensions.bzl` fetches that archive as `@graal` and applies the overlays generated for it. The Labs JDK pin in `mx/labsjdk.json` follows `labsjdk-ce-latest` in the same tree's `common.json`.
@@ -296,6 +309,6 @@ Run `tools/generate-graal --check` to reproduce the checked-in patches and pins 
 | Compiler test gates | Qualify more classes from the compiler distribution, including architecture-specific backends and VM-specific test configurations. |
 | SubstrateVM gates | Run the remaining native unit test groups, the debug info tests and an LLVM backend image, and qualify Windows. |
 | Languages and tools | Complete the remaining Sulong, Wasm, Espresso, Visualizer and Sandbox Toolchains roots. Qualify each language installation with its upstream tests. |
-| VM assembly | Pin the external components required by each selected VM configuration. Assemble the distribution and run its launchers, component tests and corresponding mx gate equivalents from a clean Linux RBE build. |
+| VM assembly | Add the Shenandoah libraries, source ZIPs and the macOS, Linux AArch64 and Windows homes. Run the component tests and corresponding mx gate equivalents from a clean Linux RBE build. |
 
 The migration is complete when all GraalVM distributions can be built from source, their upstream test gates run, and their packaging and runtime behavior match the reference mx builds.

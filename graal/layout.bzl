@@ -53,7 +53,14 @@ def _layout_impl(ctx):
         file = ctx.actions.declare_file(ctx.label.name + ".literals/" + path)
         ctx.actions.write(file, value)
         _add_entry(entries, path, file)
-        modes[path] = "644"
+        modes[path] = "755" if path in ctx.attr.executable_literals else "644"
+    if ctx.attr.links:
+        # The packer creates link members from the links map; it only needs a placeholder input.
+        placeholder = ctx.actions.declare_file(ctx.label.name + ".link")
+        ctx.actions.write(placeholder, "")
+        for path, target in ctx.attr.links.items():
+            _add_entry(entries, path, placeholder)
+            links[path] = target
     tar_trees = [(target.files.to_list()[0], dest) for target, dest in ctx.attr.tar_trees.items()]
     for target, encoded in ctx.attr.jdk_homes.items():
         [bundle] = target.files.to_list()
@@ -68,7 +75,7 @@ def _layout_impl(ctx):
         for destination in destinations.split("\n"):
             path = destination.replace("{basename}", source.basename).replace("{target}", ctx.attr.target_prefix)
             _add_entry(entries, path, source)
-            if source.extension in ("jar", "zip"):
+            if source.extension in ("jar", "jmod", "zip"):
                 modes[path] = "644"
     for target, imports in ctx.attr.archive_imports.items():
         sources = target[MxArchiveLayoutInfo].entries
@@ -204,6 +211,9 @@ mx_archive_layout = rule(
     attrs = {
         # One input can be copied to multiple archive paths.
         "literals": attr.string_dict(),
+        "executable_literals": attr.string_list(),
+        # Symbolic links by archive path, with the relative target that mx records.
+        "links": attr.string_dict(),
         "members": attr.label_keyed_string_dict(allow_files = True, mandatory = True),
         # Map a member to a new path, or use an empty selector to import an entire layout.
         "archive_imports": attr.label_keyed_string_dict(providers = [MxArchiveLayoutInfo]),

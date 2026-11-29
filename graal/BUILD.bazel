@@ -142,6 +142,25 @@ java_test(
     ]
 ]
 
+# Unpacks the GraalVM release archive, then runs its JVM, libgraal, the tracing agent and
+# Native Image. Native Image links the test executable with the host C toolchain.
+py_test(
+    name = "graalvm_release_test",
+    size = "medium",
+    srcs = ["graalvm_release_test.py"],
+    args = ["$(rootpath @graal//vm:graalvm_archive)"],
+    data = ["@graal//vm:graalvm_archive"],
+    main = "graalvm_release_test.py",
+    tags = [
+        "manual",
+        "no-remote-exec",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
 pom_classpath_test(
     name = "espresso_pom_classpath_test",
     compile_deps = ["@graal//espresso:ESPRESSO"],
@@ -752,6 +771,16 @@ exports_files([
 py_binary(
     name = "assemble_svm",
     srcs = ["assemble_svm.py"],
+)
+
+py_binary(
+    name = "graalvm_jimage",
+    srcs = ["graalvm_jimage.py"],
+)
+
+py_binary(
+    name = "graalvm_jmod",
+    srcs = ["graalvm_jmod.py"],
 )
 
 java_library(

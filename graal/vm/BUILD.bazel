@@ -1,0 +1,12 @@
+load("//graal:developer_targets.bzl", "graal_component")
+
+graal_component(
+    artifacts = {
+        "graalvm_ce": "@graal//vm:graalvm",
+        "release": "@graal//vm:graalvm_archive",
+    },
+    build = ["@graal//vm:graalvm_archive"],
+    manual = True,
+    packaging_tests = {"release_test": ["//graal:graalvm_release_test"]},
+    tests = ["//graal:graalvm_release_test"],
+)

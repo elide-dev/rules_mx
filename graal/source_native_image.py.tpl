@@ -12,7 +12,7 @@ def main():
     compiler = runfiles / {CC}
     builder = root / "lib/svm/builder"
     upgrade = root / "lib/jvmci"
-    modules = os.pathsep.join(str(path) for path in [builder, root / "lib/truffle", upgrade / "nativeimage.jar", upgrade / "nativeimage-libgraal.jar", upgrade / "collections.jar", upgrade / "word.jar"])
+    modules = os.pathsep.join(str(path) for path in [root / "lib/graalvm/svm-driver.jar", builder, root / "lib/truffle", upgrade / "nativeimage.jar", upgrade / "nativeimage-libgraal.jar", upgrade / "collections.jar", upgrade / "word.jar"])
     if cwd := os.environ.get("BUILD_WORKING_DIRECTORY"):
         os.chdir(cwd)
     args = sys.argv[1:]

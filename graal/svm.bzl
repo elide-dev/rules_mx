@@ -122,11 +122,17 @@ svm_jvm_symbols = rule(
     },
 )
 
-def _jdk_static_symbols(ctx, runtime, platform):
+def _jdk_static_archives(runtime, platform, libc = None):
+    root = runtime.java_home + "/lib/static/" + platform + "/"
+    if platform.startswith("linux-"):
+        root += (libc or "glibc") + "/"
+    return [f for f in runtime.files.to_list() if f.path.startswith(root) and f.extension == "a"]
+
+def _jdk_static_symbols(ctx, runtime, platform, libc = None):
     """Declares symbol manifests next to the Labs JDK's static archives, keyed by java.home path."""
     root = "lib/static/" + platform + "/"
     if platform.startswith("linux-"):
-        root += "glibc/"
+        root += (libc or "glibc") + "/"
     home = runtime.java_home + "/"
     archives = [f for f in runtime.files.to_list() if f.path.startswith(home + root) and f.extension == "a"]
     jvm = [f for f in archives if f.basename == "libjvm.a"]
@@ -157,6 +163,43 @@ def _jdk_static_symbols(ctx, runtime, platform):
         mnemonic = "SvmJdkStaticSymbols",
     )
     return manifests
+
+def _jdk_static_libraries_impl(ctx):
+    runtime = ctx.attr._jdk[java_common.JavaRuntimeInfo]
+    platform = ctx.attr.platform
+    home = runtime.java_home + "/"
+    libcs = [None]
+    if platform.startswith("linux-"):
+        prefix = home + "lib/static/" + platform + "/"
+        libcs = sorted({
+            f.path.removeprefix(prefix).partition("/")[0]: True
+            for f in runtime.files.to_list()
+            if f.path.startswith(prefix) and f.extension == "a"
+        })
+    entries = {}
+    for libc in libcs:
+        for relative, manifest in _jdk_static_symbols(ctx, runtime, platform, libc).items():
+            entries[relative.removeprefix("lib/")] = manifest
+        for archive in _jdk_static_archives(runtime, platform, libc):
+            # Native Image supplies libjvm; mx excludes the JDK's archive from the layout.
+            if archive.basename != "libjvm.a":
+                entries[archive.path.removeprefix(home + "lib/")] = archive
+    return [
+        DefaultInfo(files = depset(entries.values())),
+        MxArchiveLayoutInfo(archive = None, entries = entries),
+    ]
+
+svm_jdk_static_libraries = rule(
+    implementation = _jdk_static_libraries_impl,
+    doc = "The Labs JDK static archives and their symbol manifests, as mx's SVM_STATIC_LIBRARIES_SUPPORT lays them out.",
+    attrs = {
+        "platform": attr.string(mandatory = True),
+        "_jdk": attr.label(default = Label("//tools:labs_runtime")),
+        "_nm": attr.label(default = Label("//tools/cc:llvm_nm"), cfg = "exec", allow_single_file = True),
+        "_objdump": attr.label(default = Label("//tools/cc:llvm_objdump"), cfg = "exec", allow_single_file = True),
+        "_static_symbols": attr.label(default = Label("//graal:static_symbols"), cfg = "exec", executable = True),
+    },
+)
 
 def _source_root(name):
     return "src/com.oracle.svm.native." + name
@@ -347,6 +390,10 @@ def _native_image_root_impl(ctx):
         "NATIVEIMAGE_LIBGRAAL.jar": "lib/jvmci/nativeimage-libgraal.jar",
         "TRUFFLE_COMPILER.jar": "lib/truffle/truffle-compiler.jar",
     }
+    # As in a GraalVM home, the driver module is not a builder module, so images such as
+    # the agents can put it on their own module path.
+    for jar in driver[JavaInfo].runtime_output_jars:
+        jar_paths[jar.basename] = "lib/graalvm/svm-driver.jar"
     entries = {}
     for jar in depset(transitive = [
         target[JavaInfo].transitive_runtime_jars
@@ -483,6 +530,12 @@ def svm_launcher(name, builder_libs = {}, component_jars = {}, component_layouts
             Label("//graal:hamcrest"): "junit/hamcrest.jar",
         },
         native_archive = ":SVM_HOSTED_NATIVE",
+        platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]}),
+        visibility = ["//visibility:public"],
+    )
+    # mx registers this distribution dynamically from the base JDK's lib/static directory.
+    svm_jdk_static_libraries(
+        name = "SVM_STATIC_LIBRARIES_SUPPORT",
         platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]}),
         visibility = ["//visibility:public"],
     )

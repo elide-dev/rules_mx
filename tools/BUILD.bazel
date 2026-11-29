@@ -98,6 +98,17 @@ alias(
     visibility = ["//visibility:public"],
 )
 
+# The packaged modules of labs_runtime, which jlink needs to derive a GraalVM image.
+alias(
+    name = "labs_jmods",
+    actual = select({
+        ":exec_linux_amd64": "@labsjdk_linux_amd64//:jdk-jmods",
+        ":exec_linux_arm64": "@labsjdk_linux_aarch64//:jdk-jmods",
+        ":exec_macos_arm64": "@labsjdk_darwin_aarch64//:jdk-jmods",
+    }),
+    visibility = ["//visibility:public"],
+)
+
 alias(
     name = "espresso_jdk21_runtime",
     actual = select({
