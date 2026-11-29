@@ -356,6 +356,8 @@ _PLAIN_JAVA = {
     "checkPackagePrefix",
     "graalCompilerSourceEdition",
     "license",
+    # Documentation only.
+    "description",
 }
 
 
