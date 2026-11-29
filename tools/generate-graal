@@ -47,22 +47,6 @@ SVM_SUPPORT_JARS = (
     "SVM_LLVM",
 )
 
-SVM_TEST_JARS = (
-    "SVM_TEST_API",
-    "SVM_NATIVE_UNITTESTS",
-    "SVM_TEST_TERMINUS",
-    "SVM_TRUFFLE_TESTS",
-    "SVM_TESTS WITH SPACE",
-    "SVM_HOSTED_TESTS",
-    "STANDALONE_POINTSTO_TESTS",
-)
-
-# Projects that no distribution contains: the tutorial and benchmark sources.
-SVM_STANDALONE_PROJECTS = (
-    "com.oracle.svm.tutorial",
-    "com.oracle.svm.bench",
-)
-
 SVM_NATIVE_UNITTEST_IGNORED = (
     # testVM expects `jcmd VM.version` to name GraalVM. The source-built Native Image root is
     # the Labs JDK, not a GraalVM distribution, so images report the Labs JDK version.
@@ -96,7 +80,6 @@ SVM_INPUT_PLATFORMS = {
 OPTIONAL = {
     "substratevm": {
         "SVM_GRAALOS_SUPPORT": "SVM_GRAALOS_SUPPORT",
-        "SVM_TEST_TERMINUS": "SVM_TEST_TERMINUS",
         "SVM_TRUFFLE_TESTS": "SVM_TRUFFLE_TESTS",
         "com.oracle.svm.truffle.test": "SVM_TRUFFLE_TESTS",
         "ZSTD_JNI": "ZSTD_JNI",
@@ -530,8 +513,20 @@ SUITES = {
         "espresso-shared:ESPRESSO_SVM=//espresso-shared:ESPRESSO_SVM",
         "--java-dep",
         "truffle:TRUFFLE_API=//truffle:TRUFFLE_API",
-        "--javac-opt",
-        "com.oracle.svm.core.foreign=-Xep:IsInstanceIncompatibleType:WARN",
+        # Substitutions (@TargetClass) are unrelated to the classes they stand for, so Error Prone
+        # considers `instanceof` checks against them always false.
+        # TODO: apply this to every Error Prone compilation of the suite; the Elide javac worker
+        # rejects -Xep flags for the projects that it compiles without Error Prone.
+        *[
+            arg
+            for project in (
+                "com.oracle.svm.core",
+                "com.oracle.svm.core.foreign",
+                "com.oracle.svm.truffle.nfi",
+                "com.oracle.svm.interpreter.ristretto",
+            )
+            for arg in ("--javac-opt", project + "=-Xep:IsInstanceIncompatibleType:WARN")
+        ],
         "--test-launcher",
         "substratevm:com.oracle.svm.with.space.test=@rules_mx//graal:svm_native_resource_guest",
         # JVM unit tests: mx's svm-invariants-tests and standalone-pointsto-unittest
@@ -562,6 +557,11 @@ SUITES = {
         # "SVM invariants" task fails the same way.
         "--manual-test-class",
         "com.oracle.svm.test.junit.hosted.CheckSVMInvariants",
+        # elide-dev/graal elide-25.6.x: testReusePortSupportedAfterLazyNetLoading (fork #31) calls
+        # Platform.includedIn, which needs ImageSingletons, in a project that also runs on the JVM,
+        # so `mx unittest` fails the same way. The native unit tests still run the class.
+        "--manual-test-class",
+        "com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
         # These tests run inside a Native Image (mx native-unittest), not on the JVM.
         "--manual-test-project",
         "com.oracle.svm.truffle.test",
@@ -579,6 +579,9 @@ SUITES = {
             )
             for arg in ("--javac-opt", project + "=-XepDisableAllChecks")
         ],
+        # The debug info test helpers evaluate pretty-printer callbacks for their side effects.
+        "--javac-opt",
+        "com.oracle.svm.test.debug=-Xep:ReturnValueIgnored:WARN",
         "--generated-dep",
         "substratevm:com.oracle.svm.test.junit.nativeimage=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
         "--java-dep",
@@ -665,7 +668,6 @@ SUITES = {
             for check in (
                 "ReturnValueIgnored",
                 "IdentityBinaryExpression",
-                "IsInstanceIncompatibleType",
                 "DoNotCall",
                 "BoxedPrimitiveEquality",
             )
@@ -680,7 +682,6 @@ SUITES = {
             arg
             for dist in (
                 *SVM_SUPPORT_JARS,
-                *SVM_TEST_JARS,
                 "SVM_GUEST",
                 "SVM_JVMCI_GUEST",
                 "LIBRARY_SUPPORT",
@@ -700,7 +701,6 @@ SUITES = {
             for arg in ("--archive-dist", dist)
         ],
         *SVM_SUPPORT_JARS,
-        *SVM_TEST_JARS,
         "SVM_GUEST",
         "SVM_JVMCI_GUEST",
         "LIBRARY_SUPPORT",
@@ -711,7 +711,6 @@ SUITES = {
         "POINTSTO",
         "OBJECTFILE",
         "com.oracle.svm.configure.test",
-        *SVM_STANDALONE_PROJECTS,
     ],
 }
 
@@ -795,6 +794,31 @@ def present(directory, names):
     return [n for n in names if n not in absent]
 
 
+def svm_test_distributions(directory):
+    """The suite's test distributions."""
+    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+    return sorted(name for name, dist in suite["distributions"].items() if dist.get("testDistribution"))
+
+
+def svm_standalone_projects(directory):
+    """Java projects that no distribution or other project contains.
+
+    These are the tutorial and benchmark sources and the agent, class-initialization and debug
+    info test projects, which mx runs with their own commands.
+    """
+    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+    contained = {
+        dep
+        for entry in (*suite["distributions"].values(), *suite["projects"].values())
+        for dep in entry.get("dependencies", [])
+    }
+    return sorted(
+        name
+        for name, project in suite["projects"].items()
+        if name not in contained and "native" not in project
+    )
+
+
 def suite_args(directory):
     """SUITES arguments for a staged suite, without unsupported optional selections."""
     absent = missing(directory)
@@ -805,6 +829,22 @@ def suite_args(directory):
                 args.pop()
             continue
         args.append(arg)
+    if directory.name == "substratevm":
+        # The options go first: the suite's selection ends with positional names, which the
+        # derived names extend.
+        suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+        tests = svm_test_distributions(directory)
+        standalone = svm_standalone_projects(directory)
+        options = [arg for name in tests for arg in ("--archive-dist", name)]
+        # Standalone test projects run with their own mx commands (javaagenttest, clinittest,
+        # debuginfotest), not with mx unittest.
+        options += [
+            arg
+            for name in standalone
+            if suite["projects"][name].get("testProject")
+            for arg in ("--manual-test-project", name)
+        ]
+        args = [*options, *args, *tests, *standalone]
     return args
 
 
@@ -920,8 +960,8 @@ def harness_options(directory):
         )
         pending = [
             *present(directory, SVM_SUPPORT_JARS),
-            *present(directory, SVM_TEST_JARS),
-            *SVM_STANDALONE_PROJECTS,
+            *svm_test_distributions(directory),
+            *svm_standalone_projects(directory),
             "SVM",
             "SVM_DRIVER",
             "LIBRARY_SUPPORT",
@@ -2135,7 +2175,7 @@ def svm_support_layouts(directory):
     ]
     if "SVM_GRAALVM_SUPPORT" in metadata["distributions"]:
         targets.append(":SVM_GRAALVM_SUPPORT")
-    tests = [":" + name for name in present(directory, SVM_TEST_JARS)]
+    tests = [":" + name for name in svm_test_distributions(directory)]
     return support_layout_rules(directory, names) + (
         'load("@rules_mx//mx:graph.bzl", "mx_resource_layout")\n'
         f'mx_resource_layout(name = "{version_name}", copies = {json.dumps(copies)}, visibility = ["//visibility:public"]) # keep\n'

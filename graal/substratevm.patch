@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7254 @@
+@@ -0,0 +1,7379 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -1770,9 +1770,9 @@ new file mode 100644
 +        "-parameters",
 +        "--add-modules",
 +        "java.compiler,jdk.jfr,jdk.management,jdk.zipfs,java.instrument",
++        "-Xep:IsInstanceIncompatibleType:WARN",
 +        "-Xep:ReturnValueIgnored:WARN",
 +        "-Xep:IdentityBinaryExpression:WARN",
-+        "-Xep:IsInstanceIncompatibleType:WARN",
 +        "-Xep:DoNotCall:WARN",
 +        "-Xep:BoxedPrimitiveEquality:WARN",
 +    ],
@@ -3182,6 +3182,7 @@ new file mode 100644
 +        "-parameters",
 +        "--add-modules",
 +        "java.base",
++        "-Xep:IsInstanceIncompatibleType:WARN",
 +    ],
 +    plugins = [
 +        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.replacements.processor.ReplacementsAnnotationProcessor",
@@ -3678,6 +3679,50 @@ new file mode 100644
 +    ],
 +)
 +
++mx_processed_java(
++    name = "com.oracle.svm.test",
++    testonly = True,
++    srcs = [
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test:com.oracle.svm.test.srcs",
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit:com.oracle.svm.test.srcs",
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/typereached:com.oracle.svm.test.srcs",
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent:com.oracle.svm.test.srcs",
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent1:com.oracle.svm.test.srcs",
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent2:com.oracle.svm.test.srcs",
++    ],
++    add_exports = ["java.base/jdk.internal.misc"],
++    javacopts = [
++        "-source",
++        "24",
++        "-target",
++        "24",
++        "-parameters",
++        "--add-modules",
++        "java.instrument",
++    ],
++    mx_resource_root = "src/com.oracle.svm.test/src",
++    resources = [
++        "//substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/typereached:com.oracle.svm.test.resources",
++        "//substratevm/src/com.oracle.svm.test/src/resources/javaagent1:com.oracle.svm.test.resources",
++        "//substratevm/src/com.oracle.svm.test/src/resources/javaagent2:com.oracle.svm.test.resources",
++    ],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":SVM",
++        ":SVM_SHARED",
++        "//sdk:NATIVEIMAGE",
++        "//sdk:WORD",
++        "@contrib_rules_jvm_deps//:junit_junit",
++    ],
++)
++
++mx_test_class(
++    name = "com.oracle.svm.test.com.oracle.svm.test.FileEncodingCompatTest",
++    project = ":com.oracle.svm.test",
++    tags = ["manual"],
++    test_class = "com.oracle.svm.test.FileEncodingCompatTest",
++)
++
 +mx_whole_java(
 +    name = "com.oracle.svm.test.api",
 +    testonly = True,
@@ -3688,6 +3733,84 @@ new file mode 100644
 +        "-parameters",
 +    ],
 +    unified_release = 24,
++    visibility = ["//visibility:public"],
++)
++
++mx_jvmci_library(
++    name = "com.oracle.svm.test.debug",
++    testonly = True,
++    srcs = [
++        "//substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug:com.oracle.svm.test.debug.srcs",
++        "//substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/helper:com.oracle.svm.test.debug.srcs",
++        "//substratevm/src/com.oracle.svm.test.debug/src/hello:com.oracle.svm.test.debug.srcs",
++    ],
++    add_exports = [
++        "jdk.internal.vm.ci/jdk.vm.ci.code",
++        "jdk.internal.vm.ci/jdk.vm.ci.meta",
++        "jdk.internal.vm.ci/jdk.vm.ci.meta.annotation",
++    ],
++    javacopts = [
++        "-source",
++        "21",
++        "-target",
++        "21",
++        "-parameters",
++        "-Xep:ReturnValueIgnored:WARN",
++    ],
++    mx_resource_root = "src/com.oracle.svm.test.debug/src",
++    plugins = [
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.replacements.processor.ReplacementsAnnotationProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.nodeinfo.processor.GraphNodeProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.lir.processor.IntrinsicStubProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.lir.processor.SyncPortProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.core.match.processor.MatchProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.options.processor.OptionProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.serviceprovider.processor.ServiceProviderProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.libgraal.truffle.TruffleFromLibGraalProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.AutomaticallyRegisteredFeatureProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.AutomaticallyRegisteredImageSingletonProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.BasedOnJDKFileProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.LayeredAnnotationProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.GenerateAnnotationWrapperProcessor",
++    ],
++    resources = [
++        "//substratevm/src/com.oracle.svm.test.debug/src:com.oracle.svm.test.debug.resources",
++        "//substratevm/src/com.oracle.svm.test.debug/src/gdb-tests:com.oracle.svm.test.debug.resources",
++    ],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":SVM",
++        ":SVM_GUEST_STAGING",
++        ":SVM_SHARED",
++        "//sdk:NATIVEIMAGE",
++        "//sdk:WORD",
++    ],
++)
++
++mx_processed_java(
++    name = "com.oracle.svm.test.debug.missing.classes",
++    testonly = True,
++    srcs = ["//substratevm/src/com.oracle.svm.test.debug.missing.classes/src/com/oracle/svm/test/debug/missing/classes:com.oracle.svm.test.debug.missing.classes.srcs"],
++    javacopts = [
++        "--release",
++        "21",
++        "-parameters",
++    ],
++    plugins = [
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.replacements.processor.ReplacementsAnnotationProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.nodeinfo.processor.GraphNodeProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.lir.processor.IntrinsicStubProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.lir.processor.SyncPortProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.core.match.processor.MatchProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.options.processor.OptionProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.serviceprovider.processor.ServiceProviderProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.libgraal.truffle.TruffleFromLibGraalProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.AutomaticallyRegisteredFeatureProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.AutomaticallyRegisteredImageSingletonProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.BasedOnJDKFileProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.LayeredAnnotationProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.GenerateAnnotationWrapperProcessor",
++    ],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -5125,6 +5248,7 @@ new file mode 100644
 +mx_test_class(
 +    name = "com.oracle.svm.test.junit.shared.com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
 +    launcher = ":svm_shared_junit",
++    tags = ["manual"],
 +    test_class = "com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
 +)
 +
@@ -5297,6 +5421,7 @@ new file mode 100644
 +        "-target",
 +        "24",
 +        "-parameters",
++        "-Xep:IsInstanceIncompatibleType:WARN",
 +    ],
 +    plugins = [
 +        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.replacements.processor.ReplacementsAnnotationProcessor",
@@ -17156,6 +17281,111 @@ new file mode 100644
 +    ],
 +    visibility = ["//substratevm:__pkg__"],
 +)
+diff --git a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.srcs",
++    srcs = ["FileEncodingCompatTest.java"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.srcs",
++    srcs = ["TestClassInitialization.java"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/typereached/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/typereached/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/clinit/typereached/BUILD.bazel
+@@ -0,0 +1,13 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.srcs",
++    srcs = ["TypeReachedSimulationCycleReproducer.java"],
++    visibility = ["//substratevm:__pkg__"],
++)
++
++mx_files(
++    name = "com.oracle.svm.test.resources",
++    srcs = ["reachability-metadata.json"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/BUILD.bazel
+@@ -0,0 +1,10 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.srcs",
++    srcs = [
++        "AgentPremainHelper.java",
++        "AgentTest.java",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent1/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent1/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent1/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.srcs",
++    srcs = ["TestJavaAgent1.java"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent2/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent2/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/com/oracle/svm/test/javaagent/agent2/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.srcs",
++    srcs = ["TestJavaAgent2.java"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/resources/javaagent1/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/resources/javaagent1/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/resources/javaagent1/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.resources",
++    srcs = ["MANIFEST.MF"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test/src/resources/javaagent2/BUILD.bazel b/substratevm/src/com.oracle.svm.test/src/resources/javaagent2/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test/src/resources/javaagent2/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.resources",
++    srcs = ["MANIFEST.MF"],
++    visibility = ["//substratevm:__pkg__"],
++)
 diff --git a/substratevm/src/com.oracle.svm.test.api/src/com/oracle/svm/test/api/BUILD.bazel b/substratevm/src/com.oracle.svm.test.api/src/com/oracle/svm/test/api/BUILD.bazel
 new file mode 100644
 --- /dev/null
@@ -17169,6 +17399,100 @@ new file mode 100644
 +        "AddExports.java",
 +        "NativeImageBuildArgs.java",
 +    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test.debug/src/BUILD.bazel b/substratevm/src/com.oracle.svm.test.debug/src/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test.debug/src/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.debug.resources",
++    srcs = ["systemjava_debugtest.h"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/BUILD.bazel b/substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/BUILD.bazel
+@@ -0,0 +1,10 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.debug.srcs",
++    srcs = [
++        "CInterfaceDebugTestDirectives.java",
++        "CStructTests.java",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/helper/BUILD.bazel b/substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/helper/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test.debug/src/com/oracle/svm/test/debug/helper/BUILD.bazel
+@@ -0,0 +1,11 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.debug.srcs",
++    srcs = [
++        "ClassLoaderTest.java",
++        "PrettyPrinterTest.java",
++        "RuntimeCompileDebugInfoTest.java",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test.debug/src/gdb-tests/BUILD.bazel b/substratevm/src/com.oracle.svm.test.debug/src/gdb-tests/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test.debug/src/gdb-tests/BUILD.bazel
+@@ -0,0 +1,19 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.debug.resources",
++    srcs = [
++        "gdb_helper.py",
++        "gdb_utils.py",
++        "test_cinterface.py",
++        "test_class_loader.py",
++        "test_pretty_printer.py",
++        "test_runtime_compilation.py",
++        "test_runtime_deopt.py",
++        "test_settings.py",
++        "test_svm_util.py",
++        "testdeopt.js",
++        "testhello.py",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test.debug/src/hello/BUILD.bazel b/substratevm/src/com.oracle.svm.test.debug/src/hello/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test.debug/src/hello/BUILD.bazel
+@@ -0,0 +1,10 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.debug.srcs",
++    srcs = [
++        "Hello.java",
++        "Target_hello_Hello_DefaultGreeter.java",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.test.debug.missing.classes/src/com/oracle/svm/test/debug/missing/classes/BUILD.bazel b/substratevm/src/com.oracle.svm.test.debug.missing.classes/src/com/oracle/svm/test/debug/missing/classes/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.test.debug.missing.classes/src/com/oracle/svm/test/debug/missing/classes/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.test.debug.missing.classes.srcs",
++    srcs = ["TestClass.java"],
 +    visibility = ["//substratevm:__pkg__"],
 +)
 diff --git a/substratevm/src/com.oracle.svm.test.junit.desktop/src/com/oracle/svm/test/junit/desktop/BUILD.bazel b/substratevm/src/com.oracle.svm.test.junit.desktop/src/com/oracle/svm/test/junit/desktop/BUILD.bazel
