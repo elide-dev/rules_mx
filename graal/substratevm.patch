@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7379 @@
+@@ -0,0 +1,7380 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -5236,6 +5236,7 @@ new file mode 100644
 +mx_test_class(
 +    name = "com.oracle.svm.test.junit.shared.com.oracle.svm.test.junit.shared.net.GitHub1398",
 +    launcher = ":svm_shared_junit",
++    tags = ["manual"],
 +    test_class = "com.oracle.svm.test.junit.shared.net.GitHub1398",
 +)
 +

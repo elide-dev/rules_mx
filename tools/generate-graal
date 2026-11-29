@@ -562,6 +562,10 @@ SUITES = {
         # so `mx unittest` fails the same way. The native unit tests still run the class.
         "--manual-test-class",
         "com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
+        # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
+        # executors lack; the native unit tests run it on the host (local_classes below).
+        "--manual-test-class",
+        "com.oracle.svm.test.junit.shared.net.GitHub1398",
         # These tests run inside a Native Image (mx native-unittest), not on the JVM.
         "--manual-test-project",
         "com.oracle.svm.truffle.test",
