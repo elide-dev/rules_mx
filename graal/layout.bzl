@@ -23,6 +23,39 @@ static_archive = rule(
     attrs = {"library": attr.label(mandatory = True, providers = [CcInfo])},
 )
 
+def _musl_platform_impl(_settings, _attr):
+    return {"//command_line_option:platforms": str(Label("//tools/cc:linux_amd64_musl"))}
+
+_musl_platform = transition(
+    implementation = _musl_platform_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
+def _musl_file_impl(ctx):
+    return [DefaultInfo(files = ctx.attr.source[0].files)]
+
+_musl_file = rule(
+    implementation = _musl_file_impl,
+    attrs = {
+        "source": attr.label(mandatory = True, cfg = _musl_platform),
+        "_allowlist_function_transition": attr.label(default = "@bazel_tools//tools/allowlists/function_transition_allowlist"),
+    },
+)
+
+def musl_members(name, members):
+    """Build a second copy of each member with the Linux amd64 musl toolchain."""
+    result = {}
+    for label, path in members.items():
+        target = name + ".musl." + label.split(":")[-1]
+        _musl_file(name = target, source = label, tags = ["manual"])
+        result[":" + target] = path
+    return result
+
+def libffi_layout(name, members, **kwargs):
+    musl = musl_members(name, {label: path.replace("{target}", "linux-amd64/musl") for label, path in members.items()})
+    mx_archive_layout(name = name, members = select({":layout.linux-amd64": members | musl, "//conditions:default": members}), **kwargs)
+
 MxArchiveLayoutInfo = _MxArchiveLayoutInfo
 
 def _add_entry(entries, path, file):
@@ -67,6 +100,11 @@ def _layout_impl(ctx):
         spec = json.decode(encoded)
         for home in spec if type(spec) == "list" else [spec]:
             homes.append(struct(bundle = bundle, directory = home["directory"], exclude = home["exclude"]))
+    for target, destinations in ctx.attr.source_members.items():
+        [source] = target[JavaInfo].source_jars
+        for path in destinations.split("\n"):
+            _add_entry(entries, path, source)
+            modes[path] = "644"
     for target, destinations in ctx.attr.members.items():
         files = [target[MxArchiveLayoutInfo].archive] if MxArchiveLayoutInfo in target and target[MxArchiveLayoutInfo].archive else target.files.to_list()
         if len(files) != 1:
@@ -214,6 +252,7 @@ mx_archive_layout = rule(
         "executable_literals": attr.string_list(),
         # Symbolic links by archive path, with the relative target that mx records.
         "links": attr.string_dict(),
+        "source_members": attr.label_keyed_string_dict(providers = [JavaInfo]),
         "members": attr.label_keyed_string_dict(allow_files = True, mandatory = True),
         # Map a member to a new path, or use an empty selector to import an entire layout.
         "archive_imports": attr.label_keyed_string_dict(providers = [MxArchiveLayoutInfo]),

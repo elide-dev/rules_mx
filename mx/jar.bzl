@@ -5,7 +5,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("//graal:automatic_module.bzl", "RenamedModuleInfo")
 load("//graal:layout.bzl", "MxArchiveLayoutInfo")
 
-MxJarInfo = provider(fields = ["uses_jvmci", "required_exports", "renamed_originals", "direct_exports"])
+MxJarInfo = provider(fields = ["uses_jvmci", "required_exports", "renamed_originals", "direct_exports", "module_source"])
 
 _TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 
@@ -54,6 +54,7 @@ def _jar_impl(ctx):
         if RenamedModuleInfo in dep
     ] + [dep[MxJarInfo].renamed_originals for dep in ctx.attr.deps if MxJarInfo in dep])
     tools = []
+    module_source = None
     if ctx.attr.module_name:
         if uses_jvmci:
             toolchain = ctx.attr._labs_jvmci[java_common.JavaToolchainInfo]
@@ -63,6 +64,8 @@ def _jar_impl(ctx):
         args.add("--java", runtime.java_executable_exec_path)
         args.add("--release", ctx.attr.release)
         args.add("--module", ctx.attr.module_name)
+        module_source = ctx.actions.declare_file(ctx.label.name + ".sources/module-info.java")
+        args.add("--module-source-output", module_source)
         args.add_all(ctx.attr.directives, before_each = "--directive")
         module_path = depset(transitive = [dep.transitive_runtime_jars for dep in dependencies])
         replaced = {file: True for file in originals.to_list()}
@@ -74,16 +77,29 @@ def _jar_impl(ctx):
         executable = ctx.executable._packer,
         arguments = [args],
         inputs = depset(overlay_inputs, transitive = [inputs] + tools),
-        outputs = [jar],
+        outputs = [jar, module_source] if module_source else [jar],
         mnemonic = "MxJar",
         toolchain = _TOOLCHAIN,
     )
     abi = java_common.run_ijar(ctx.actions, jar, target_label = ctx.label, java_toolchain = toolchain)
+    # Source archives follow the projects packed into this distribution. Dependency
+    # distributions have their own source archives in the release layout.
+    source_jars = depset([
+        source
+        for target in ctx.attr.contents + ctx.attr.overlays.keys()
+        for source in target[JavaInfo].source_jars
+    ])
+    sources = java_common.pack_sources(
+        ctx.actions,
+        java_toolchain = toolchain,
+        output_source_jar = ctx.actions.declare_file(ctx.label.name + ".src.zip"),
+        source_jars = source_jars.to_list(),
+    )
     direct_exports = ["--add-exports=" + package + "=" + ctx.attr.module_name for package in sorted({p: True for p in ctx.attr.add_exports + ctx.attr.module_exports})] if ctx.attr.module_name else []
     return [
         DefaultInfo(files = depset([jar])),
         MxJarInfo(
-            uses_jvmci = uses_jvmci,
+            module_source = module_source,            uses_jvmci = uses_jvmci,
             renamed_originals = originals,
             direct_exports = direct_exports,
             required_exports = depset(
@@ -91,7 +107,7 @@ def _jar_impl(ctx):
                 transitive = [dep[MxJarInfo].required_exports for dep in ctx.attr.deps if MxJarInfo in dep],
             ),
         ),
-        JavaInfo(output_jar = jar, compile_jar = abi, exports = dependencies, add_exports = ctx.attr.add_exports),
+        JavaInfo(output_jar = jar, compile_jar = abi, source_jar = sources, exports = dependencies, add_exports = ctx.attr.add_exports),
         coverage_common.instrumented_files_info(ctx, dependency_attributes = ["contents", "deps"]),
     ]
 

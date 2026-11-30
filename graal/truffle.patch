@@ -14,7 +14,7 @@ new file mode 100644
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
-+load("@rules_mx//graal:layout.bzl", "mx_archive_layout", "static_archive")
++load("@rules_mx//graal:layout.bzl", "libffi_layout", "mx_archive_layout", "static_archive")
 +load("@rules_mx//graal:nfi.bzl", "nfi_libraries")
 +load("@rules_mx//graal:simplelanguage.bzl", "modular_test_runner", "optimizing_junit", "panama_test", "simplelanguage", "sl_fixture_tests", "truffle_test_runner")
 +
@@ -1284,7 +1284,7 @@ new file mode 100644
 +    ],
 +)
 +
-+mx_archive_layout(
++libffi_layout(
 +    name = "LIBFFI_DIST",
 +    format = "tar",
 +    members = {

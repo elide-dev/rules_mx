@@ -7,6 +7,7 @@ _PLATFORMS = {
     "darwin-aarch64": ("aarch64", "macos"),
     "linux-aarch64": ("aarch64", "linux"),
     "linux-amd64": ("x86_64", "linux"),
+    "windows-amd64": ("x86_64", "windows"),
 }
 
 def _register(pin, prefix, repository):

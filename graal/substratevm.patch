@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7380 @@
+@@ -0,0 +1,7387 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -237,6 +237,7 @@ new file mode 100644
 +            ],
 +        },
 +        "includes": [],
++        "thinlto": True,
 +        "jni": False,
 +    },
 +    "jvm.posix": {
@@ -263,6 +264,7 @@ new file mode 100644
 +            ],
 +        },
 +        "includes": [],
++        "thinlto": True,
 +        "jni": True,
 +    },
 +    "libcontainer": {
@@ -292,6 +294,7 @@ new file mode 100644
 +            "src/com.oracle.svm.native.libcontainer/src/svm",
 +            "src/com.oracle.svm.native.libcontainer/src/svm/share",
 +        ],
++        "thinlto": True,
 +        "jni": False,
 +    },
 +    "darwin": {
@@ -307,6 +310,7 @@ new file mode 100644
 +            "-D_FORTIFY_SOURCE=0",
 +        ]},
 +        "includes": [],
++        "thinlto": False,
 +        "jni": False,
 +    },
 +    "reporterchelper": {
@@ -326,6 +330,7 @@ new file mode 100644
 +            ],
 +        },
 +        "includes": [],
++        "thinlto": False,
 +        "jni": True,
 +    },
 +    "libzstd": {
@@ -367,6 +372,7 @@ new file mode 100644
 +            ],
 +        },
 +        "includes": [],
++        "thinlto": True,
 +        "jni": False,
 +    },
 +    "jvm.windows": {
@@ -378,6 +384,7 @@ new file mode 100644
 +            "-DJNIEXPORT=",
 +        ]},
 +        "includes": [],
++        "thinlto": False,
 +        "jni": True,
 +    },
 +})

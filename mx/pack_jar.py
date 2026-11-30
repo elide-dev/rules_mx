@@ -191,6 +191,7 @@ def main():
     parser.add_argument("--jni-services", action="store_true")
     parser.add_argument("--manifest-entry", action="append", default=[])
     parser.add_argument("--module")
+    parser.add_argument("--module-source-output", type=Path)
     parser.add_argument("--directive", action="append", default=[])
     parser.add_argument("--module-jar", action="append", default=[])
     parser.add_argument("--system-modules", action="store_true")
@@ -235,6 +236,8 @@ def main():
                     for name, data in layer.items()
                 }
             )
+        if args.module_source_output:
+            args.module_source_output.write_bytes((Path(tmp) / "module-info.java").read_bytes())
     if releases:
         args.manifest_entry.append("Multi-Release=true")
     if args.manifest_entry:
