@@ -151,10 +151,7 @@ py_test(
     args = ["$(rootpath @graal//vm:graalvm_archive)"],
     data = ["@graal//vm:graalvm_archive"],
     main = "graalvm_release_test.py",
-    tags = [
-        "manual",
-        "no-remote-exec",
-    ],
+    tags = ["manual"],
     target_compatible_with = [
         "@platforms//os:linux",
         "@platforms//cpu:x86_64",
