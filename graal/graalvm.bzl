@@ -1,5 +1,6 @@
 """Assemble a GraalVM distribution from the layout of mx's final GraalVM distribution."""
 
+load("//mx:jar.bzl", "MxJarInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 
@@ -36,6 +37,14 @@ def _jimage_impl(ctx):
         jar = _jar(target)
         jars.append(jar)
         args.add_all("--module", [name, jar])
+        if MxJarInfo in target and target[MxJarInfo].module_source:
+            descriptor = target[MxJarInfo].module_source
+            args.add_all("--module-descriptor", [name, descriptor])
+            jars.append(descriptor)
+        if JavaInfo in target:
+            for source in target[JavaInfo].source_jars:
+                args.add_all("--module-source", [name, source])
+                jars.append(source)
     args.add_all(ctx.attr.ignore_module_names, before_each = "--ignore-module")
     args.add("--missing-export-target-action", ctx.attr.missing_export_target_action)
     args.add_all(ctx.attr.vm_options, format_each = "--vm-option=%s")

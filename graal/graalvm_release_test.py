@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import zipfile
 
 
 def run(*command, cwd=None):
@@ -28,6 +29,12 @@ def main(archive):
             bundle.extractall(temp, filter="tar")
         [home] = [path for path in temp.iterdir() if path.is_dir()]
         java = home / "bin/java"
+
+        with zipfile.ZipFile(home / "lib/src.zip") as sources:
+            for path in ("java.base/java/lang/Object.java", "jdk.graal.compiler/module-info.java"):
+                check(path in sources.namelist(), f"Missing JDK module source {path}")
+        with zipfile.ZipFile(home / "lib/svm/builder/objectfile.src.zip") as sources:
+            check(any(path.endswith("/ObjectFile.java") for path in sources.namelist()), "Missing ObjectFile source")
 
         version = run(java, "-version")
         check("GraalVM CE" in version, f"java -version does not name GraalVM CE:\n{version}")

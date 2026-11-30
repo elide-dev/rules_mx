@@ -2,7 +2,7 @@ diff --git a/vm/BUILD.bazel b/vm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/vm/BUILD.bazel
-@@ -0,0 +1,411 @@
+@@ -0,0 +1,440 @@
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +mx_archive_layout(
 +    name = "VM_GRAALVM_SUPPORT",
@@ -361,6 +361,35 @@ new file mode 100644
 +        ":libnative-image-agent.so.image": "lib/libnative-image-agent.so",
 +        ":libnative-image-diagnostics-agent.so.image": "lib/libnative-image-diagnostics-agent.so",
 +        ":native-image.image": "lib/svm/bin/native-image"
++    },
++    source_members = {
++        "//compiler:GRAAL_PROCESSOR": "lib/graal/graal-processor.src.zip",
++        "//compiler:HOSTVMACCESS": "lib/svm/builder/hostvmaccess.src.zip",
++        "//compiler:VMACCESS": "lib/svm/builder/vmaccess.src.zip",
++        "//espresso-shared:ESPRESSO_SVM": "lib/svm/espresso-svm.src.zip\nlib/svm/builder/espresso-svm.src.zip",
++        "//sdk:VMACCESS_GUEST": "lib/svm/vmaccess-guest.src.zip\nlib/svm/builder/vmaccess-guest.src.zip",
++        "//substratevm:JVMTI_AGENT_BASE": "lib/graalvm/jvmti-agent-base.src.zip",
++        "//substratevm:LIBRARY_SUPPORT": "lib/svm/library-support.src.zip",
++        "//substratevm:NATIVE_IMAGE_BASE": "lib/svm/builder/native-image-base.src.zip",
++        "//substratevm:OBJECTFILE": "lib/svm/builder/objectfile.src.zip",
++        "//substratevm:POINTSTO": "lib/svm/builder/pointsto.src.zip",
++        "//substratevm:SVM": "lib/svm/builder/svm.src.zip",
++        "//substratevm:SVM_AGENT": "lib/graalvm/svm-agent.src.zip",
++        "//substratevm:SVM_CAPNPROTO_RUNTIME": "lib/svm/builder/svm-capnproto-runtime.src.zip",
++        "//substratevm:SVM_CONFIGURE": "lib/svm/builder/svm-configure.src.zip",
++        "//substratevm:SVM_DIAGNOSTICS_AGENT": "lib/graalvm/svm-diagnostics-agent.src.zip",
++        "//substratevm:SVM_DRIVER": "lib/graalvm/svm-driver.src.zip",
++        "//substratevm:SVM_FOREIGN": "lib/svm/builder/svm-foreign.src.zip",
++        "//substratevm:SVM_GUEST": "lib/svm/svm-guest.src.zip",
++        "//substratevm:SVM_GUEST_STAGING": "lib/svm/svm-guest-staging.src.zip\nlib/svm/builder/svm-guest-staging.src.zip",
++        "//substratevm:SVM_JVMCI_GUEST": "lib/svm/svm-jvmci-guest.src.zip",
++        "//substratevm:SVM_JVMCI_GUEST_STAGING": "lib/svm/svm-jvmci-guest-staging.src.zip\nlib/svm/builder/svm-jvmci-guest-staging.src.zip",
++        "//substratevm:SVM_JVMCI_SHARED": "lib/svm/svm-jvmci-shared.src.zip\nlib/svm/builder/svm-jvmci-shared.src.zip",
++        "//substratevm:SVM_SHARED": "lib/svm/svm-shared.src.zip\nlib/svm/builder/svm-shared.src.zip",
++        "//substratevm:TRUFFLE_RUNTIME_SVM": "lib/truffle/builder/truffle-runtime-svm.src.zip",
++        "//web-image:SVM_WASM": "lib/svm/tools/svm-wasm/builder/svm-wasm.src.zip",
++        "//web-image:SVM_WASM_GUAVA": "lib/svm/tools/svm-wasm/builder/svm-wasm-guava.src.zip",
++        "//web-image:SVM_WASM_JIMFS": "lib/svm/tools/svm-wasm/builder/svm-wasm-jimfs.src.zip"
 +    },
 +    archive_imports = {
 +        "//substratevm:NATIVE_IMAGE_LICENSE_GRAALVM_SUPPORT": "=lib/svm/",

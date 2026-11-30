@@ -60,6 +60,34 @@ def _java_base_hashes(java_home):
     return {line.split()[1] for line in described.splitlines() if line.startswith("hashes ")}
 
 
+def _module_sources(base, sources, descriptors, output):
+    """Install JDK sources and replace linked modules with their Bazel-built sources."""
+    descriptor_files = dict(descriptors)
+    modules = {name for name, _ in sources} | descriptor_files.keys()
+    with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED) as result:
+        def copy(source, entry, path):
+            info = zipfile.ZipInfo(path)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o100644 << 16
+            with source.open(entry) as src, result.open(info, "w") as dst:
+                shutil.copyfileobj(src, dst)
+
+        if base.is_file():
+            with zipfile.ZipFile(base) as jdk:
+                for entry in jdk.infolist():
+                    if not entry.is_dir() and entry.filename.partition("/")[0] not in modules:
+                        copy(jdk, entry, entry.filename)
+        for module, archive in sorted(sources):
+            with zipfile.ZipFile(archive) as bundle:
+                for entry in bundle.infolist():
+                    if not entry.is_dir() and not entry.filename.startswith("META-INF/") and entry.filename != "module-info.java":
+                        copy(bundle, entry, module + "/" + entry.filename)
+
+        for module, descriptor in sorted(descriptor_files.items()):
+            entry = zipfile.ZipInfo(module + "/module-info.java")
+            result.writestr(entry, Path(descriptor).read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
+
+
 def _release(path, args):
     """Add the GraalVM metadata that mx writes over the linked image's release file."""
     entries = {}
@@ -97,6 +125,8 @@ def main():
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--module", nargs=2, action="append", default=[], metavar=("NAME", "JAR"))
+    parser.add_argument("--module-descriptor", nargs=2, action="append", default=[])
+    parser.add_argument("--module-source", nargs=2, action="append", default=[], metavar=("NAME", "SOURCE_JAR"))
     parser.add_argument("--ignore-module", action="append", default=[])
     parser.add_argument("--missing-export-target-action", choices=["create", "error", "warn", "none"], required=True)
     parser.add_argument("--vm-option", action="append", default=[])
@@ -179,8 +209,7 @@ def main():
         persist.write_text("\n".join(persisted))
         command.append("--save-jlink-argfiles=" + str(persist))
         _run(*command)
-        if (java_home / "lib/src.zip").is_file():
-            shutil.copyfile(java_home / "lib/src.zip", image / "lib/src.zip")
+        _module_sources(java_home / "lib/src.zip", args.module_source, args.module_descriptor, image / "lib/src.zip")
         # mx creates the default CDS archive (JEP 341) for the new image.
         _run(image / "bin/java", "-Xshare:dump", "-Xmx128M", "-Xms128M", stdout=subprocess.DEVNULL)
         _release(image / "release", args)

@@ -67,6 +67,11 @@ def _layout_impl(ctx):
         spec = json.decode(encoded)
         for home in spec if type(spec) == "list" else [spec]:
             homes.append(struct(bundle = bundle, directory = home["directory"], exclude = home["exclude"]))
+    for target, destinations in ctx.attr.source_members.items():
+        [source] = target[JavaInfo].source_jars
+        for path in destinations.split("\n"):
+            _add_entry(entries, path, source)
+            modes[path] = "644"
     for target, destinations in ctx.attr.members.items():
         files = [target[MxArchiveLayoutInfo].archive] if MxArchiveLayoutInfo in target and target[MxArchiveLayoutInfo].archive else target.files.to_list()
         if len(files) != 1:
@@ -214,6 +219,7 @@ mx_archive_layout = rule(
         "executable_literals": attr.string_list(),
         # Symbolic links by archive path, with the relative target that mx records.
         "links": attr.string_dict(),
+        "source_members": attr.label_keyed_string_dict(providers = [JavaInfo]),
         "members": attr.label_keyed_string_dict(allow_files = True, mandatory = True),
         # Map a member to a new path, or use an empty selector to import an entire layout.
         "archive_imports": attr.label_keyed_string_dict(providers = [MxArchiveLayoutInfo]),
