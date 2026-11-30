@@ -107,15 +107,19 @@ use_repo(
     "labsjdk_linux_aarch64_toolchain_config_repo",
     "labsjdk_linux_amd64",
     "labsjdk_linux_amd64_toolchain_config_repo",
+    "labsjdk_windows_amd64",
+    "labsjdk_windows_amd64_toolchain_config_repo",
     "standalone_jdk_archive_darwin_aarch64",
     "standalone_jdk_archive_linux_aarch64",
     "standalone_jdk_archive_linux_amd64",
+    "standalone_jdk_archive_windows_amd64",
 )
 
 register_toolchains(
     "@labsjdk_darwin_aarch64_toolchain_config_repo//:all",
     "@labsjdk_linux_aarch64_toolchain_config_repo//:all",
     "@labsjdk_linux_amd64_toolchain_config_repo//:all",
+    "@labsjdk_windows_amd64_toolchain_config_repo//:all",
     dev_dependency = True,
 )
 
