@@ -61,6 +61,7 @@ platform(
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
     ],
+    "windows_amd64": ["@platforms//os:windows", "@platforms//cpu:x86_64"],
 }.items()]
 
 elide_java_toolchain(
@@ -94,6 +95,7 @@ alias(
         ":exec_linux_amd64": "@labsjdk_linux_amd64//:jdk",
         ":exec_linux_arm64": "@labsjdk_linux_aarch64//:jdk",
         ":exec_macos_arm64": "@labsjdk_darwin_aarch64//:jdk",
+        ":exec_windows_amd64": "@labsjdk_windows_amd64//:jdk",
     }),
     visibility = ["//visibility:public"],
 )
@@ -105,6 +107,7 @@ alias(
         ":exec_linux_amd64": "@labsjdk_linux_amd64//:jdk-jmods",
         ":exec_linux_arm64": "@labsjdk_linux_aarch64//:jdk-jmods",
         ":exec_macos_arm64": "@labsjdk_darwin_aarch64//:jdk-jmods",
+        ":exec_windows_amd64": "@labsjdk_windows_amd64//:jdk-jmods",
     }),
     visibility = ["//visibility:public"],
 )
