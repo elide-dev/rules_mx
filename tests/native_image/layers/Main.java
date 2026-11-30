@@ -1,9 +1,9 @@
 package app;
 
-import base.Base;
+import middle.Middle;
 
 public class Main {
     public static void main(String[] args) {
-        System.out.println(Base.message());
+        System.out.println(Middle.message());
     }
 }

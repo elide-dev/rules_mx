@@ -9,9 +9,15 @@ java_library(
 )
 
 java_library(
+    name = "middle_classes",
+    srcs = ["Middle.java"],
+    deps = [":base_classes"],
+)
+
+java_library(
     name = "app_classes",
     srcs = ["Main.java"],
-    deps = [":base_classes"],
+    deps = [":middle_classes"],
 )
 
 mx_native_image_layer(
@@ -35,11 +41,19 @@ native_image_layer_import(
     tags = ["manual"],
 )
 
+mx_native_image_layer(
+    name = "libmiddle",
+    classpath = [":middle_classes"],
+    directives = ["package=middle"],
+    layers = [":imported"],
+    tags = ["manual"],
+)
+
 mx_native_image_executable(
     name = "app",
     classpath = [":app_classes"],
     image_args = [],
-    layers = [":imported"],
+    layers = [":libmiddle"],
     main_class = "app.Main",
     output = "layered",
     tags = ["manual"],
