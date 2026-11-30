@@ -1839,6 +1839,7 @@ def svm_native_rules(directory):
             "deliverable": project.get("deliverable", name.split(".")[-1]),
             "cflags": flags,
             "includes": sorted(includes),
+            "thinlto": "svm-lto" in project.get("multitarget", {}).get("compiler", []),
             "jni": project.get("use_jdk_headers", False),
         }
     builder_libs = {}
