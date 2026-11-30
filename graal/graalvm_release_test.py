@@ -12,6 +12,10 @@ def run(*command, cwd=None):
     result = subprocess.run([str(arg) for arg in command], cwd=cwd, capture_output=True, text=True)
     output = result.stdout + result.stderr
     if result.returncode:
+        if cwd and Path(command[0]).name == "native-image":
+            reports = sorted(Path(cwd).glob("svm_err*.md"), key=lambda path: path.stat().st_mtime)
+            if reports:
+                output += "\n" + reports[-1].read_text()
         raise SystemExit(f"{' '.join(map(str, command))} failed ({result.returncode}):\n{output}")
     return output
 
