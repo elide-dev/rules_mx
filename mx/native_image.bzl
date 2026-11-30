@@ -28,10 +28,10 @@ def _mx_image(name, binary, image_args, classpath, modulepath, data = [], **kwar
         **kwargs
     )
 
-def mx_native_image_executable(name, main_class, output, image_args, classpath = [], modulepath = [], data = [], visibility = None, layers = []):
+def mx_native_image_executable(name, main_class, output, image_args, classpath = [], modulepath = [], data = [], visibility = None, layers = [], tags = []):
     """Build a standalone executable from an mx image project."""
     binary = select({"@platforms//os:windows": output + ".exe", "//conditions:default": output})
-    _mx_image(name, binary, image_args, classpath, modulepath, data = data, main_class = main_class, layers = layers, visibility = visibility)
+    _mx_image(name, binary, image_args, classpath, modulepath, data = data, main_class = main_class, layers = layers, visibility = visibility, tags = tags)
 
 def _image_artifacts_impl(ctx):
     image = ctx.file.image

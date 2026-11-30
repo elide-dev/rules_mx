@@ -1,0 +1,54 @@
+load("@rules_graalvm//graalvm:defs.bzl", "native_image_layer_import")
+load("@rules_java//java:defs.bzl", "java_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//mx:native_image.bzl", "mx_native_image_executable", "mx_native_image_layer")
+
+java_library(
+    name = "base_classes",
+    srcs = ["Base.java"],
+)
+
+java_library(
+    name = "app_classes",
+    srcs = ["Main.java"],
+    deps = [":base_classes"],
+)
+
+mx_native_image_layer(
+    name = "libbase",
+    classpath = [":base_classes"],
+    directives = ["package=base"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "bundle",
+    srcs = [":libbase"],
+    output_group = "layer_bundle",
+    tags = ["manual"],
+)
+
+native_image_layer_import(
+    name = "imported",
+    src = ":bundle",
+    classpath = [":base_classes"],
+    tags = ["manual"],
+)
+
+mx_native_image_executable(
+    name = "app",
+    classpath = [":app_classes"],
+    image_args = [],
+    layers = [":imported"],
+    main_class = "app.Main",
+    output = "layered",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "roundtrip_test",
+    srcs = ["roundtrip_test.py"],
+    args = ["$(rootpaths :app)"],
+    data = [":app"],
+    tags = ["manual"],
+)
