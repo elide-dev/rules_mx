@@ -10,7 +10,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_mx//mx:jar.bzl", "MxJarInfo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load(":layout.bzl", "MxArchiveLayoutInfo", "mx_archive_layout", "static_archive")
+load(":layout.bzl", "MxArchiveLayoutInfo", "musl_members", "mx_archive_layout", "static_archive")
 
 def _compiler_flags_impl(ctx):
     runtime = ctx.attr._jdk[java_common.JavaRuntimeInfo]
@@ -254,12 +254,17 @@ def svm_native_projects(projects):
     )
 
     _labs_jni(name = "svm-labs-jni", os = select({linux: "linux", macos: "darwin", windows: "win32"}))
+    native.config_setting(name = "svm.linux-opt", constraint_values = [linux], values = {"compilation_mode": "opt"})
     archive_paths = {}
     for short, options in projects.items():
         name = "com.oracle.svm.native." + short
         root = _source_root(short)
-        sources = native.glob([root + "/src/**/*.c", root + "/src/**/*.cpp"], allow_empty = True)
-        headers = native.glob([root + "/src/**/*.h", root + "/src/**/*.hpp", root + "/include/*.h"], allow_empty = True)
+        if "external_sources" in options:
+            sources = [options["external_sources"]]
+            headers = []
+        else:
+            sources = native.glob([root + "/src/**/*.c", root + "/src/**/*.cpp"], allow_empty = True)
+            headers = native.glob([root + "/src/**/*.h", root + "/src/**/*.hpp", root + "/include/*.h"], allow_empty = True)
         if not sources:
             fail("No sources for " + name)
         supported = [os for os, key in systems if key in options["cflags"]]
@@ -269,10 +274,14 @@ def svm_native_projects(projects):
             for os, key in systems
             if key in options["cflags"]
         } | ({} if len(supported) == len(systems) else {"//conditions:default": []}))
+        if options.get("thinlto", False):
+            copts += select({":svm.linux-opt": ["-flto=thin", "-ffat-lto-objects"], "//conditions:default": []})
         if short == "darwin":
             # The pinned Mach-O linker cannot synthesize Clang's Objective-C call stubs.
             copts += ["-fno-objc-msgsend-class-selector-stubs", "-fno-objc-msgsend-selector-stubs"]
         deps = [":svm-labs-jni"] if options["jni"] else []
+        if "external_headers" in options:
+            deps.append(options["external_headers"])
         if short == "reporterchelper":
             for os, suffix in [(linux, ".so"), (macos, ".dylib")]:
                 cc_binary(
@@ -333,6 +342,9 @@ def svm_native_projects(projects):
             archive_paths[short][0]: prefix + archive_paths[short][1]
             for short in selected
         } | {":libjvm.a.symbols": prefix + archive_paths["jvm.posix"][1] + ".symbols"}
+        if target == "linux-amd64":
+            musl = {label: path.replace("/glibc/", "/musl/") for label, path in members[setting].items() if "/glibc/" in path}
+            members[setting].update(musl_members("svm", musl))
     mx_archive_layout(
         name = "SVM_HOSTED_NATIVE",
         format = "tar",

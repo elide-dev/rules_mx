@@ -8,6 +8,7 @@ import org.junit.Test;
 public class EspressoGuestTest {
     @Test
     public void executesJavaInTheGuestJdk() {
+        System.setProperty("polyglot.engine.userResourceCache", System.getProperty("java.io.tmpdir"));
         try (Context context = Context.newBuilder("java")
                 .allowAllAccess(true)
                 .allowExperimentalOptions(true)

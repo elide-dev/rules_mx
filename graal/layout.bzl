@@ -1,5 +1,7 @@
 """Archive explicit layout inputs under their mx distribution paths."""
 
+load("@bazel_skylib//rules:common_settings.bzl", "BuildSettingInfo")
+
 load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load(":layout_info.bzl", _MxArchiveLayoutInfo = "MxArchiveLayoutInfo")
@@ -23,6 +25,39 @@ static_archive = rule(
     attrs = {"library": attr.label(mandatory = True, providers = [CcInfo])},
 )
 
+def _musl_platform_impl(_settings, _attr):
+    return {"//command_line_option:platforms": str(Label("//tools/cc:linux_amd64_musl"))}
+
+_musl_platform = transition(
+    implementation = _musl_platform_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
+def _musl_file_impl(ctx):
+    return [DefaultInfo(files = ctx.attr.source[0].files)]
+
+_musl_file = rule(
+    implementation = _musl_file_impl,
+    attrs = {
+        "source": attr.label(mandatory = True, cfg = _musl_platform),
+        "_allowlist_function_transition": attr.label(default = "@bazel_tools//tools/allowlists/function_transition_allowlist"),
+    },
+)
+
+def musl_members(name, members):
+    """Build a second copy of each member with the Linux amd64 musl toolchain."""
+    result = {}
+    for label, path in members.items():
+        target = name + ".musl." + label.split(":")[-1]
+        _musl_file(name = target, source = label, tags = ["manual"])
+        result[":" + target] = path
+    return result
+
+def libffi_layout(name, members, **kwargs):
+    musl = musl_members(name, {label: path.replace("{target}", "linux-amd64/musl") for label, path in members.items()})
+    mx_archive_layout(name = name, members = select({":layout.linux-amd64": members | musl, "//conditions:default": members}), **kwargs)
+
 MxArchiveLayoutInfo = _MxArchiveLayoutInfo
 
 def _add_entry(entries, path, file):
@@ -40,6 +75,12 @@ def _layout_args(ctx):
 def _layout_impl(ctx):
     directory = ctx.attr.format == "dir"
     release_prefix = ctx.attr.release_prefix
+    if ctx.attr.release_version:
+        version = ctx.attr.release_version[BuildSettingInfo].value
+        components = version.split("-elide.")
+        if len(components) != 2 or len(components[0].split(".")) != 3 or not all([part.isdigit() for part in components[0].split(".") + [components[1]]]):
+            fail("Set --//graal/vm:release_version to the Elide release version, e.g. 25.6.0-elide.1")
+        release_prefix = "graalvm-ce-%s-%s" % (version, ctx.attr.release_platform)
     if release_prefix:
         output = ctx.actions.declare_file(release_prefix + ".tar.gz")
     else:
@@ -200,6 +241,16 @@ def _layout_impl(ctx):
         mnemonic = "MxReleaseArchive" if release_prefix else "MxArchiveLayout",
     )
     files = [output]
+    if ctx.attr.release_version:
+        checksum = ctx.actions.declare_file(output.basename + ".sha256")
+        ctx.actions.run(
+            executable = ctx.executable._pack,
+            arguments = ["--sha256", output.path, checksum.path],
+            inputs = [output],
+            outputs = [checksum],
+            mnemonic = "MxReleaseChecksum",
+        )
+        files.append(checksum)
     if ctx.attr.file_list:
         if sorted(ctx.attr.file_list) != sorted(entries):
             fail("mx file list differs from archive members for " + str(ctx.label))
@@ -232,6 +283,8 @@ mx_archive_layout = rule(
         "format": attr.string(mandatory = True, values = ["dir", "jar", "tar"]),
         "target_prefix": attr.string(),
         "release_prefix": attr.string(),
+        "release_version": attr.label(providers = [BuildSettingInfo]),
+        "release_platform": attr.string(),
         "use_param_file": attr.bool(),
         "_pack": attr.label(default = Label("//mx:pack_layout"), executable = True, cfg = "exec"),
     },

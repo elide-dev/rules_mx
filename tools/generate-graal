@@ -1527,7 +1527,7 @@ def truffle_distribution_layouts(directory, suite):
         "nfi-native": [(":nfi-native", "{basename}")],
     }
     rules = [
-        'load("@rules_mx//graal:layout.bzl", "mx_archive_layout", "static_archive")',
+        'load("@rules_mx//graal:layout.bzl", "libffi_layout", "mx_archive_layout", "static_archive")',
         'static_archive(name = "libffi_archive", library = "@graal_libffi//:libffi")',
     ]
     platforms = suite["distributions"]["TRUFFLE_NFI_NATIVE"]["platforms"]
@@ -1590,8 +1590,9 @@ def truffle_distribution_layouts(directory, suite):
             members.setdefault(label, []).append(destination)
         members = {label: "\n".join(paths) for label, paths in members.items()}
         format = dist.get("type", "tar" if dist.get("native") else "jar")
+        layout_rule = "libffi_layout" if name == "LIBFFI_DIST" else "mx_archive_layout"
         rules.append(
-            f'mx_archive_layout(name = "{name}", format = "{format}", members = {json.dumps(members)}'
+            f'{layout_rule}(name = "{name}", format = "{format}", members = {json.dumps(members)}'
             f'{options}, visibility = ["//visibility:public"])'
         )
     inventory = sorted(":" + name for name in suite["distributions"])
@@ -1794,6 +1795,22 @@ def espresso_shared_rules(directory):
     )
 
 
+def zstd_source_pin(suite):
+    project = suite["projects"].get("com.oracle.svm.native.libzstd", {})
+    if project.get("class") != "ZstdDecoderProject":
+        return None
+    dependency, = project["dependencies"]
+    library = suite["libraries"][dependency]
+    algorithm, digest = library["digest"].split(":")
+    return {
+        "urls": [url.format(**library) for url in library["urls"]],
+        "integrity": algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode(),
+        "strip_prefix": project["sourceRoot"].format(**library),
+        "sources": project["sourceFiles"],
+        "includes": project["includeDirs"],
+    }
+
+
 def svm_native_rules(directory):
     suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
     projects = {}
@@ -1839,8 +1856,12 @@ def svm_native_rules(directory):
             "deliverable": project.get("deliverable", name.split(".")[-1]),
             "cflags": flags,
             "includes": sorted(includes),
+            "thinlto": "svm-lto" in project.get("multitarget", {}).get("compiler", []),
             "jni": project.get("use_jdk_headers", False),
         }
+        if project.get("class") == "ZstdDecoderProject":
+            projects[name]["external_sources"] = "@graal_zstd//:sources"
+            projects[name]["external_headers"] = "@graal_zstd//:headers"
     builder_libs = {}
     if zstd := suite["libraries"].get("ZSTD_JNI"):
         # The builder loads zstd-jni by file name from lib/svm/builder/lib.
@@ -3401,6 +3422,10 @@ def main():
             args.check,
             "Regenerate the libffi pin with tools/generate-graal",
         )
+        svm_suite = runpy.run_path(str(stage / "substratevm/mx.substratevm/suite.py"))["suite"]
+        if zstd := zstd_source_pin(svm_suite):
+            emit(output / "zstd.json", json.dumps(zstd, indent=2) + "\n", args.check,
+                 "Regenerate the zstd source archive pin with tools/generate-graal")
         hsdis = output / "hsdis.json"
         pins = (
             json.dumps(hsdis_inputs(stage / "compiler"), indent=2, sort_keys=True)

@@ -7,7 +7,7 @@ exports_files([
     name = "elide_cc_" + bundle,
     exec_compatible_with = constraints,
     tags = ["manual"],
-    target_compatible_with = constraints,
+    target_compatible_with = constraints + ([":glibc"] if bundle.startswith("linux_") else []),
     toolchain = "@elide_toolchain_%s//:cc_toolchain" % bundle,
     toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
 ) for bundle, constraints in {
@@ -57,6 +57,20 @@ alias(
     "target_config",
     "all_files",
 ]]
+
+platform(
+    name = "linux_amd64_musl",
+    constraint_values = ["@platforms//os:linux", "@platforms//cpu:x86_64", ":musl"],
+    visibility = ["//visibility:public"],
+)
+
+toolchain(
+    name = "elide_cc_linux_amd64_musl",
+    exec_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64", ":musl"],
+    toolchain = "@elide_toolchain_linux_amd64_musl//:cc_toolchain",
+    toolchain_type = "@bazel_tools//tools/cpp:toolchain_type",
+)
 
 constraint_setting(
     name = "linux_libc",
@@ -109,6 +123,16 @@ alias(
     actual = select({
         "//tools:exec_linux_amd64": "@elide_toolchain_linux_amd64//:llvm_backend_tools",
         "//tools:exec_linux_arm64": "@elide_toolchain_linux_arm64//:llvm_backend_tools",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "llvm_link",
+    actual = select({
+        "//tools:exec_linux_amd64": "@elide_toolchain_linux_amd64//:bin/llvm-link",
+        "//tools:exec_linux_arm64": "@elide_toolchain_linux_arm64//:bin/llvm-link",
+        "//tools:exec_macos_arm64": "@elide_toolchain_darwin_arm64//:bin/llvm-link",
     }),
     visibility = ["//visibility:public"],
 )

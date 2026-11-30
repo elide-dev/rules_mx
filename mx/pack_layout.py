@@ -207,6 +207,12 @@ def main():
         output, prefix, tree = sys.argv[2:]
         _write_tree_archive(Path(tree), Path(output), _relative(prefix), dereference=sys.argv[1] == "--archive-file-tree")
         return
+    if sys.argv[1] == "--sha256":
+        archive, checksum = map(Path, sys.argv[2:])
+        with archive.open("rb") as stream:
+            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+        checksum.write_text(f"{digest}  {archive.name}\n")
+        return
     if sys.argv[1] == "--image-primary":
         image, out = map(Path, sys.argv[2:])
         shutil.copy2(image / out.name, out)

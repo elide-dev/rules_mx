@@ -88,6 +88,7 @@ def _cc_bundle_impl(ctx):
     if darwin:
         args.extend(["-isysroot", "${here}/apple-sdk"])
     ctx.template("cc", ctx.attr._wrapper, {"@DRIVER_FLAGS@": " ".join(['"' + arg + '"' for arg in args])})
+    ctx.file("target.bzl", "TRIPLE = " + repr(ctx.attr.triple) + "\n")
     ctx.symlink(ctx.attr._build, "BUILD.bazel")
     return ctx.repo_metadata(reproducible = not darwin or bool(ctx.attr.sdk_urls))
 
@@ -136,6 +137,12 @@ def _llvm(ctx):
             sdk_sha256 = apple_sdk.sha256 if apple_sdk else "",
             sdk_strip_prefix = apple_sdk.strip_prefix if apple_sdk else "",
         )
+        if key == "linux_amd64":
+            _cc_bundle(
+                name = "elide_toolchain_linux_amd64_musl",
+                archive = "@" + archive + "//:BUILD.bazel",
+                triple = triple.replace("-gnu", "-musl"),
+            )
     return ctx.extension_metadata(reproducible = True)
 
 llvm = module_extension(
