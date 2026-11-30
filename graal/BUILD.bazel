@@ -146,7 +146,7 @@ java_test(
 # Native Image. Native Image links the test executable with the host C toolchain.
 py_test(
     name = "graalvm_release_test",
-    size = "medium",
+    size = "large",
     srcs = ["graalvm_release_test.py"],
     args = ["$(rootpath @graal//vm:graalvm_archive)"],
     data = ["@graal//vm:graalvm_archive"],

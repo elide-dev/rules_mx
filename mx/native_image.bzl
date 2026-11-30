@@ -1,33 +1,37 @@
 """Generate mx Native Image executables with the registered rules_graalvm toolchain."""
 
 load("@bazel_skylib//lib:shell.bzl", "shell")
-load("@rules_graalvm//graalvm:defs.bzl", "native_image")
+load("@rules_graalvm//graalvm:defs.bzl", "native_image", "native_image_layer")
 load("//graal:layout.bzl", "MxArchiveLayoutInfo", "mx_archive_layout")
 
-def _search_path(labels):
-    paths = ["$(execpath " + label + ")" for label in labels]
-    return select({"@platforms//os:windows": [";".join(paths)], "//conditions:default": [":".join(paths)]})
-
-def _mx_image(name, binary, image_args, classpath, modulepath, data = [], **kwargs):
-    """Use the runtime artifacts and search order resolved by mx for this image."""
-    args = []
-    if classpath:
-        args += ["-cp"] + _search_path(classpath)
-    if modulepath:
-        args += ["--module-path"] + _search_path(modulepath)
-    native_image(
+def mx_native_image_layer(name, image_args = [], classpath = [], modulepath = [], data = [], **kwargs):
+    """Build a reusable layer from mx-resolved runtime artifacts."""
+    native_image_layer(
         name = name,
-        executable_name = binary,
-        data = classpath + modulepath + data,
         deps = [],
-        extra_args = args + image_args,
+        classpath = classpath,
+        modulepath = modulepath,
+        data = data,
+        extra_args = image_args,
         **kwargs
     )
 
-def mx_native_image_executable(name, main_class, output, image_args, classpath = [], modulepath = [], data = [], visibility = None):
+def _mx_image(name, binary, image_args, classpath, modulepath, data = [], **kwargs):
+    native_image(
+        name = name,
+        executable_name = binary,
+        classpath = classpath,
+        modulepath = modulepath,
+        data = data,
+        deps = [],
+        extra_args = image_args,
+        **kwargs
+    )
+
+def mx_native_image_executable(name, main_class, output, image_args, classpath = [], modulepath = [], data = [], visibility = None, layers = []):
     """Build a standalone executable from an mx image project."""
     binary = select({"@platforms//os:windows": output + ".exe", "//conditions:default": output})
-    _mx_image(name, binary, image_args, classpath, modulepath, data = data, main_class = main_class, visibility = visibility)
+    _mx_image(name, binary, image_args, classpath, modulepath, data = data, main_class = main_class, layers = layers, visibility = visibility)
 
 def _image_artifacts_impl(ctx):
     image = ctx.file.image
@@ -41,13 +45,18 @@ def _image_artifacts_impl(ctx):
     )
     groups = {kind: [kind] for kind in ("shared_libraries", "executables", "jdk_libraries", "c_headers", "language_resources", "debug_info")}
     groups["standard-deliverables"] = ["shared_libraries", "executables"] + (["debug_info"] if ctx.var["COMPILATION_MODE"] == "dbg" else [])
+    entries = {primary.basename: primary}
+    for library in ctx.attr.image[OutputGroupInfo].runtime_libraries.to_list():
+        relative = library.dirname.rpartition("/")[2] + "/" + library.basename
+        for prefix in ["", "standard-deliverables/", "shared_libraries/"]:
+            entries[prefix + relative] = library
     return [
         DefaultInfo(files = depset([primary])),
         OutputGroupInfo(image_directory = depset([image])),
         MxArchiveLayoutInfo(
             archive = None,
             primary = primary.basename,
-            entries = {primary.basename: primary},
+            entries = entries,
             image_groups = [(image, kinds, group + "/") for group, kinds in groups.items()],
         ),
     ]
@@ -61,7 +70,7 @@ _image_artifacts = rule(
     },
 )
 
-def mx_native_image_library(name, output, image_args, classpath = [], modulepath = [], data = [], platform_image_args = {}, output_directory = False, visibility = None):
+def mx_native_image_library(name, output, image_args, classpath = [], modulepath = [], data = [], platform_image_args = {}, output_directory = False, visibility = None, layers = []):
     """Build a Truffle language shared library with its JNI invocation API."""
     binary = select({"@platforms//os:macos": "lib" + output + ".dylib", "//conditions:default": "lib" + output + ".so"})
     if platform_image_args:
@@ -76,6 +85,7 @@ def mx_native_image_library(name, output, image_args, classpath = [], modulepath
         modulepath,
         data = data,
         shared_library = True,
+        layers = layers,
         visibility = visibility,
         target_compatible_with = select({
             "@platforms//os:linux": [],
