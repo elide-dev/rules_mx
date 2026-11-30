@@ -2158,12 +2158,11 @@ def support_layout_rules(directory, names):
     return "\n".join(rules) + "\n"
 
 
-# The GraalVM configuration of Elide's release builds (elide-dev/graal ci/elide/build-dist.sh),
-# without the substratevm-gcs Shenandoah libraries of labs-openjdk.
+# The GraalVM configuration of Elide's release builds (elide-dev/graal ci/elide/build-dist.sh).
 GRAALVM_CONFIG = (
     "--env", "ni-ce",
-    "--dynamicimports=/web-image",
-    "--components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm",
+    "--dynamicimports=/web-image,substratevm-gcs",
+    "--components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm,svmgc",
     "--native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent",
     "--non-rebuildable-images=lib:jvmcicompiler",
 )
@@ -2177,6 +2176,9 @@ def graalvm_rules(directory, stage):
         body = [line[1:] for line in current.split("\n@@", 1)[1].splitlines()[1:] if line.startswith("+")]
         text = "\n".join(body) + "\n"
         return text[text.index(GRAALVM_MARKER):]
+    suite = "mx.substratevm-gcs"
+    checkout = bazel_source("@labs_openjdk//:BUILD.bazel").parent
+    shutil.copytree(checkout / suite, stage.parent / "substratevm-gcs" / suite)
     recipe_path = stage / "graalvm.json"
     subprocess.run(
         [
@@ -2194,11 +2196,15 @@ def graalvm_rules(directory, stage):
             "DEBUG_IMAGES": "false",
         },
     )
-    recipe = json.loads(recipe_path.read_text())
+    return render_graalvm_rules(json.loads(recipe_path.read_text()))
+
+
+def render_graalvm_rules(recipe):
+    """Render the archive layout resolved by mx on the release platform."""
 
     def label(qualified):
         suite, _, name = qualified.partition(":")
-        return f"//{suite}:{name}"
+        return f"@labs_openjdk//:{name}" if suite == "substratevm-gcs" else f"//{suite}:{name}"
 
     def target(name):
         return ":" + name.replace("/", "_")
@@ -2229,7 +2235,8 @@ def graalvm_rules(directory, stage):
             disable_jvmci=jimage["disable_jvmci"],
             graalvm_version=jimage["graalvm_version"],
             provenance="//:mx-source.json",
-            suites=jimage["suites"],
+            suites=[s for s in jimage["suites"] if s != "substratevm-gcs"],
+            suite_provenance={"@rules_mx//labs_openjdk:source.json": "substratevm-gcs"},
             platform="linux_amd64",
             target_compatible_with=linux,
         ),
@@ -2296,6 +2303,7 @@ def graalvm_rules(directory, stage):
             target_compatible_with=linux,
         ))
     members, imports, literals, links, executables = {}, {}, {}, {}, []
+    sources = {}
     for entry in recipe["entries"]:
         path = entry["path"]
         if "jar" in entry:
@@ -2312,7 +2320,9 @@ def graalvm_rules(directory, stage):
             literals[path] = entry["literal"]
             if entry.get("executable"):
                 executables.append(path)
-        elif "sources" not in entry:
+        elif "sources" in entry:
+            sources.setdefault(label(entry["sources"]), []).append(path)
+        else:
             raise ValueError(f"Unsupported GraalVM layout entry {entry}")
     name = recipe["name"]
     rules.append(rule(
@@ -2321,6 +2331,7 @@ def graalvm_rules(directory, stage):
         format="dir",
         jdk_homes={":" + jimage["name"]: json.dumps({"directory": "", "exclude": jimage["exclude"]}, sort_keys=True)},
         members={k: "\n".join(v) for k, v in members.items()},
+        source_members={k: "\n".join(v) for k, v in sources.items()},
         archive_imports={k: "\n".join(v) for k, v in imports.items()},
         literals=literals,
         executable_literals=sorted(executables),

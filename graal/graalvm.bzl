@@ -1,5 +1,6 @@
 """Assemble a GraalVM distribution from the layout of mx's final GraalVM distribution."""
 
+load("//mx:jar.bzl", "MxJarInfo")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 
@@ -30,12 +31,21 @@ def _jimage_impl(ctx):
     args.add("--java-home", runtime.java_home)
     args.add("--output", output)
     args.add("--home", home.path)
+    args.add("--blocked-certs-installer", ctx.file._cert_installer)
     args.add("--prefix", ctx.label.name)
     jars = []
     for name, target in zip(ctx.attr.module_names, ctx.attr.modules):
         jar = _jar(target)
         jars.append(jar)
         args.add_all("--module", [name, jar])
+        if MxJarInfo in target and target[MxJarInfo].module_source:
+            descriptor = target[MxJarInfo].module_source
+            args.add_all("--module-descriptor", [name, descriptor])
+            jars.append(descriptor)
+        if JavaInfo in target:
+            for source in target[JavaInfo].source_jars:
+                args.add_all("--module-source", [name, source])
+                jars.append(source)
     args.add_all(ctx.attr.ignore_module_names, before_each = "--ignore-module")
     args.add("--missing-export-target-action", ctx.attr.missing_export_target_action)
     args.add_all(ctx.attr.vm_options, format_each = "--vm-option=%s")
@@ -47,11 +57,16 @@ def _jimage_impl(ctx):
     args.add("--os-arch", os_arch)
     args.add("--graalvm-version", ctx.attr.graalvm_version)
     args.add("--provenance", ctx.file.provenance)
+    provenance = [ctx.file.provenance]
+    for target, suite in ctx.attr.suite_provenance.items():
+        [manifest] = target.files.to_list()
+        args.add_all("--suite-provenance", [suite, manifest])
+        provenance.append(manifest)
     args.add_all(ctx.attr.suites, before_each = "--suite")
     ctx.actions.run(
         executable = ctx.executable._link,
         arguments = [args],
-        inputs = depset(jars + [ctx.file.provenance] + ctx.files._jmods, transitive = [runtime.files]),
+        inputs = depset(jars + provenance + [ctx.file._cert_installer, ctx.file._cert_list] + ctx.files._jmods, transitive = [runtime.files]),
         outputs = [output, home],
         mnemonic = "GraalVmJImage",
         progress_message = "Linking the GraalVM JDK image %{label}",
@@ -73,9 +88,12 @@ graalvm_jimage = rule(
         # Pinned source metadata, from which the release file records each suite's commit.
         "provenance": attr.label(allow_single_file = True, mandatory = True),
         "suites": attr.string_list(),
+        "suite_provenance": attr.label_keyed_string_dict(allow_files = [".json"]),
         "platform": attr.string(mandatory = True, values = _PLATFORMS.keys()),
         "_jdk": attr.label(default = Label("//tools:labs_runtime")),
         "_jmods": attr.label(default = Label("//tools:labs_jmods")),
+        "_cert_installer": attr.label(default = "@graal_release_tools//:install-blocked-certs.py", allow_single_file = True),
+        "_cert_list": attr.label(default = "@graal_release_tools//:blocked.certs", allow_single_file = True),
         "_link": attr.label(default = Label("//graal:graalvm_jimage"), executable = True, cfg = "exec"),
     },
 )
