@@ -127,6 +127,7 @@ def main():
     parser.add_argument("--home", type=Path, required=True)
     parser.add_argument("--prefix", required=True)
     parser.add_argument("--module", nargs=2, action="append", default=[], metavar=("NAME", "JAR"))
+    parser.add_argument("--blocked-certs-installer", type=Path, required=True)
     parser.add_argument("--module-descriptor", nargs=2, action="append", default=[])
     parser.add_argument("--module-source", nargs=2, action="append", default=[], metavar=("NAME", "SOURCE_JAR"))
     parser.add_argument("--ignore-module", action="append", default=[])
@@ -212,6 +213,7 @@ def main():
         persist.write_text("\n".join(persisted))
         command.append("--save-jlink-argfiles=" + str(persist))
         _run(*command)
+        _run(sys.executable, args.blocked_certs_installer, image)
         _module_sources(java_home / "lib/src.zip", args.module_source, args.module_descriptor, image / "lib/src.zip")
         # mx creates the default CDS archive (JEP 341) for the new image.
         _run(image / "bin/java", "-Xshare:dump", "-Xmx128M", "-Xms128M", stdout=subprocess.DEVNULL)

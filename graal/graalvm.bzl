@@ -31,6 +31,7 @@ def _jimage_impl(ctx):
     args.add("--java-home", runtime.java_home)
     args.add("--output", output)
     args.add("--home", home.path)
+    args.add("--blocked-certs-installer", ctx.file._cert_installer)
     args.add("--prefix", ctx.label.name)
     jars = []
     for name, target in zip(ctx.attr.module_names, ctx.attr.modules):
@@ -65,7 +66,7 @@ def _jimage_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._link,
         arguments = [args],
-        inputs = depset(jars + provenance + ctx.files._jmods, transitive = [runtime.files]),
+        inputs = depset(jars + provenance + [ctx.file._cert_installer, ctx.file._cert_list] + ctx.files._jmods, transitive = [runtime.files]),
         outputs = [output, home],
         mnemonic = "GraalVmJImage",
         progress_message = "Linking the GraalVM JDK image %{label}",
@@ -91,6 +92,8 @@ graalvm_jimage = rule(
         "platform": attr.string(mandatory = True, values = _PLATFORMS.keys()),
         "_jdk": attr.label(default = Label("//tools:labs_runtime")),
         "_jmods": attr.label(default = Label("//tools:labs_jmods")),
+        "_cert_installer": attr.label(default = "@graal_release_tools//:install-blocked-certs.py", allow_single_file = True),
+        "_cert_list": attr.label(default = "@graal_release_tools//:blocked.certs", allow_single_file = True),
         "_link": attr.label(default = Label("//graal:graalvm_jimage"), executable = True, cfg = "exec"),
     },
 )
