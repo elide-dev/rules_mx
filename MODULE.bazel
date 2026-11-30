@@ -245,6 +245,9 @@ release_archive(
     urls = ["https://codeload.github.com/elide-dev/graal/tar.gz/cdf1f5e282582953af584bc620463da961a37ac9"],
 )
 
+zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")
+zstd_sources(name = "graal_zstd", dev_dependency = True)
+
 # elide-dev/labs-openjdk's substratevm-gcs suite: the HotSpot GC libraries for SubstrateVM.
 # tools/generate-suite labs_openjdk regenerates the overlay; see labs_openjdk/README.md.
 mx_suite = use_extension("//mx:suites.bzl", "mx_suite", dev_dependency = True)
@@ -254,3 +257,17 @@ mx_suite.archive(
     pin = "//labs_openjdk:source.json",
 )
 use_repo(mx_suite, "labs_openjdk")
+
+http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
+# elide-dev/doclet renders the SDK and Truffle API references (//graal/apidocs). It has no
+# release, so build it from a pinned commit: main plus the fix for malformed block tags
+# (elide-dev/doclet, branch fix/erroneous-block-tag). Move the pin to main once that merges.
+http_archive(
+    name = "elide_doclet",
+    build_file = "//graal/apidocs:doclet.BUILD.bazel",
+    dev_dependency = True,
+    integrity = "sha256-DFI0X2/eoSEDmGZnbDYD4VIRAsrHVZvCuIKh4JG8tws=",
+    strip_prefix = "doclet-9e1c00741d087297dd9339518cca3d9d9d200edb",
+    urls = ["https://github.com/elide-dev/doclet/archive/9e1c00741d087297dd9339518cca3d9d9d200edb.tar.gz"],
+)

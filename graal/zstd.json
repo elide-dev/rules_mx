@@ -1,0 +1,24 @@
+{
+  "urls": [
+    "https://github.com/facebook/zstd/releases/download/v1.5.7/zstd-1.5.7.tar.gz"
+  ],
+  "integrity": "sha256-6zPlH0mhXgI5UM14Jcp0pKK0Pbg1SCWsJPwbfuCeb6M=",
+  "strip_prefix": "zstd-1.5.7/lib",
+  "sources": [
+    "common/debug.c",
+    "common/entropy_common.c",
+    "common/error_private.c",
+    "common/fse_decompress.c",
+    "common/xxhash.c",
+    "common/zstd_common.c",
+    "decompress/huf_decompress.c",
+    "decompress/zstd_ddict.c",
+    "decompress/zstd_decompress.c",
+    "decompress/zstd_decompress_block.c"
+  ],
+  "includes": [
+    ".",
+    "common",
+    "decompress"
+  ]
+}

@@ -218,3 +218,23 @@ register_toolchains("@rules_mx//tools/cc:all")
 ```
 
 The pinned SDK supplies the Darwin system headers, framework stubs and libraries as Bazel action inputs. The default macOS developer configuration selects an installed Xcode or Command Line Tools SDK at repository setup and tracks its files as compiler inputs. The compiler executes against the declared SDK in both modes. Linux comes with its sysroot in the compiler archive.
+
+### Disk space for live development
+
+Live mode also runs Bazel in a nested `graal-graph` output base under the
+outer output base. Put both on a large volume using the ignored
+`user.bazelrc`. For example, replace `/build-cache` with a writable mount:
+
+```bazelrc
+startup --output_user_root=/build-cache/bazel
+common --repository_cache=/build-cache/repos
+build --disk_cache=/build-cache/actions
+```
+
+A clean Linux toolchain and optimized VM release analysis alone used over
+20 GiB on a case-sensitive volume. Keep additional capacity for downloaded
+sources, the nested graph, compiled outputs and native images. The live
+qualification script unpacks its temporary source trees under `.graal-dev/`
+in the checkout. Keep the checkout outside the Linux sandbox's private
+`/tmp`. To isolate persistent workers across modes, use a dedicated output
+base, for example `bazel --output_base=/build-cache/live test --config=dev //graal:test`.
