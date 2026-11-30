@@ -1,6 +1,6 @@
 # Building GraalVM
 
-Bazel uses the Graal source pin by default. With `--config=dev`, it generates the BUILD graph from your sibling checkouts with mx and Gazelle. The shared suites have the same public labels in both modes. [Pinned source tree](https://github.com/elide-dev/graal/tree/6300a1d6b0d0aebddf9a404317b094c3fbe1b500)
+Bazel uses the Graal source pin by default. With `--config=dev`, it generates the BUILD graph from your sibling checkouts with mx and Gazelle. The shared suites have the same public labels in both modes. [Pinned source tree](https://github.com/elide-dev/graal/tree/82bded2222824338d1efa593838e3b10472d27b4)
 
 ## Daily build and test
 
