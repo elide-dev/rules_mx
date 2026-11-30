@@ -1,12 +1,12 @@
 {
   "commit": {
     "commit.committer": "Sam Gammon <sam@elide.dev>",
-    "commit.committer-ts": 1796077780,
-    "commit.rev": "f7d5e00aed1b6f332c6fe467e30c4a49f2488d09"
+    "commit.committer-ts": 1796078637,
+    "commit.rev": "4dbecdd0b2e5b435699c177af38980cfa9a73a67"
   },
-  "sha256": "c19065a1e3ec06ec54ebe51ce7a6ca73d6f1db865e6e7b457b981e27cc4743f2",
-  "strip_prefix": "graal-f7d5e00aed1b6f332c6fe467e30c4a49f2488d09",
+  "sha256": "edc7b824138589ef49b7454627b7a6e6d0b58a24e74a07c52bbb6d0a45d6dbec",
+  "strip_prefix": "graal-4dbecdd0b2e5b435699c177af38980cfa9a73a67",
   "urls": [
-    "https://codeload.github.com/elide-dev/graal/tar.gz/f7d5e00aed1b6f332c6fe467e30c4a49f2488d09"
+    "https://codeload.github.com/elide-dev/graal/tar.gz/4dbecdd0b2e5b435699c177af38980cfa9a73a67"
   ]
 }
