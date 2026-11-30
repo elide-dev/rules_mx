@@ -68,15 +68,17 @@ def main(archive):
             run(home / "bin/javac", "-cp", ".", str(source), cwd=work)
             run(home / "bin/jar", "cf", package + ".jar", package + "/Value.class", cwd=work)
         native_image = home / "bin/native-image"
-        run(native_image, "-cp", "base.jar", "--layer-create=libbase.nil,package=base", cwd=work)
+        run(native_image, "-cp", "base.jar", "-H:+UnlockExperimentalVMOptions",
+            "-H:LayerCreate=libbase.nil,package=base", "-H:Name=libbase", "-H:-UnlockExperimentalVMOptions", cwd=work)
         jars = os.pathsep.join(["base.jar", "middle.jar"])
-        run(native_image, "-cp", jars, "--layer-use=libbase.nil",
-            "--layer-create=libmiddle.nil,package=middle", cwd=work)
+        run(native_image, "-cp", jars, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libbase.nil",
+            "-H:LayerCreate=libmiddle.nil,package=middle", "-H:Name=libmiddle", "-H:-UnlockExperimentalVMOptions", cwd=work)
         (work / "Layered.java").write_text(
             "public class Layered { public static void main(String[] args) { System.out.println(middle.Value.text()); } }"
         )
         run(home / "bin/javac", "-cp", jars, "-d", "app", "Layered.java", cwd=work)
-        run(native_image, "--layer-use=libmiddle.nil", "-cp", jars + os.pathsep + "app",
+        run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
+            "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
             "Layered", "layered", cwd=work)
         check(run(work / "layered", cwd=work).strip() == "base-middle", "Unexpected layered executable output")
         print(version.strip())
