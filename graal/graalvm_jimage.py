@@ -98,10 +98,12 @@ def _release(path, args):
     entries.setdefault("OS_NAME", args.os_name)
     entries.setdefault("OS_ARCH", args.os_arch)
     commit = json.loads(args.provenance.read_text()).get("commit")
-    rev = commit["commit.rev"] if commit else None
+    commits = dict.fromkeys(args.suite, commit) if commit else {}
+    for suite, manifest in args.suite_provenance:
+        commits[suite] = json.loads(Path(manifest).read_text())["commit"]
     entries["GRAALVM_VERSION"] = args.graalvm_version
-    entries["SOURCE"] = " ".join(filter(None, [entries.get("SOURCE"), *(f"{s}:{rev}" for s in args.suite)]))
-    entries["COMMIT_INFO"] = json.dumps({s: commit for s in args.suite} if commit else {}, sort_keys=True)
+    entries["SOURCE"] = " ".join(filter(None, [entries.get("SOURCE"), *(f"{s}:{c['commit.rev']}" for s, c in sorted(commits.items()))]))
+    entries["COMMIT_INFO"] = json.dumps(commits, sort_keys=True)
     path.write_text("\n".join(f"{k}={v}" if k == "COMMIT_INFO" else f'{k}="{v}"' for k, v in entries.items()))
 
 
@@ -137,6 +139,7 @@ def main():
     parser.add_argument("--os-arch", required=True)
     parser.add_argument("--graalvm-version", required=True)
     parser.add_argument("--provenance", type=Path, required=True)
+    parser.add_argument("--suite-provenance", nargs=2, action="append", default=[])
     parser.add_argument("--suite", action="append", default=[])
     args = parser.parse_args()
     java_home = args.java_home.resolve()

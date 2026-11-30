@@ -2,7 +2,7 @@ diff --git a/vm/BUILD.bazel b/vm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/vm/BUILD.bazel
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,445 @@
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +mx_archive_layout(
 +    name = "VM_GRAALVM_SUPPORT",
@@ -106,6 +106,9 @@ new file mode 100644
 +        "vm",
 +        "web-image"
 +    ],
++    suite_provenance = {
++        "@rules_mx//labs_openjdk:source.json": "substratevm-gcs"
++    },
 +    platform = "linux_amd64",
 +    target_compatible_with = [
 +        "@platforms//os:linux",
@@ -322,7 +325,7 @@ new file mode 100644
 +    ],
 +)
 +mx_archive_layout(
-+    name = "GRAALVM_64F894B2DA_JAVA25",
++    name = "GRAALVM_BA5F5EAEB5_JAVA25",
 +    format = "dir",
 +    jdk_homes = {
 +        ":graalvm-jimage": "{\"directory\": \"\", \"exclude\": [\"lib/jvm.cfg\", \"jmods/java.base.jmod\"]}"
@@ -397,7 +400,9 @@ new file mode 100644
 +        "//substratevm:SVM_STATIC_LIBRARIES_SUPPORT": "=lib/",
 +        "//substratevm:SVM_TRUFFLE_RUNTIME_GRAALVM_SUPPORT": "=lib/svm/macros/truffle-svm/",
 +        "//substratevm:TRUFFLE_SVM_GRAALVM_SUPPORT": "=lib/svm/macros/truffle-svm/",
-+        "//web-image:NATIVE_IMAGE_WASM_SUPPORT": "=lib/svm/tools/svm-wasm/"
++        "//web-image:NATIVE_IMAGE_WASM_SUPPORT": "=lib/svm/tools/svm-wasm/",
++        "@labs_openjdk//:SVM_G1GC_GRAALVM_SUPPORT": "=lib/svm/",
++        "@labs_openjdk//:SVM_SHENANDOAHGC_GRAALVM_SUPPORT": "=lib/svm/"
 +    },
 +    literals = {
 +        "lib/jvm.cfg": "-server KNOWN\n-client IGNORE\n",
@@ -426,13 +431,13 @@ new file mode 100644
 +    ],
 +)
 +mx_archive_layout(
-+    name = "GRAALVM_64F894B2DA_JAVA25_ARCHIVE",
++    name = "GRAALVM_BA5F5EAEB5_JAVA25_ARCHIVE",
 +    format = "tar",
 +    members = {},
 +    archive_imports = {
-+        ":GRAALVM_64F894B2DA_JAVA25": "="
++        ":GRAALVM_BA5F5EAEB5_JAVA25": "="
 +    },
-+    release_prefix = "graalvm-64f894b2da-java25-25.6.0-dev",
++    release_prefix = "graalvm-ba5f5eaeb5-java25-25.6.0-dev",
 +    target_compatible_with = [
 +        "@platforms//os:linux",
 +        "@platforms//cpu:x86_64"
@@ -441,5 +446,5 @@ new file mode 100644
 +        "//visibility:public"
 +    ],
 +)
-+alias(name = "graalvm", actual = ":GRAALVM_64F894B2DA_JAVA25", visibility = ["//visibility:public"])
-+alias(name = "graalvm_archive", actual = ":GRAALVM_64F894B2DA_JAVA25_ARCHIVE", visibility = ["//visibility:public"])
++alias(name = "graalvm", actual = ":GRAALVM_BA5F5EAEB5_JAVA25", visibility = ["//visibility:public"])
++alias(name = "graalvm_archive", actual = ":GRAALVM_BA5F5EAEB5_JAVA25_ARCHIVE", visibility = ["//visibility:public"])

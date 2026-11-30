@@ -56,11 +56,16 @@ def _jimage_impl(ctx):
     args.add("--os-arch", os_arch)
     args.add("--graalvm-version", ctx.attr.graalvm_version)
     args.add("--provenance", ctx.file.provenance)
+    provenance = [ctx.file.provenance]
+    for target, suite in ctx.attr.suite_provenance.items():
+        [manifest] = target.files.to_list()
+        args.add_all("--suite-provenance", [suite, manifest])
+        provenance.append(manifest)
     args.add_all(ctx.attr.suites, before_each = "--suite")
     ctx.actions.run(
         executable = ctx.executable._link,
         arguments = [args],
-        inputs = depset(jars + [ctx.file.provenance] + ctx.files._jmods, transitive = [runtime.files]),
+        inputs = depset(jars + provenance + ctx.files._jmods, transitive = [runtime.files]),
         outputs = [output, home],
         mnemonic = "GraalVmJImage",
         progress_message = "Linking the GraalVM JDK image %{label}",
@@ -82,6 +87,7 @@ graalvm_jimage = rule(
         # Pinned source metadata, from which the release file records each suite's commit.
         "provenance": attr.label(allow_single_file = True, mandatory = True),
         "suites": attr.string_list(),
+        "suite_provenance": attr.label_keyed_string_dict(allow_files = [".json"]),
         "platform": attr.string(mandatory = True, values = _PLATFORMS.keys()),
         "_jdk": attr.label(default = Label("//tools:labs_runtime")),
         "_jmods": attr.label(default = Label("//tools:labs_jmods")),

@@ -10,6 +10,8 @@ bazel build @labs_openjdk//:SVM_SHENANDOAHGC_GRAALVM_SUPPORT
 
 `hotspot/ARCHIVE` builds one archive for the target platform. `hotspot/PROFILE/ARCHIVE` names a platform explicitly, for example `hotspot/linux_amd64/libg1gc-ur.a`. Each of the two collectors has product, notproduct, fastdebug and debug archives, with compressed (`-cr`) or uncompressed (`-ur`) references. `hotspot` itself exposes the product archives at mx's output paths, such as `linux-amd64/glibc/libshenandoahgc-cr.a`. The distribution TARs have the same members as mx's, apart from the musl archives.
 
+The Linux CE release includes both GC support distributions under `lib/svm`.
+
 Point Native Image at an archive directory with `-H:CLibraryPath`. Select the debug level of the archive with `-H:ShenandoahDebugLevel` or `-H:G1DebugLevel`.
 
 ## Build a checkout
@@ -61,4 +63,3 @@ use_repo(mx_suite, "labs_openjdk")
 - musl and musl-swcfi archives. The registered toolchain profiles are glibc and macOS.
 - Shared libraries (`.so`), which the suite builds for debugging and reachability analysis.
 - Windows.
-- Wiring the archives into the source-built Native Image (`svmgc` component) in `//graal`.

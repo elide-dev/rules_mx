@@ -36,6 +36,12 @@ def main(archive):
         with zipfile.ZipFile(home / "lib/svm/builder/objectfile.src.zip") as sources:
             check(any(path.endswith("/ObjectFile.java") for path in sources.namelist()), "Missing ObjectFile source")
 
+        for suffix in ("clibraries", "builder/clibraries"):
+            libraries = home / "lib/svm" / suffix / "linux-amd64"
+            check((libraries / "include/shenandoahGCStructs.h").is_file(), f"Missing Shenandoah header in {libraries}")
+            for collector in ("shenandoahgc", "g1gc"):
+                check((libraries / f"glibc/lib{collector}-cr.a").is_file(), f"Missing {collector} archive in {libraries}")
+
         version = run(java, "-version")
         check("GraalVM CE" in version, f"java -version does not name GraalVM CE:\n{version}")
 
