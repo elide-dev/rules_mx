@@ -245,6 +245,9 @@ release_archive(
     urls = ["https://codeload.github.com/elide-dev/graal/tar.gz/cdf1f5e282582953af584bc620463da961a37ac9"],
 )
 
+zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")
+zstd_sources(name = "graal_zstd", dev_dependency = True)
+
 # elide-dev/labs-openjdk's substratevm-gcs suite: the HotSpot GC libraries for SubstrateVM.
 # tools/generate-suite labs_openjdk regenerates the overlay; see labs_openjdk/README.md.
 mx_suite = use_extension("//mx:suites.bzl", "mx_suite", dev_dependency = True)
