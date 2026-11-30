@@ -1,4 +1,7 @@
+load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("//graal:developer_targets.bzl", "graal_component")
+
+load("//graal:layout.bzl", "mx_archive_layout")
 
 graal_component(
     artifacts = {
@@ -9,4 +12,25 @@ graal_component(
     manual = True,
     packaging_tests = {"release_test": ["//graal:graalvm_release_test"]},
     tests = ["//graal:graalvm_release_test"],
+)
+
+string_flag(
+    name = "release_version",
+    build_setting_default = "",
+    visibility = ["//visibility:public"],
+)
+
+mx_archive_layout(
+    name = "release_files",
+    format = "tar",
+    members = {},
+    archive_imports = {"@graal//vm:graalvm": "="},
+    release_platform = select({
+        "//tools/cc:profile_linux_amd64": "linux-amd64",
+        "//tools/cc:profile_linux_arm64": "linux-aarch64",
+        "//tools/cc:profile_macos_arm64": "macos-aarch64",
+    }),
+    release_version = ":release_version",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
 )
