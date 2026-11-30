@@ -156,3 +156,20 @@ filegroup(
     name = "llvm_objdump",
     srcs = ["bin/llvm-objdump"],
 )
+
+filegroup(
+    name = "target_config",
+    srcs = ["bin/" + TRIPLE + ".cfg"],
+)
+
+filegroup(
+    name = "llvm_backend_tools",
+    srcs = [
+        "bin/llc",
+        "bin/llvm-config",
+        "bin/llvm-link",
+        "bin/opt",
+    ],
+)
+
+exports_files(["cc"])

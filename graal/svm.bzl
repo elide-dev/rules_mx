@@ -10,7 +10,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load("@rules_mx//mx:jar.bzl", "MxJarInfo")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load(":layout.bzl", "mx_archive_layout", "static_archive")
+load(":layout.bzl", "MxArchiveLayoutInfo", "mx_archive_layout", "static_archive")
 
 def _compiler_flags_impl(ctx):
     runtime = ctx.attr._jdk[java_common.JavaRuntimeInfo]
@@ -122,11 +122,17 @@ svm_jvm_symbols = rule(
     },
 )
 
-def _jdk_static_symbols(ctx, runtime, platform):
+def _jdk_static_archives(runtime, platform, libc = None):
+    root = runtime.java_home + "/lib/static/" + platform + "/"
+    if platform.startswith("linux-"):
+        root += (libc or "glibc") + "/"
+    return [f for f in runtime.files.to_list() if f.path.startswith(root) and f.extension == "a"]
+
+def _jdk_static_symbols(ctx, runtime, platform, libc = None):
     """Declares symbol manifests next to the Labs JDK's static archives, keyed by java.home path."""
     root = "lib/static/" + platform + "/"
     if platform.startswith("linux-"):
-        root += "glibc/"
+        root += (libc or "glibc") + "/"
     home = runtime.java_home + "/"
     archives = [f for f in runtime.files.to_list() if f.path.startswith(home + root) and f.extension == "a"]
     jvm = [f for f in archives if f.basename == "libjvm.a"]
@@ -157,6 +163,43 @@ def _jdk_static_symbols(ctx, runtime, platform):
         mnemonic = "SvmJdkStaticSymbols",
     )
     return manifests
+
+def _jdk_static_libraries_impl(ctx):
+    runtime = ctx.attr._jdk[java_common.JavaRuntimeInfo]
+    platform = ctx.attr.platform
+    home = runtime.java_home + "/"
+    libcs = [None]
+    if platform.startswith("linux-"):
+        prefix = home + "lib/static/" + platform + "/"
+        libcs = sorted({
+            f.path.removeprefix(prefix).partition("/")[0]: True
+            for f in runtime.files.to_list()
+            if f.path.startswith(prefix) and f.extension == "a"
+        })
+    entries = {}
+    for libc in libcs:
+        for relative, manifest in _jdk_static_symbols(ctx, runtime, platform, libc).items():
+            entries[relative.removeprefix("lib/")] = manifest
+        for archive in _jdk_static_archives(runtime, platform, libc):
+            # Native Image supplies libjvm; mx excludes the JDK's archive from the layout.
+            if archive.basename != "libjvm.a":
+                entries[archive.path.removeprefix(home + "lib/")] = archive
+    return [
+        DefaultInfo(files = depset(entries.values())),
+        MxArchiveLayoutInfo(archive = None, entries = entries),
+    ]
+
+svm_jdk_static_libraries = rule(
+    implementation = _jdk_static_libraries_impl,
+    doc = "The Labs JDK static archives and their symbol manifests, as mx's SVM_STATIC_LIBRARIES_SUPPORT lays them out.",
+    attrs = {
+        "platform": attr.string(mandatory = True),
+        "_jdk": attr.label(default = Label("//tools:labs_runtime")),
+        "_nm": attr.label(default = Label("//tools/cc:llvm_nm"), cfg = "exec", allow_single_file = True),
+        "_objdump": attr.label(default = Label("//tools/cc:llvm_objdump"), cfg = "exec", allow_single_file = True),
+        "_static_symbols": attr.label(default = Label("//graal:static_symbols"), cfg = "exec", executable = True),
+    },
+)
 
 def _source_root(name):
     return "src/com.oracle.svm.native." + name
@@ -272,6 +315,7 @@ def svm_native_projects(projects):
         ])
     }
     common_headers["//substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/gc/shared/include:com.oracle.svm.core.resources"] = "include/sharedGCStructs.h"
+
     # Native Image reads a symbol manifest next to the libjvm replacement.
     svm_jvm_symbols(
         name = "libjvm.a.symbols",
@@ -346,6 +390,10 @@ def _native_image_root_impl(ctx):
         "NATIVEIMAGE_LIBGRAAL.jar": "lib/jvmci/nativeimage-libgraal.jar",
         "TRUFFLE_COMPILER.jar": "lib/truffle/truffle-compiler.jar",
     }
+    # As in a GraalVM home, the driver module is not a builder module, so images such as
+    # the agents can put it on their own module path.
+    for jar in driver[JavaInfo].runtime_output_jars:
+        jar_paths[jar.basename] = "lib/graalvm/svm-driver.jar"
     entries = {}
     for jar in depset(transitive = [
         target[JavaInfo].transitive_runtime_jars
@@ -371,6 +419,15 @@ def _native_image_root_impl(ctx):
         if len(files) != 1:
             fail("Expected one file for the macro path " + path)
         entries["lib/svm/macros/" + path] = files[0]
+    for target, path in ctx.attr.component_jars.items():
+        [jar] = target[JavaInfo].runtime_output_jars
+        entries[path] = jar
+    for target, directory in ctx.attr.component_layouts.items():
+        for member, artifact in target[MxArchiveLayoutInfo].entries.items():
+            path = directory + "/" + member
+            if path in entries:
+                fail("Duplicate Native Image installation path " + path)
+            entries[path] = artifact
     flags = ctx.actions.declare_file(ctx.label.name + ".exports")
     exports = sorted(driver[MxJarInfo].required_exports.to_list())
     ctx.actions.write(flags, "\n".join(exports) + "\n")
@@ -390,18 +447,23 @@ def _native_image_root_impl(ctx):
         arguments = [args],
         mnemonic = "SvmAssembly",
     )
+    llvm_config = ""
+    if ctx.files.llvm_tools:
+        [config] = [f for f in ctx.files.llvm_tools if f.basename == "llvm-config"]
+        llvm_config = _runfile(ctx, config)
     ctx.actions.expand_template(
         template = ctx.file._template,
         output = ctx.outputs.out,
         substitutions = {
             "{SVM_ROOT}": repr(_runfile(ctx, root)),
             "{CC}": repr(_runfile(ctx, compiler)),
+            "{LLVM_CONFIG}": repr(llvm_config),
         },
     )
     return [
         DefaultInfo(
             files = depset([ctx.outputs.out]),
-            runfiles = ctx.runfiles(transitive_files = depset([root], transitive = [cc.all_files])),
+            runfiles = ctx.runfiles(transitive_files = depset([root] + ctx.files.llvm_tools, transitive = [cc.all_files])),
         ),
         OutputGroupInfo(distribution = depset([root])),
     ]
@@ -417,6 +479,9 @@ _native_image_root = rule(
         "reporter": attr.label(allow_single_file = True, mandatory = True),
         "builder_libs": attr.label_keyed_string_dict(providers = [JavaInfo]),
         "macros": attr.label_keyed_string_dict(allow_files = True),
+        "component_jars": attr.label_keyed_string_dict(providers = [JavaInfo]),
+        "component_layouts": attr.label_keyed_string_dict(providers = [MxArchiveLayoutInfo]),
+        "llvm_tools": attr.label(),
         "native_archive": attr.label(allow_single_file = [".tar"], mandatory = True),
         "platform": attr.string(mandatory = True),
         "_jdk": attr.label(default = Label("//tools:labs_runtime")),
@@ -430,17 +495,25 @@ _native_image_root = rule(
     toolchains = use_cc_toolchain(),
 )
 
-def svm_launcher(name, builder_libs = {}):
+def svm_launcher(name, builder_libs = {}, component_jars = {}, component_layouts = {}, llvm_jars = {}, llvm_layouts = {}):
     """Assemble a Native Image distribution root and its launcher.
 
     Args:
       name: launcher name.
       builder_libs: JARs that the builder loads from lib/svm/builder/lib, keyed to their file names.
+      component_jars: builder JAR installation paths by target.
+      component_layouts: component support directories by target.
+      llvm_jars: LLVM backend JAR installation paths by target.
+      llvm_layouts: LLVM backend support directories by target.
     """
+    linux = "@platforms//os:linux"
     _native_image_root(
         name = name + ".root",
         out = name + ".py",
         driver = ":SVM_DRIVER",
+        component_jars = component_jars | select({linux: llvm_jars, "//conditions:default": {}}),
+        component_layouts = component_layouts | select({linux: llvm_layouts, "//conditions:default": {}}),
+        llvm_tools = select({linux: Label("//tools/cc:llvm_backend_tools"), "//conditions:default": None}) if llvm_jars else None,
         management = "//compiler:GRAAL_MANAGEMENT",
         builder = _BUILDER_JARS,
         guest = _GUEST_JARS,
@@ -460,6 +533,12 @@ def svm_launcher(name, builder_libs = {}):
         platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]}),
         visibility = ["//visibility:public"],
     )
+    # mx registers this distribution dynamically from the base JDK's lib/static directory.
+    svm_jdk_static_libraries(
+        name = "SVM_STATIC_LIBRARIES_SUPPORT",
+        platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]}),
+        visibility = ["//visibility:public"],
+    )
     py_binary(
         name = name,
         srcs = [":" + name + ".root"],
@@ -472,6 +551,7 @@ def _svm_unittest_inputs_impl(ctx):
     runtime = ctx.attr._jdk[java_common.JavaRuntimeInfo]
     [java] = [f for f in runtime.files.to_list() if f.path == runtime.java_executable_exec_path]
     tests = depset(transitive = [dep[JavaInfo].transitive_runtime_jars for dep in ctx.attr.deps])
+
     # The image builder already provides its own distributions, as mx's implicit_excludes do.
     provided = {jar: True for jar in depset(transitive = [dep[JavaInfo].transitive_runtime_jars for dep in ctx.attr.provided]).to_list()}
     classpath = [jar for jar in tests.to_list() if jar not in provided]
@@ -494,7 +574,7 @@ _svm_unittest_inputs = rule(
     },
 )
 
-def svm_native_unittest(name, tests, deps, build_args = [], default_group = False, tags = [], size = "enormous"):
+def svm_native_unittest(name, tests, deps, build_args = [], default_group = False, tags = [], size = "enormous", generate_class_tests = False, local_classes = []):
     """Run JUnit classes inside a source-built Native Image, as `mx native-unittest` does.
 
     Args:
@@ -506,6 +586,8 @@ def svm_native_unittest(name, tests, deps, build_args = [], default_group = Fals
         argument-less `mx native-unittest` does.
       tags: test tags.
       size: test size.
+      generate_class_tests: expose an individually selectable native image test for each class.
+      local_classes: classes that need facilities available only on the local executor.
     """
     _svm_unittest_inputs(
         name = name + ".inputs",
@@ -514,13 +596,19 @@ def svm_native_unittest(name, tests, deps, build_args = [], default_group = Fals
         junit_support = ":JUNIT_SUPPORT",
         testonly = True,
     )
-    py_test(
-        name = name,
-        srcs = [Label("//graal:svm_native_unittest.py")],
-        main = Label("//graal:svm_native_unittest.py"),
-        args = ["$(rootpath :native-image.root)", "$(rootpath :%s.inputs)" % name] + (["--default-group"] if default_group else []) + ["--tests"] + tests + (["--build-args"] + build_args if build_args else []),
-        data = [":native-image.root", ":%s.inputs" % name],
-        size = size,
-        tags = tags,
-        target_compatible_with = select({":" + s: [] for s in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]} | {"//conditions:default": ["@platforms//:incompatible"]}),
-    )
+    targets = [(name, tests, default_group, tags)]
+    if generate_class_tests:
+        class_tags = [tag for tag in tags if tag != "no-remote-exec"] + ["manual"]
+        for test in tests:
+            targets.append((name + "." + test, [test], False, class_tags + (["no-remote-exec"] if test in local_classes else [])))
+    for target_name, selected_tests, defaults, target_tags in targets:
+        py_test(
+            name = target_name,
+            srcs = [Label("//graal:svm_native_unittest.py")],
+            main = Label("//graal:svm_native_unittest.py"),
+            args = ["$(rootpath :native-image.root)", "$(rootpath :%s.inputs)" % name] + (["--default-group"] if defaults else []) + ["--tests"] + selected_tests + (["--build-args"] + build_args if build_args else []),
+            data = [":native-image.root", ":%s.inputs" % name],
+            size = size,
+            tags = target_tags,
+            target_compatible_with = select({":" + s: [] for s in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]} | {"//conditions:default": ["@platforms//:incompatible"]}),
+        )

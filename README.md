@@ -20,12 +20,13 @@ The default Python is managed CPython 3.13. The alternate configuration selects 
 
 ## Build GraalVM
 
-The pinned Graal source tree, the Elide fork `elide-dev/graal` at an `elide-25.6.x` commit, has native Bazel targets for all projects and distributions in the Truffle, compiler, Regex, Tools and Espresso Shared suites, and for all SDK projects and distributions. Run individual upstream tests by Bazel label. Use `tools/graal-coverage --missing` to list the pinned projects and distributions that still need Bazel targets.
+The pinned Elide Graal fork exposes 322 of 371 declared mx projects and 281 of 315 distributions (280 of 313 active) through Bazel. The SDK, Truffle, compiler, Regex, Tools, SubstrateVM, Espresso, Espresso Shared, Espresso Compiler Stub, Web Image, Wasm, Visualizer and VM suites have labels for every declared project and distribution. Run individual upstream tests by label. Use `tools/graal-coverage --active-only --missing` to list the active roots that still need a Bazel implementation. [Build and test coverage by suite](graal/README.md#current-coverage)
 
 ```sh
 bazelisk build --config=elide-processors @graal//truffle:all_projects @graal//compiler:all_distributions @graal//regex:all_distributions
 bazelisk test --config=elide-processors @graal//truffle:harness_tests @graal//compiler:harness_tests
 bazelisk query 'tests(//graal:sdk_tests)'
+bazelisk test --config=labsjdk --config=elide-processors @graal//web-image:unit_tests //graal:espresso_package_test
 bazelisk test @graal//truffle:sl.test.Fibonacci
 bazelisk test --config=elide-processors @graal//compiler:sl_compilation_test
 bazelisk test --config=elide-processors @graal//truffle:sl_jit.tck.IdentityFunctionTest @graal//compiler:GR42688Test
@@ -63,7 +64,7 @@ The standalone BUILD exporter handles plain Java projects with a single resource
 
 ### Generate a whole suite
 
-`bazel-graph --imports` emits the resolved projects, distributions and libraries for the primary suite and its loaded imports. It includes the dependency edge kinds, Java archive membership, and distribution layout data. This command discovers inputs without fetching or building the suite's artifacts.
+`bazel-graph --imports` emits the resolved projects, distributions and libraries for the primary suite and its loaded imports. It includes the dependency edge kinds, Java archive membership, and distribution layout data. This command discovers inputs without fetching or building the suite's artifacts. Local projects use suite-relative `path` and `source_roots`. When a project uses another suite or a packed source library, `directory_input` or `source_inputs` identifies the owning suite or qualified library and the relative path.
 
 `bazel-buildfile --gazelle --all` takes its roots from the resolved primary suite. It exports supported Java projects, JARs, POMs, resource layouts and TARs with explicit file and archive inputs. It also discovers JUnit classes. If a test project belongs to exactly one test JAR, the generated tests use that packaged runtime. Explicit test bindings take precedence.
 
@@ -74,6 +75,34 @@ bazelisk run //:gazelle -- -mx_graph=tests/processing/mx-graph.json tests/proces
 ```
 
 Repeat `-mx_graph` to generate several suite roots in one Gazelle invocation. Use `--suite-package SUITE=//PACKAGE` to resolve Java edges to imported suites whose Bazel targets are already available. Individual `--java-dep` bindings take precedence. Use `--provided-target NAME` for a suite constituent implemented by an existing Bazel rule at the same label. Suite-wide export fails when a root needs an unsupported lowering. Use `--declared-only` to select roots declared in `suite.py` when the suite also registers product configurations dynamically. The exporter still follows the resolved dependencies of those roots.
+
+Add `--partial` to generate every supported closure in a mixed suite. The JSON lists the emitted and explicitly provided roots in `suite_targets` and groups the remaining roots by reason in `blocked_roots`. The strict default makes a useful completeness check once the suite has migrated.
+
+A provider suite can publish its Java targets, JAR artifacts, Java packages and generated processor plugins for downstream Gazelle runs. Import the index at the Bazel package that owns the provider. Source imports resolve against the consuming project's mx classpath. Explicit dependency and processor mappings take precedence.
+
+```sh
+bazelisk run //:mx -- -p "$provider" bazel-buildfile --gazelle --all \
+    --bindings-out /tmp/provider.json > "$provider/mx-graph.json"
+bazelisk run //:mx -- -p "$consumer" bazel-buildfile --gazelle --all --partial \
+    --bindings //provider=/tmp/provider.json > "$consumer/mx-graph.json"
+```
+
+For Sulong, `bazel-graph --cmake-tests` includes source cases, variants, reference-build and shared-library settings for each in-tree CMake test project. This lets a generator inspect the test matrix without unpacking external test suites. Supply `--sulong-llvm-link LABEL` to lower the single-source LLVM IR recipe. Gazelle emits one independently buildable target per case and a project aggregate. The tool label is resolved for the execution platform. Supply `--sulong-fixture-sdk LABEL` for Linux x86-64 C, C++ and LLVM IR fixtures. The generated rules use the registered `rules_foreign_cc` CMake and Ninja toolchains to build individual upstream variants with the Graal LLVM SDK and Elide sysroot. [Build a Sulong fixture](graal/README.md#build-a-sulong-fixture)
+
+An exact mx test property such as `<path:PROVIDER_JAR>` resolves through the imported JAR index. Use `--test-data SUITE:PROJECT=LABEL` to give a discovered JUnit target a runtime tool or fixture. A matching `--test-jvm-flag` can refer to that input with Bazel's `$(rootpath LABEL)`.
+
+### Native projects that write their own Ninja manifest
+
+Some suites compute a native build in Python: their `NinjaProject` subclass writes the Ninja manifest for each target. The exporter runs that generator for each target platform of the registered C/C++ toolchains and records the compile and archive edges. Gazelle emits an `mx_ninja_project`, which declares one `mx_ninja_archive` per static archive and platform. Each archive replays the recorded compile edges, with their include order and compiler flags, on the Bazel toolchain. Shared libraries in such manifests are not lowered yet. Suite extensions may log to standard output while mx loads them, so write the graph with `--graph-out FILE`.
+
+## Build a standalone mx suite
+
+`tools/generate-suite` generates the BUILD overlay of a suite that lives outside Graal from its mx metadata. The `mx_suite` extension in `//mx:suites.bzl` applies the overlay to a pinned archive or, with `RULES_MX_SUITE_<NAME>`, to a local checkout. The first such lane builds the Shenandoah and G1 libraries of elide-dev/labs-openjdk. [Building the SubstrateVM GC libraries](labs_openjdk/README.md)
+
+```sh
+bazelisk build @labs_openjdk//:hotspot/libshenandoahgc-cr.a @labs_openjdk//:SVM_SHENANDOAHGC
+tools/generate-suite labs_openjdk --check
+```
 
 ## Annotation processors
 
@@ -164,7 +193,7 @@ The initial Linux x86_64 REAPI smoke build compiled and packaged the real Graal 
 
 Ordinary Java builds use Elide persistent workers and emit the ABI alongside the class jar for eligible targets. For local builds with explicitly modeled processors, `bazelisk build --config=elide-workers //tests/gazelle/... //:webserver` also enables multiplex workers and digest-keyed classpath reuse. The classpath cache disables implicit processor discovery. Use the separate RBE profile for remote execution.
 
-rules_elide has not released these changes yet, so the module pins its `main` branch at `50e0e8f` with an archive override. That commit includes the unified JVM builder (rules_elide PR #132), the JavaBuilder processor fix (PR #133) and the Native Image toolchain (PR #134). With a registered Elide runtime advertising unified JVM request version 1, `--config=elide-unified` enables fused compilation for eligible Elide Java targets. The default Elide 1.6.2 distribution uses the legacy path. Processor consumers use the JavaBuilder adapter via `--config=elide-processors`.
+The archive override pins rules_elide at `bb7c248`. It includes the unified JVM builder, the JavaBuilder processor adapter, the Native Image toolchain and direct invocation of the Python overlay from execution toolchains. The workspace pins the Elide 1.6.3 SDK. Processor consumers use `--config=elide-processors`. Select `--config=elide-unified` with an SDK advertising unified JVM request version 1 to enable fused compilation for eligible targets. [Python launcher changes](https://github.com/elide-dev/rules_elide/pull/138)
 
 ## Labs JDK
 

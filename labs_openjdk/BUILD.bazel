@@ -1,0 +1,4 @@
+exports_files([
+    "source.json",
+    "substratevm-gcs.patch",
+])

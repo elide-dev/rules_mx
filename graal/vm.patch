@@ -2,7 +2,7 @@ diff --git a/vm/BUILD.bazel b/vm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/vm/BUILD.bazel
-@@ -0,0 +1,8 @@
+@@ -0,0 +1,411 @@
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +mx_archive_layout(
 +    name = "VM_GRAALVM_SUPPORT",
@@ -11,3 +11,406 @@ new file mode 100644
 +    archive_imports = {},
 +    visibility = ["//visibility:public"],
 +)
++# Final GraalVM layout distribution of GRAALVM_CONFIG, lowered from mx bazel-graalvm.
++load("@rules_mx//graal:graalvm.bzl", "graalvm_jimage", "graalvm_jmod")
++load("@rules_mx//mx:native_image.bzl", "mx_native_image_executable", "mx_native_image_library")
++graalvm_jimage(
++    name = "graalvm-jimage",
++    modules = [
++        "//compiler:GRAAL",
++        "//compiler:GRAAL_MANAGEMENT",
++        "//compiler:GRAAL_OPTIONS",
++        "//sdk:COLLECTIONS",
++        "//sdk:NATIVEIMAGE",
++        "//sdk:NATIVEIMAGE_LIBGRAAL",
++        "//sdk:WEBIMAGE_PREVIEW",
++        "//sdk:WORD",
++        "//truffle:TRUFFLE_COMPILER"
++    ],
++    module_names = [
++        "jdk.graal.compiler",
++        "jdk.graal.compiler.management",
++        "jdk.graal.compiler.options",
++        "org.graalvm.collections",
++        "org.graalvm.nativeimage",
++        "org.graalvm.nativeimage.libgraal",
++        "org.graalvm.webimage.api",
++        "org.graalvm.word",
++        "org.graalvm.truffle.compiler"
++    ],
++    ignore_module_names = [
++        "com.oracle.mxtool.junit",
++        "com.oracle.svm.jdwp.server",
++        "com.oracle.svm.shadowed.org.bytedeco.javacpp",
++        "com.oracle.svm.shadowed.org.bytedeco.javacpp.linux.x86_64",
++        "com.oracle.svm.shadowed.org.bytedeco.llvm",
++        "com.oracle.svm.shadowed.org.bytedeco.llvm.linux.x86_64",
++        "jdk.graal.compiler.hostvmaccess",
++        "jdk.graal.compiler.libgraal",
++        "jdk.graal.compiler.vmaccess",
++        "jdk.graal.compiler.vmaccess.guest",
++        "org.graalvm.espresso.shared.svm",
++        "org.graalvm.extraimage.builder",
++        "org.graalvm.extraimage.closurecompiler",
++        "org.graalvm.extraimage.driver",
++        "org.graalvm.extraimage.librarysupport",
++        "org.graalvm.jniutils",
++        "org.graalvm.nativebridge",
++        "org.graalvm.nativeimage.agent.diagnostics",
++        "org.graalvm.nativeimage.agent.jvmtibase",
++        "org.graalvm.nativeimage.agent.tracing",
++        "org.graalvm.nativeimage.base",
++        "org.graalvm.nativeimage.builder",
++        "org.graalvm.nativeimage.configure",
++        "org.graalvm.nativeimage.driver",
++        "org.graalvm.nativeimage.foreign",
++        "org.graalvm.nativeimage.guest",
++        "org.graalvm.nativeimage.guest.staging",
++        "org.graalvm.nativeimage.junitsupport",
++        "org.graalvm.nativeimage.jvmci.guest",
++        "org.graalvm.nativeimage.jvmci.guest.staging",
++        "org.graalvm.nativeimage.jvmci.shared",
++        "org.graalvm.nativeimage.libjvm",
++        "org.graalvm.nativeimage.librarysupport",
++        "org.graalvm.nativeimage.llvm",
++        "org.graalvm.nativeimage.objectfile",
++        "org.graalvm.nativeimage.pointsto",
++        "org.graalvm.nativeimage.shaded.capnproto",
++        "org.graalvm.nativeimage.shared",
++        "org.graalvm.truffle",
++        "org.graalvm.truffle.compiler",
++        "org.graalvm.truffle.runtime",
++        "org.graalvm.truffle.runtime.svm",
++        "org.graalvm.wrapped.google.closure",
++        "org.graalvm.wrapped.google.guava",
++        "org.graalvm.wrapped.google.jimfs"
++    ],
++    missing_export_target_action = "create",
++    vm_options = [
++        "-XX:ThreadPriorityPolicy=1",
++        "-XX:+UnlockExperimentalVMOptions",
++        "-XX:+EnableJVMCIProduct",
++        "-XX:+EnableJVMCI",
++        "-XX:-UnlockExperimentalVMOptions"
++    ],
++    vendor_version = "GraalVM CE 25.6.0-dev+0.1",
++    disable_jvmci = False,
++    graalvm_version = "25.6.0-dev",
++    provenance = "//:mx-source.json",
++    suites = [
++        "compiler",
++        "espresso-shared",
++        "sdk",
++        "substratevm",
++        "truffle",
++        "vm",
++        "web-image"
++    ],
++    platform = "linux_amd64",
++    target_compatible_with = [
++        "@platforms//os:linux",
++        "@platforms//cpu:x86_64"
++    ],
++)
++filegroup(
++    name = "graalvm-jimage.home",
++    srcs = [
++        ":graalvm-jimage"
++    ],
++    output_group = "home",
++    target_compatible_with = [
++        "@platforms//os:linux",
++        "@platforms//cpu:x86_64"
++    ],
++)
++mx_native_image_library(
++    name = "libjvmcicompiler.so.image",
++    output = "jvmcicompiler",
++    image_args = [
++        "-march=compatibility",
++        "-Dorg.graalvm.version=25.6.0-dev",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+AssertInitializationSpecifiedForAllClasses",
++        "-H:+EnforceMaxRuntimeCompileMethods",
++        "-H:+VerifyRuntimeCompilationFrameStates",
++        "-H:+GuaranteeSubstrateTypesLinked",
++        "-H:-UnlockExperimentalVMOptions",
++        "--link-at-build-time",
++        "--features=jdk.graal.compiler.libgraal.LibGraalFeature",
++        "-J--add-exports=java.base/jdk.internal.module=ALL-UNNAMED",
++        "--initialize-at-build-time=com.oracle.truffle.compiler",
++        "-H:+ReportExceptionStackTraces",
++        "-J-Xms7g",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:LibGraalClassLoader=jdk.graal.compiler.libgraal.loader.HostedLibGraalClassLoader",
++        "-Dlibgraal.module.path=$(execpath //compiler:LIBGRAAL)",
++        "-H:-UseServiceLoaderFeature",
++        "-H:+AllowFoldMethods",
++        "-Dtruffle.TruffleRuntime=",
++        "-H:+JNIEnhancedErrorCodes",
++        "-H:InitialCollectionPolicy=LibGraal",
++        "-H:-InitializeVM",
++        "-H:+ClassForNameRespectsClassLoader",
++        "-Djdk.vm.ci.services.aot=true",
++        "-H:+PreserveFramePointer",
++        "-H:-DeleteLocalSymbols",
++        "--enable-monitoring=heapdump",
++        "-H:HeapDumpDefaultFilenamePrefix=libgraal_pid",
++        "-H:-ReduceImplicitExceptionStackTraceInformation",
++        "-H:+DumpOnError",
++        "-H:-AllowVMInternalThreads",
++        "-R:-AutomaticReferenceHandling",
++        "-H:ReportAnalysisForbiddenType=java.net.URLClassLoader",
++        "-H:-UseContainerSupport",
++        "-H:WriteBarrierOutlining=Always",
++        "-H:-UseSystemLocale",
++        "-H:NativeLinkerOption=-Wl,-z,relro,-z,now",
++        "-H:-UnlockExperimentalVMOptions",
++        "-EJVMCI_VERSION_CHECK",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+GenerateBuildArtifactsFile",
++        "-H:-UnlockExperimentalVMOptions",
++        "-J-Dorg.graalvm.vendorversion=GraalVM CE 25.6.0-dev+0.1",
++        "-J-Dlibgraal.java.home=$(execpath :graalvm-jimage.home)"
++    ],
++    classpath = [
++        "//sdk:JNIUTILS",
++        "//compiler:LIBGRAAL_LOADER",
++        "//compiler:LIBGRAAL"
++    ],
++    data = [
++        ":graalvm-jimage.home"
++    ],
++    visibility = [
++        "//visibility:public"
++    ],
++)
++mx_native_image_library(
++    name = "libnative-image-agent.so.image",
++    output = "native-image-agent",
++    image_args = [
++        "-march=compatibility",
++        "-Dorg.graalvm.version=25.6.0-dev",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+AssertInitializationSpecifiedForAllClasses",
++        "-H:+EnforceMaxRuntimeCompileMethods",
++        "-H:+VerifyRuntimeCompilationFrameStates",
++        "-H:+GuaranteeSubstrateTypesLinked",
++        "-H:-UnlockExperimentalVMOptions",
++        "--features=com.oracle.svm.driver.APIOptionFeature",
++        "--initialize-at-build-time=com.oracle.svm.driver",
++        "--link-at-build-time=com.oracle.svm.driver,com.oracle.svm.driver.metainf",
++        "--features=com.oracle.svm.agent.NativeImageAgent$$RegistrationFeature",
++        "--enable-url-protocols=jar",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+TreatAllTypeReachableConditionsAsTypeReached",
++        "-H:-UnlockExperimentalVMOptions",
++        "--add-exports=java.base/jdk.internal.jimage=org.graalvm.nativeimage.driver",
++        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=org.graalvm.nativeimage.agent.tracing",
++        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=org.graalvm.nativeimage.agent.tracing",
++        "--add-exports=jdk.jfr/jdk.jfr.internal=org.graalvm.nativeimage.driver",
++        "-EJVMCI_VERSION_CHECK",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+GenerateBuildArtifactsFile",
++        "-H:-UnlockExperimentalVMOptions",
++        "-J-Dorg.graalvm.vendorversion=GraalVM CE 25.6.0-dev+0.1"
++    ],
++    modulepath = [
++        "//substratevm:JVMTI_AGENT_BASE",
++        "//substratevm:SVM_AGENT",
++        "//substratevm:SVM_DRIVER"
++    ],
++    visibility = [
++        "//visibility:public"
++    ],
++)
++mx_native_image_library(
++    name = "libnative-image-diagnostics-agent.so.image",
++    output = "native-image-diagnostics-agent",
++    image_args = [
++        "-march=compatibility",
++        "-Dorg.graalvm.version=25.6.0-dev",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+AssertInitializationSpecifiedForAllClasses",
++        "-H:+EnforceMaxRuntimeCompileMethods",
++        "-H:+VerifyRuntimeCompilationFrameStates",
++        "-H:+GuaranteeSubstrateTypesLinked",
++        "-H:-UnlockExperimentalVMOptions",
++        "--features=com.oracle.svm.driver.APIOptionFeature",
++        "--initialize-at-build-time=com.oracle.svm.driver",
++        "--link-at-build-time=com.oracle.svm.driver,com.oracle.svm.driver.metainf",
++        "--features=com.oracle.svm.diagnosticsagent.NativeImageDiagnosticsAgent$$RegistrationFeature",
++        "--add-exports=java.base/jdk.internal.jimage=org.graalvm.nativeimage.driver",
++        "--add-exports=java.base/jdk.internal.loader=org.graalvm.nativeimage.agent.diagnostics",
++        "--add-exports=jdk.jfr/jdk.jfr.internal=org.graalvm.nativeimage.driver",
++        "-EJVMCI_VERSION_CHECK",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+GenerateBuildArtifactsFile",
++        "-H:-UnlockExperimentalVMOptions",
++        "-J-Dorg.graalvm.vendorversion=GraalVM CE 25.6.0-dev+0.1"
++    ],
++    modulepath = [
++        "//substratevm:JVMTI_AGENT_BASE",
++        "//substratevm:SVM_DIAGNOSTICS_AGENT",
++        "//substratevm:SVM_DRIVER"
++    ],
++    visibility = [
++        "//visibility:public"
++    ],
++)
++mx_native_image_executable(
++    name = "native-image.image",
++    main_class = "com.oracle.svm.driver.NativeImage",
++    output = "native-image",
++    image_args = [
++        "-march=compatibility",
++        "-Dorg.graalvm.version=25.6.0-dev",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+AssertInitializationSpecifiedForAllClasses",
++        "-H:+EnforceMaxRuntimeCompileMethods",
++        "-H:+VerifyRuntimeCompilationFrameStates",
++        "-H:+GuaranteeSubstrateTypesLinked",
++        "-H:-UnlockExperimentalVMOptions",
++        "-R:+EnableSignalHandling",
++        "-R:+InstallSegfaultHandler",
++        "--enable-monitoring=jvmstat,heapdump,jfr,threaddump",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+InstallExitHandlers",
++        "-H:+ReportExceptionStackTraces",
++        "-H:-UnlockExperimentalVMOptions",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+DumpRuntimeCompilationOnSignal",
++        "-H:-UnlockExperimentalVMOptions",
++        "--features=com.oracle.svm.driver.APIOptionFeature",
++        "--initialize-at-build-time=com.oracle.svm.driver",
++        "--link-at-build-time=com.oracle.svm.driver,com.oracle.svm.driver.metainf",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+AllowJRTFileSystem",
++        "-H:IncludeResources=com/oracle/svm/driver/launcher/.*",
++        "-H:-ParseRuntimeOptions",
++        "-R:MaxHeapSize=214748365",
++        "-H:-UnlockExperimentalVMOptions",
++        "--initialize-at-run-time=com.oracle.svm.shared.util.LogUtils",
++        "--add-exports=java.base/jdk.internal.jimage=org.graalvm.nativeimage.driver",
++        "--add-exports=jdk.jfr/jdk.jfr.internal=org.graalvm.nativeimage.driver",
++        "-EJVMCI_VERSION_CHECK",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:+GenerateBuildArtifactsFile",
++        "-H:-UnlockExperimentalVMOptions",
++        "-J-Dorg.graalvm.vendorversion=GraalVM CE 25.6.0-dev+0.1",
++        "-H:+UnlockExperimentalVMOptions",
++        "-H:Module=org.graalvm.nativeimage.driver",
++        "-H:-UnlockExperimentalVMOptions"
++    ],
++    modulepath = [
++        "//substratevm:SVM_DRIVER"
++    ],
++    visibility = [
++        "//visibility:public"
++    ],
++)
++graalvm_jmod(
++    name = "jmods_java.base.jmod",
++    jimage = ":graalvm-jimage",
++    jmod = "java.base.jmod",
++    libraries = [
++        ":libjvmcicompiler.so.image"
++    ],
++    target_compatible_with = [
++        "@platforms//os:linux",
++        "@platforms//cpu:x86_64"
++    ],
++)
++mx_archive_layout(
++    name = "GRAALVM_64F894B2DA_JAVA25",
++    format = "dir",
++    jdk_homes = {
++        ":graalvm-jimage": "{\"directory\": \"\", \"exclude\": [\"lib/jvm.cfg\", \"jmods/java.base.jmod\"]}"
++    },
++    members = {
++        "//compiler:GRAAL_PROCESSOR": "lib/graal/graal-processor.jar",
++        "//compiler:HOSTVMACCESS": "lib/svm/builder/hostvmaccess.jar",
++        "//compiler:VMACCESS": "lib/svm/builder/vmaccess.jar",
++        "//espresso-shared:ESPRESSO_SVM": "lib/svm/espresso-svm.jar\nlib/svm/builder/espresso-svm.jar",
++        "//sdk:VMACCESS_GUEST": "lib/svm/vmaccess-guest.jar\nlib/svm/builder/vmaccess-guest.jar",
++        "//substratevm:JVMTI_AGENT_BASE": "lib/graalvm/jvmti-agent-base.jar",
++        "//substratevm:LIBRARY_SUPPORT": "lib/svm/library-support.jar",
++        "//substratevm:NATIVE_IMAGE_BASE": "lib/svm/builder/native-image-base.jar",
++        "//substratevm:OBJECTFILE": "lib/svm/builder/objectfile.jar",
++        "//substratevm:POINTSTO": "lib/svm/builder/pointsto.jar",
++        "//substratevm:SVM": "lib/svm/builder/svm.jar",
++        "//substratevm:SVM_AGENT": "lib/graalvm/svm-agent.jar",
++        "//substratevm:SVM_CAPNPROTO_RUNTIME": "lib/svm/builder/svm-capnproto-runtime.jar",
++        "//substratevm:SVM_CONFIGURE": "lib/svm/builder/svm-configure.jar",
++        "//substratevm:SVM_DIAGNOSTICS_AGENT": "lib/graalvm/svm-diagnostics-agent.jar",
++        "//substratevm:SVM_DRIVER": "lib/graalvm/svm-driver.jar",
++        "//substratevm:SVM_FOREIGN": "lib/svm/builder/svm-foreign.jar",
++        "//substratevm:SVM_GUEST": "lib/svm/svm-guest.jar",
++        "//substratevm:SVM_GUEST_STAGING": "lib/svm/svm-guest-staging.jar\nlib/svm/builder/svm-guest-staging.jar",
++        "//substratevm:SVM_JVMCI_GUEST": "lib/svm/svm-jvmci-guest.jar",
++        "//substratevm:SVM_JVMCI_GUEST_STAGING": "lib/svm/svm-jvmci-guest-staging.jar\nlib/svm/builder/svm-jvmci-guest-staging.jar",
++        "//substratevm:SVM_JVMCI_SHARED": "lib/svm/svm-jvmci-shared.jar\nlib/svm/builder/svm-jvmci-shared.jar",
++        "//substratevm:SVM_SHARED": "lib/svm/svm-shared.jar\nlib/svm/builder/svm-shared.jar",
++        "//substratevm:TRUFFLE_RUNTIME_SVM": "lib/truffle/builder/truffle-runtime-svm.jar",
++        "//truffle:TRUFFLE_COMPILER": "lib/truffle/truffle-compiler.jar",
++        "//web-image:SVM_WASM": "lib/svm/tools/svm-wasm/builder/svm-wasm.jar",
++        "//web-image:SVM_WASM_GUAVA": "lib/svm/tools/svm-wasm/builder/svm-wasm-guava.jar",
++        "//web-image:SVM_WASM_JIMFS": "lib/svm/tools/svm-wasm/builder/svm-wasm-jimfs.jar",
++        ":jmods_java.base.jmod": "jmods/java.base.jmod",
++        ":libjvmcicompiler.so.image": "lib/libjvmcicompiler.so",
++        ":libnative-image-agent.so.image": "lib/libnative-image-agent.so",
++        ":libnative-image-diagnostics-agent.so.image": "lib/libnative-image-diagnostics-agent.so",
++        ":native-image.image": "lib/svm/bin/native-image"
++    },
++    archive_imports = {
++        "//substratevm:NATIVE_IMAGE_LICENSE_GRAALVM_SUPPORT": "=lib/svm/",
++        "//substratevm:SVM_GRAALVM_SUPPORT": "=lib/svm/",
++        "//substratevm:SVM_STATIC_LIBRARIES_SUPPORT": "=lib/",
++        "//substratevm:SVM_TRUFFLE_RUNTIME_GRAALVM_SUPPORT": "=lib/svm/macros/truffle-svm/",
++        "//substratevm:TRUFFLE_SVM_GRAALVM_SUPPORT": "=lib/svm/macros/truffle-svm/",
++        "//web-image:NATIVE_IMAGE_WASM_SUPPORT": "=lib/svm/tools/svm-wasm/"
++    },
++    literals = {
++        "lib/jvm.cfg": "-server KNOWN\n-client IGNORE\n",
++        "lib/svm/bin/native-image-utils": "#!/usr/bin/env bash\n#\n# Copyright (c) 2018, 2026, Oracle and/or its affiliates. All rights reserved.\n# DO NOT ALTER OR REMOVE COPYRIGHT NOTICES OR THIS FILE HEADER.\n#\n# This code is free software; you can redistribute it and/or modify it\n# under the terms of the GNU General Public License version 2 only, as\n# published by the Free Software Foundation.  Oracle designates this\n# particular file as subject to the \"Classpath\" exception as provided\n# by Oracle in the LICENSE file that accompanied this code.\n#\n# This code is distributed in the hope that it will be useful, but WITHOUT\n# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or\n# FITNESS FOR A PARTICULAR PURPOSE.  See the GNU General Public License\n# version 2 for more details (a copy is included in the LICENSE file that\n# accompanied this code).\n#\n# You should have received a copy of the GNU General Public License version\n# 2 along with this work; if not, write to the Free Software Foundation,\n# Inc., 51 Franklin St, Fifth Floor, Boston, MA 02110-1301 USA.\n#\n# Please contact Oracle, 500 Oracle Parkway, Redwood Shores, CA 94065 USA\n# or visit www.oracle.com if you need additional information or have any\n# questions.\n#\n\nsource=\"${BASH_SOURCE[0]}\"\nwhile [ -h \"$source\" ] ; do\n    prev_source=\"$source\"\n    source=\"$(readlink \"$source\")\";\n    if [[ \"$source\" != /* ]]; then\n        # if the link was relative, it was relative to where it came from\n        dir=\"$( cd -P \"$( dirname \"$prev_source\" )\" && pwd )\"\n        source=\"$dir/$source\"\n    fi\ndone\nlocation=\"$( cd -P \"$( dirname \"$source\" )\" && pwd )\"\n\nIFS=: read -ra relative_cp <<< \"../builder/hostvmaccess.jar:../builder/native-image-base.jar:../builder/svm-configure.jar:../builder/vmaccess.jar:../espresso-svm.jar:../svm-shared.jar:../vmaccess-guest.jar\"\nabsolute_cp=()\nfor e in \"${relative_cp[@]}\"; do\n    absolute_cp+=(\"${location}/${e}\")\ndone\n\njvm_args=(\"-Dorg.graalvm.launcher.shell=true\" \"-Dorg.graalvm.launcher.executablename=$0\")\nlauncher_args=()\n\n# Unfortunately, parsing of `--vm.*` arguments has to be done blind:\n# Maybe some of those arguments where not really intended for the launcher but were application arguments\n\nprocess_vm_arg() {\n    local vm_arg=\"$1\"\n    if [[ \"$vm_arg\" == \"cp\" || \"$vm_arg\" == \"classpath\" ]]; then\n        >&2 echo \"'--vm.${vm_arg}' argument must be of the form '--vm.${vm_arg}=CLASSPATH', not two separate arguments.\"\n        exit 1\n    elif [[ \"$vm_arg\" == \"cp=\"* || \"$vm_arg\" == \"classpath=\"* ]]; then\n        local prefix=\"${vm_arg%%=*}\" # cp or classpath\n        local classpath=\"${vm_arg#${prefix}=}\"\n        IFS=: read -ra classpath_array <<< \"$classpath\"\n        for e in \"${classpath_array[@]}\"; do\n            absolute_cp+=(\"$e\")\n        done\n    elif [[ \"$vm_arg\" == @* ]]; then\n        jvm_args+=(\"$vm_arg\")\n    else\n        jvm_args+=(\"-$vm_arg\")\n    fi\n}\n\nprocess_arg() {\n    if [[ \"$1\" == --vm.* ]]; then\n        process_vm_arg \"${1#--vm.}\"\n    elif [[ \"$1\" == --native ]]; then\n        >&2 echo \"The native version of '$(basename \"$source\")' does not exist: cannot use '$1'.\"\n        if [[ $(basename \"$source\") == polyglot ]]; then\n            local extra=' --language:all'\n        else\n            local extra=''\n        fi\n        >&2 echo \"If native-image is installed, you may build it with 'native-image --macro:native-image-utils-launcher$extra'.\"\n        exit 1\n    else\n        launcher_args+=(\"$1\")\n    fi\n}\n\n# Check option-holding variables.\n# Those can be specified as the `option_vars` argument of the LauncherConfig constructor.\nfor var in ; do\n    read -ra opts <<< \"${!var}\"\n    for opt in \"${opts[@]}\"; do\n        [[ \"$opt\" == --vm.* ]] && process_vm_arg \"${opt#--vm.}\"\n    done\ndone\n\nfor o in \"$@\"; do\n    process_arg \"$o\"\ndone\n\ncp_or_mp=\"$(IFS=: ; echo \"${absolute_cp[*]}\")\"\n\nmodule_launcher=\"True\"\nif [[ \"${module_launcher}\" == \"True\" ]]; then\n    main_class='--module org.graalvm.nativeimage.configure/com.oracle.svm.configure.ConfigurationTool'\n    app_path_arg=\"--module-path\"\n    IFS=\" \" read -ra add_exports <<< \"--add-exports=java.base/jdk.internal.access=jdk.graal.compiler.hostvmaccess --add-exports=java.base/jdk.internal.loader=jdk.graal.compiler.hostvmaccess,org.graalvm.nativeimage.base --add-exports=java.base/jdk.internal.misc=jdk.graal.compiler,jdk.graal.compiler.hostvmaccess --add-exports=java.base/jdk.internal.module=jdk.graal.compiler.hostvmaccess,jdk.graal.compiler.vmaccess,org.graalvm.nativeimage.base,org.graalvm.nativeimage.shared --add-exports=java.base/sun.reflect.annotation=jdk.graal.compiler.vmaccess --add-exports=jdk.graal.compiler/jdk.graal.compiler.annotation=jdk.graal.compiler.hostvmaccess,jdk.graal.compiler.vmaccess --add-exports=jdk.graal.compiler/jdk.graal.compiler.api.replacements=jdk.graal.compiler.hostvmaccess --add-exports=jdk.graal.compiler/jdk.graal.compiler.api.runtime=jdk.graal.compiler.hostvmaccess --add-exports=jdk.graal.compiler/jdk.graal.compiler.core.target=jdk.graal.compiler.hostvmaccess --add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=jdk.graal.compiler.hostvmaccess,jdk.graal.compiler.vmaccess --add-exports=jdk.graal.compiler/jdk.graal.compiler.runtime=jdk.graal.compiler.hostvmaccess --add-exports=jdk.internal.vm.ci/jdk.vm.ci.aarch64=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.amd64=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.site=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.stack=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.code=jdk.graal.compiler,jdk.graal.compiler.hostvmaccess,jdk.graal.compiler.vmaccess,org.graalvm.nativeimage.base,org.graalvm.truffle.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.common=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.hotspot.aarch64=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.hotspot.amd64=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.hotspot.riscv64=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.hotspot=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=jdk.graal.compiler,jdk.graal.compiler.hostvmaccess,jdk.graal.compiler.vmaccess,org.graalvm.nativeimage.base,org.graalvm.nativeimage.configure --add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=jdk.graal.compiler,jdk.graal.compiler.hostvmaccess,jdk.graal.compiler.vmaccess,org.graalvm.nativeimage.base,org.graalvm.nativeimage.configure,org.graalvm.truffle.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.riscv64=jdk.graal.compiler --add-exports=jdk.internal.vm.ci/jdk.vm.ci.runtime=jdk.graal.compiler,jdk.graal.compiler.hostvmaccess,org.graalvm.nativeimage.base --add-exports=jdk.internal.vm.ci/jdk.vm.ci.services=jdk.graal.compiler\"\n    for e in \"${add_exports[@]}\"; do\n        jvm_args+=(\"${e}\")\n    done\nelse\n    app_path_arg=\"-cp\"\n    main_class='com.oracle.svm.configure.ConfigurationTool'\nfi\n\nif [[ \"${VERBOSE_GRAALVM_LAUNCHERS}\" == \"true\" ]]; then\n    set -x\nfi\n\nexec \"${location}/../../../bin/java\" --add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.common=ALL-UNNAMED --add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED --add-exports=jdk.internal.vm.ci/jdk.vm.ci.services=ALL-UNNAMED --add-exports=jdk.graal.compiler/jdk.graal.compiler.core.common.util=ALL-UNNAMED -XX:+UnlockExperimentalVMOptions -XX:+EnableJVMCI \"${jvm_args[@]}\" ${app_path_arg} \"${cp_or_mp}\" ${main_class} \"${launcher_args[@]}\"",
++        "lib/svm/macros/native-image-agent-library/native-image.properties": "# Generated with ❤ by mx_sdk_vm_impl.py\nImageName=libnative-image-agent\nImagePath=${.}/../../..\nImageModulePath=${.}/../../../graalvm/jvmti-agent-base.jar\\:${.}/../../../graalvm/svm-agent.jar\\:${.}/../../../graalvm/svm-driver.jar\nArgs=-march\\=compatibility \\\n     -Dorg.graalvm.version\\=25.6.0-dev \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+AssertInitializationSpecifiedForAllClasses \\\n     -H\\:+EnforceMaxRuntimeCompileMethods \\\n     -H\\:+VerifyRuntimeCompilationFrameStates \\\n     -H\\:+GuaranteeSubstrateTypesLinked \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     --shared \\\n     --features\\=com.oracle.svm.driver.APIOptionFeature \\\n     --initialize-at-build-time\\=com.oracle.svm.driver \\\n     --link-at-build-time\\=com.oracle.svm.driver,com.oracle.svm.driver.metainf \\\n     --features\\=com.oracle.svm.agent.NativeImageAgent$RegistrationFeature \\\n     --enable-url-protocols\\=jar \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+TreatAllTypeReachableConditionsAsTypeReached \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     --add-exports\\=java.base/jdk.internal.jimage\\=org.graalvm.nativeimage.driver \\\n     --add-exports\\=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation\\=org.graalvm.nativeimage.agent.tracing \\\n     --add-exports\\=jdk.internal.vm.ci/jdk.vm.ci.meta\\=org.graalvm.nativeimage.agent.tracing \\\n     --add-exports\\=jdk.jfr/jdk.jfr.internal\\=org.graalvm.nativeimage.driver\n",
++        "lib/svm/macros/native-image-diagnostics-agent-library/native-image.properties": "# Generated with ❤ by mx_sdk_vm_impl.py\nImageName=libnative-image-diagnostics-agent\nImagePath=${.}/../../..\nImageModulePath=${.}/../../../graalvm/jvmti-agent-base.jar\\:${.}/../../../graalvm/svm-diagnostics-agent.jar\\:${.}/../../../graalvm/svm-driver.jar\nArgs=-march\\=compatibility \\\n     -Dorg.graalvm.version\\=25.6.0-dev \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+AssertInitializationSpecifiedForAllClasses \\\n     -H\\:+EnforceMaxRuntimeCompileMethods \\\n     -H\\:+VerifyRuntimeCompilationFrameStates \\\n     -H\\:+GuaranteeSubstrateTypesLinked \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     --shared \\\n     --features\\=com.oracle.svm.driver.APIOptionFeature \\\n     --initialize-at-build-time\\=com.oracle.svm.driver \\\n     --link-at-build-time\\=com.oracle.svm.driver,com.oracle.svm.driver.metainf \\\n     --features\\=com.oracle.svm.diagnosticsagent.NativeImageDiagnosticsAgent$RegistrationFeature \\\n     --add-exports\\=java.base/jdk.internal.jimage\\=org.graalvm.nativeimage.driver \\\n     --add-exports\\=java.base/jdk.internal.loader\\=org.graalvm.nativeimage.agent.diagnostics \\\n     --add-exports\\=jdk.jfr/jdk.jfr.internal\\=org.graalvm.nativeimage.driver\n",
++        "lib/svm/macros/native-image-launcher/native-image.properties": "# Generated with ❤ by mx_sdk_vm_impl.py\nImageName=native-image\nImagePath=${.}/../../bin\nImageClass=com.oracle.svm.driver.NativeImage\nImageModule=org.graalvm.nativeimage.driver\nImageModulePath=${.}/../../../graalvm/svm-driver.jar\nArgs=-march\\=compatibility \\\n     -Dorg.graalvm.version\\=25.6.0-dev \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+AssertInitializationSpecifiedForAllClasses \\\n     -H\\:+EnforceMaxRuntimeCompileMethods \\\n     -H\\:+VerifyRuntimeCompilationFrameStates \\\n     -H\\:+GuaranteeSubstrateTypesLinked \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     -R\\:+EnableSignalHandling \\\n     -R\\:+InstallSegfaultHandler \\\n     --enable-monitoring\\=jvmstat,heapdump,jfr,threaddump \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+InstallExitHandlers \\\n     -H\\:+ReportExceptionStackTraces \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+DumpRuntimeCompilationOnSignal \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     --features\\=com.oracle.svm.driver.APIOptionFeature \\\n     --initialize-at-build-time\\=com.oracle.svm.driver \\\n     --link-at-build-time\\=com.oracle.svm.driver,com.oracle.svm.driver.metainf \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+AllowJRTFileSystem \\\n     -H\\:IncludeResources\\=com/oracle/svm/driver/launcher/.* \\\n     -H\\:-ParseRuntimeOptions \\\n     -R\\:MaxHeapSize\\=214748365 \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     --initialize-at-run-time\\=com.oracle.svm.shared.util.LogUtils \\\n     --add-exports\\=java.base/jdk.internal.jimage\\=org.graalvm.nativeimage.driver \\\n     --add-exports\\=jdk.jfr/jdk.jfr.internal\\=org.graalvm.nativeimage.driver\n",
++        "lib/svm/macros/native-image-utils-launcher/native-image.properties": "# Generated with ❤ by mx_sdk_vm_impl.py\nImageName=native-image-utils\nImagePath=${.}/../../bin\nImageClass=com.oracle.svm.configure.ConfigurationTool\nImageModule=org.graalvm.nativeimage.configure\nArgs=-march\\=compatibility \\\n     -Dorg.graalvm.version\\=25.6.0-dev \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+AssertInitializationSpecifiedForAllClasses \\\n     -H\\:+EnforceMaxRuntimeCompileMethods \\\n     -H\\:+VerifyRuntimeCompilationFrameStates \\\n     -H\\:+GuaranteeSubstrateTypesLinked \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     --link-at-build-time \\\n     -R\\:+EnableSignalHandling \\\n     -R\\:+InstallSegfaultHandler \\\n     --enable-monitoring\\=jvmstat,heapdump,jfr,threaddump \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+InstallExitHandlers \\\n     -H\\:+ReportExceptionStackTraces \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:+DumpRuntimeCompilationOnSignal \\\n     -H\\:-UnlockExperimentalVMOptions \\\n     -H\\:+UnlockExperimentalVMOptions \\\n     -H\\:-ParseRuntimeOptions \\\n     -H\\:+TreatAllTypeReachableConditionsAsTypeReached \\\n     -H\\:-UnlockExperimentalVMOptions\n"
++    },
++    executable_literals = [
++        "lib/svm/bin/native-image-utils"
++    ],
++    links = {
++        "LICENSE_NATIVEIMAGE.txt": "lib/svm/LICENSE_NATIVEIMAGE.txt",
++        "bin/native-image": "../lib/svm/bin/native-image",
++        "bin/native-image-configure": "../lib/svm/bin/native-image-configure",
++        "bin/native-image-utils": "../lib/svm/bin/native-image-utils",
++        "lib/svm/bin/native-image-configure": "native-image-utils"
++    },
++    target_compatible_with = [
++        "@platforms//os:linux",
++        "@platforms//cpu:x86_64"
++    ],
++    visibility = [
++        "//visibility:public"
++    ],
++)
++mx_archive_layout(
++    name = "GRAALVM_64F894B2DA_JAVA25_ARCHIVE",
++    format = "tar",
++    members = {},
++    archive_imports = {
++        ":GRAALVM_64F894B2DA_JAVA25": "="
++    },
++    release_prefix = "graalvm-64f894b2da-java25-25.6.0-dev",
++    target_compatible_with = [
++        "@platforms//os:linux",
++        "@platforms//cpu:x86_64"
++    ],
++    visibility = [
++        "//visibility:public"
++    ],
++)
++alias(name = "graalvm", actual = ":GRAALVM_64F894B2DA_JAVA25", visibility = ["//visibility:public"])
++alias(name = "graalvm_archive", actual = ":GRAALVM_64F894B2DA_JAVA25_ARCHIVE", visibility = ["//visibility:public"])

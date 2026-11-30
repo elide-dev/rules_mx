@@ -12,7 +12,7 @@ def main():
     compiler = runfiles / {CC}
     builder = root / "lib/svm/builder"
     upgrade = root / "lib/jvmci"
-    modules = os.pathsep.join(str(path) for path in [builder, root / "lib/truffle", upgrade / "nativeimage.jar", upgrade / "nativeimage-libgraal.jar", upgrade / "collections.jar", upgrade / "word.jar"])
+    modules = os.pathsep.join(str(path) for path in [root / "lib/graalvm/svm-driver.jar", builder, root / "lib/truffle", upgrade / "nativeimage.jar", upgrade / "nativeimage-libgraal.jar", upgrade / "collections.jar", upgrade / "word.jar"])
     if cwd := os.environ.get("BUILD_WORKING_DIRECTORY"):
         os.chdir(cwd)
     args = sys.argv[1:]
@@ -25,6 +25,8 @@ def main():
             "-H:-UnlockExperimentalVMOptions",
             *args,
         ]
+    if llvm_config := {LLVM_CONFIG}:
+        args = ["-J-Dllvm.bin.dir=" + str((runfiles / llvm_config).parent), *args]
     flags = (builder / "driver-exports").read_text().splitlines()
     os.execv(java, [
         str(java),

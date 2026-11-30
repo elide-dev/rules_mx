@@ -1,0 +1,12 @@
+{
+  "commit": {
+    "commit.committer": "GitHub <noreply@github.com>",
+    "commit.committer-ts": 1795982236,
+    "commit.rev": "85551770deb622bc78d713a6ef018519265b44ac"
+  },
+  "sha256": "8307c584d9e1ae4e0f4f3cb352c51062c2ebd7d48928fa817560272b7ace4ccb",
+  "strip_prefix": "labs-openjdk-85551770deb622bc78d713a6ef018519265b44ac",
+  "urls": [
+    "https://codeload.github.com/elide-dev/labs-openjdk/tar.gz/85551770deb622bc78d713a6ef018519265b44ac"
+  ]
+}

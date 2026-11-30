@@ -6,6 +6,7 @@ import base64
 import hashlib
 import difflib
 import json
+import platform
 import os
 import re
 import runpy
@@ -15,9 +16,23 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import textwrap
 import urllib.request
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def bazel_command(command):
+    bazel = os.environ.get("RULES_MX_GRAPH_BAZEL", "bazelisk")
+    output_base = os.environ.get("RULES_MX_GRAPH_OUTPUT_BASE")
+    if output_base:
+        args = [bazel, "--output_base=" + output_base, command, "--repo_env=RULES_MX_LIVE=0"]
+        if command in {"build", "run"}:
+            args.append("--symlink_prefix=/")
+        return args
+    return [bazel, command]
+
+
 SVM_SUPPORT_JARS = (
     "JVMTI_AGENT_BASE",
     "SVM_AGENT",
@@ -34,33 +49,16 @@ SVM_SUPPORT_JARS = (
     "SVM_LLVM",
 )
 
-SVM_TEST_JARS = (
-    "SVM_DRIVER_TESTS",
-    "SVM_TEST_TERMINUS",
-    "SVM_TRUFFLE_TESTS",
-    "SVM_TESTS WITH SPACE",
-    "SVM_TESTS",
-    "SVM_HOSTED_TESTS",
-    "STANDALONE_POINTSTO_TESTS",
-)
-
-# Projects that no distribution contains: the tutorial and benchmark sources.
-SVM_STANDALONE_PROJECTS = (
-    "com.oracle.svm.tutorial",
-    "com.oracle.svm.bench",
-)
-
-# `mx native-unittest` without arguments selects the test classes whose names contain one
-# of these strings and builds the ones without custom @NativeImageBuildArgs into one image.
-# mx_substratevm also ignores URLProtocolTraceProcessorTest there: it applies module exports
-# that an image cannot.
-SVM_NATIVE_UNITTEST_SELECTORS = ("com.oracle.svm.test", "com.oracle.svm.configure.test")
 SVM_NATIVE_UNITTEST_IGNORED = (
-    "com.oracle.svm.configure.test.config.URLProtocolTraceProcessorTest",
     # testVM expects `jcmd VM.version` to name GraalVM. The source-built Native Image root is
     # the Labs JDK, not a GraalVM distribution, so images report the Labs JDK version.
-    "com.oracle.svm.test.jcmd.JCmdTest",
+    "com.oracle.svm.test.junit.nativeimage.jcmd.JCmdTest",
 )
+
+# `mx native-unittest` without arguments runs the test classes of these projects and builds the
+# ones without custom @NativeImageBuildArgs into one image. `mx unittest` runs
+# com.oracle.svm.test.junit.hosted and com.oracle.svm.test.junit.shared on the JVM.
+SVM_NATIVE_UNITTEST_PROJECTS = ("com.oracle.svm.test.junit.nativeimage", "com.oracle.svm.test.junit.shared")
 
 # SubstrateVM libraries that mx downloads by URL rather than from Maven, and the target
 # platforms whose platform-specific variants rules_mx pins (the same platforms as the native
@@ -84,7 +82,6 @@ SVM_INPUT_PLATFORMS = {
 OPTIONAL = {
     "substratevm": {
         "SVM_GRAALOS_SUPPORT": "SVM_GRAALOS_SUPPORT",
-        "SVM_TEST_TERMINUS": "SVM_TEST_TERMINUS",
         "SVM_TRUFFLE_TESTS": "SVM_TRUFFLE_TESTS",
         "com.oracle.svm.truffle.test": "SVM_TRUFFLE_TESTS",
         "ZSTD_JNI": "ZSTD_JNI",
@@ -518,20 +515,32 @@ SUITES = {
         "espresso-shared:ESPRESSO_SVM=//espresso-shared:ESPRESSO_SVM",
         "--java-dep",
         "truffle:TRUFFLE_API=//truffle:TRUFFLE_API",
-        "--javac-opt",
-        "com.oracle.svm.core.foreign=-Xep:IsInstanceIncompatibleType:WARN",
-        "--test-launcher",
-        "substratevm:com.oracle.svm.driver.test=:svm_driver_junit",
+        # Substitutions (@TargetClass) are unrelated to the classes they stand for, so Error Prone
+        # considers `instanceof` checks against them always false.
+        # TODO: apply this to every Error Prone compilation of the suite; the Elide javac worker
+        # rejects -Xep flags for the projects that it compiles without Error Prone.
+        *[
+            arg
+            for project in (
+                "com.oracle.svm.core",
+                "com.oracle.svm.core.foreign",
+                "com.oracle.svm.truffle.nfi",
+                "com.oracle.svm.interpreter.ristretto",
+            )
+            for arg in ("--javac-opt", project + "=-Xep:IsInstanceIncompatibleType:WARN")
+        ],
         "--test-launcher",
         "substratevm:com.oracle.svm.with.space.test=@rules_mx//graal:svm_native_resource_guest",
         # JVM unit tests: mx's svm-invariants-tests and standalone-pointsto-unittest
         # configurations and the Graal unit test configuration.
         "--test-launcher",
-        "substratevm:com.oracle.svm.hosted.test=:svm_hosted_junit",
-        "--test-launcher",
         "substratevm:com.oracle.graal.pointsto.standalone.test=:svm_pointsto_junit",
+        # The hosted project holds the driver, hosted and Graal tests (mx's svm-hosted-tests
+        # configuration); the shared project also runs on the JVM with the default configuration.
         "--test-launcher",
-        "substratevm:com.oracle.svm.graal.test=:svm_graal_junit",
+        "substratevm:com.oracle.svm.test.junit.hosted=:svm_hosted_junit",
+        "--test-launcher",
+        "substratevm:com.oracle.svm.test.junit.shared=:svm_shared_junit",
         "--manual-test-project",
         "com.oracle.svm.with.space.test",
         # elide-dev/graal elide-25.6.x: ShenandoahOptions.<clinit> resolves
@@ -549,20 +558,38 @@ SUITES = {
         # MethodHandleInterpreterUtils and HostedPLTGOTConfiguration), so the mx gate's
         # "SVM invariants" task fails the same way.
         "--manual-test-class",
-        "com.oracle.svm.hosted.test.CheckSVMInvariants",
-        # These tests run inside a Native Image (mx svmjunit), not on the JVM.
-        "--manual-test-project",
-        "com.oracle.svm.test",
+        "com.oracle.svm.test.junit.hosted.CheckSVMInvariants",
+        # elide-dev/graal elide-25.6.x: testReusePortSupportedAfterLazyNetLoading (fork #31) calls
+        # Platform.includedIn, which needs ImageSingletons, in a project that also runs on the JVM,
+        # so `mx unittest` fails the same way. The native unit tests still run the class.
+        "--manual-test-class",
+        "com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
+        # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
+        # executors lack; the native unit tests run it on the host (local_classes below).
+        "--manual-test-class",
+        "com.oracle.svm.test.junit.shared.net.GitHub1398",
+        # These tests run inside a Native Image (mx native-unittest), not on the JVM.
         "--manual-test-project",
         "com.oracle.svm.truffle.test",
+        "--manual-test-project",
+        "com.oracle.svm.test.junit.nativeimage",
+        "--manual-test-project",
+        "com.oracle.svm.test.junit.desktop",
         # The image test corpus deliberately exercises unusual and invalid API use.
-        "--javac-opt",
-        "com.oracle.svm.test=-XepDisableAllChecks",
+        *[
+            arg
+            for project in (
+                "com.oracle.svm.test.junit.nativeimage",
+                "com.oracle.svm.test.junit.shared",
+                "com.oracle.svm.test.junit.desktop",
+            )
+            for arg in ("--javac-opt", project + "=-XepDisableAllChecks")
+        ],
         # The debug info test helpers evaluate pretty-printer callbacks for their side effects.
         "--javac-opt",
         "com.oracle.svm.test.debug=-Xep:ReturnValueIgnored:WARN",
         "--generated-dep",
-        "substratevm:com.oracle.svm.test=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
+        "substratevm:com.oracle.svm.test.junit.nativeimage=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
         "--java-dep",
         "substratevm:TRUFFLE_RUNTIME_SVM_VERSION=:TRUFFLE_RUNTIME_SVM_VERSION",
         "--java-dep",
@@ -616,6 +643,9 @@ SUITES = {
         "mx:JUNIT_TOOL=@rules_mx//graal:mx_junit_tool",
         "--java-dep",
         "mx:HAMCREST=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
+        # GR-81871's test projects depend on JUnit directly.
+        "--java-dep",
+        "mx:JUNIT=@contrib_rules_jvm_deps//:junit_junit",
         "--whole-project",
         "com.oracle.svm.processor",
         "--project-release",
@@ -644,7 +674,6 @@ SUITES = {
             for check in (
                 "ReturnValueIgnored",
                 "IdentityBinaryExpression",
-                "IsInstanceIncompatibleType",
                 "DoNotCall",
                 "BoxedPrimitiveEquality",
             )
@@ -659,7 +688,6 @@ SUITES = {
             arg
             for dist in (
                 *SVM_SUPPORT_JARS,
-                *SVM_TEST_JARS,
                 "SVM_GUEST",
                 "SVM_JVMCI_GUEST",
                 "LIBRARY_SUPPORT",
@@ -679,7 +707,6 @@ SUITES = {
             for arg in ("--archive-dist", dist)
         ],
         *SVM_SUPPORT_JARS,
-        *SVM_TEST_JARS,
         "SVM_GUEST",
         "SVM_JVMCI_GUEST",
         "LIBRARY_SUPPORT",
@@ -690,8 +717,27 @@ SUITES = {
         "POINTSTO",
         "OBJECTFILE",
         "com.oracle.svm.configure.test",
-        *SVM_STANDALONE_PROJECTS,
     ],
+}
+
+
+# These suites publish every closure that the exporter can lower.
+PARTIAL_SUITES = (
+    "visualizer",
+    "sulong",
+    "wasm",
+    "espresso",
+    "espresso-compiler-stub",
+    "web-image",
+    "sandbox-toolchains",
+)
+
+# These targets remain individually runnable. New classes join CI on regeneration.
+WASM_OPEN_TESTS = {
+    # The aggregate runs the same leaf classes. Keep each leaf individually cacheable in CI.
+    "org.graalvm.wasm.test.WasmTestSuite",
+    # Relative WASI mount names fail the suite's absolute guest path assertions at the source pin.
+    "org.graalvm.wasm.test.suites.wasi.WasiOptionsSuite",
 }
 
 
@@ -699,6 +745,7 @@ SHADED_PROJECTS = {
     "tools": ("com.oracle.truffle.tools.utils.java_websocket",),
     "substratevm": ("com.oracle.svm.shaded.org.capnproto",),
     "sdk": ("org.graalvm.shadowed.org.jline", "org.graalvm.shadowed.org.jline.jdk22"),
+    "espresso": ("com.oracle.truffle.espresso.shadowed.asm",),
     "truffle": (
         "com.oracle.truffle.api.impl.asm",
         "org.graalvm.shadowed.org.jcodings",
@@ -711,6 +758,16 @@ SHADED_PROJECTS = {
 
 
 JAVA_LIBRARIES = {
+    "wasm": ["JOL"],
+    "web-image": [
+        "GOOGLE_CLOSURE",
+        "NET_JAVA_HTML",
+        "NET_JAVA_HTML_BOOT",
+        "NET_JAVA_HTML_JSON",
+        "NET_JAVA_HTML_JSON_TCK",
+        "JIMFS_BFS",
+        "GUAVA_BFS",
+    ],
     "truffle": ["GUAVA", "JIMFS", "VISUALVM-LIB-JFLUID-HEAP"],
     "compiler": ["JAVA_ALLOCATION_INSTRUMENTER"],
     "substratevm": ["ZSTD_JNI"],
@@ -743,6 +800,31 @@ def present(directory, names):
     return [n for n in names if n not in absent]
 
 
+def svm_test_distributions(directory):
+    """The suite's test distributions."""
+    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+    return sorted(name for name, dist in suite["distributions"].items() if dist.get("testDistribution"))
+
+
+def svm_standalone_projects(directory):
+    """Java projects that no distribution or other project contains.
+
+    These are the tutorial and benchmark sources and the agent, class-initialization and debug
+    info test projects, which mx runs with their own commands.
+    """
+    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+    contained = {
+        dep
+        for entry in (*suite["distributions"].values(), *suite["projects"].values())
+        for dep in entry.get("dependencies", [])
+    }
+    return sorted(
+        name
+        for name, project in suite["projects"].items()
+        if name not in contained and "native" not in project
+    )
+
+
 def suite_args(directory):
     """SUITES arguments for a staged suite, without unsupported optional selections."""
     absent = missing(directory)
@@ -753,6 +835,22 @@ def suite_args(directory):
                 args.pop()
             continue
         args.append(arg)
+    if directory.name == "substratevm":
+        # The options go first: the suite's selection ends with positional names, which the
+        # derived names extend.
+        suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+        tests = svm_test_distributions(directory)
+        standalone = svm_standalone_projects(directory)
+        options = [arg for name in tests for arg in ("--archive-dist", name)]
+        # Standalone test projects run with their own mx commands (javaagenttest, clinittest,
+        # debuginfotest), not with mx unittest.
+        options += [
+            arg
+            for name in standalone
+            if suite["projects"][name].get("testProject")
+            for arg in ("--manual-test-project", name)
+        ]
+        args = [*options, *args, *tests, *standalone]
     return args
 
 
@@ -764,20 +862,36 @@ def maven_pin(lib, suffix="", key="digest"):
     return [path, algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode()]
 
 
-def jmh_rules(directory):
-    suite = runpy.run_path(str(directory.parent / "mx-suite.py"))["suite"]
-    libraries = suite["libraries"]
-    names = ["JMH_1_21", *libraries["JMH_1_21"]["dependencies"]]
-    pins = {}
-    rules = ['load("@rules_java//java:java_plugin.bzl", "java_plugin")']
-    for name in names:
-        lib = libraries[name]
+def mx_library_rules(directory, roots):
+    libraries = runpy.run_path(str(directory.parent / "mx-suite.py"))["suite"][
+        "libraries"
+    ]
+    pins, flags, rules = {}, [], []
+
+    def add(name):
         filename = f"mx_{name}.jar"
+        if filename in pins:
+            return
+        lib = libraries[name]
         pins[filename] = maven_pin(lib)
-        deps = [":" + dep for dep in lib.get("dependencies", [])]
+        dependencies = lib.get("dependencies", [])
+        deps = [":" + dep for dep in dependencies]
+        flags.extend(["--java-dep", f"mx:{name}=:{name}"])
         rules.append(
             f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:{filename}"], deps = {json.dumps(deps)})'
         )
+
+        for dep in dependencies:
+            add(dep)
+
+    for name in roots:
+        add(name)
+    return pins, flags, rules
+
+
+def jmh_rules(directory):
+    pins, _, rules = mx_library_rules(directory, ["JMH_1_21"])
+    rules.insert(0, 'load("@rules_java//java:java_plugin.bzl", "java_plugin")')
     rules.append(
         'java_plugin(name = "jmh_processor", processor_class = "org.openjdk.jmh.generators.BenchmarkProcessor", deps = [":JMH_1_21"])'
     )
@@ -789,8 +903,15 @@ def library_rules(directory):
     names = present(directory, JAVA_LIBRARIES[suite])
     if not names:
         return ""
+    metadata = runpy.run_path(str(directory / f"mx.{suite}/suite.py"))["suite"][
+        "libraries"
+    ]
+    deps = {
+        n: [":" + d for d in metadata[n].get("dependencies", []) if d in names]
+        for n in names
+    }
     return 'load("@rules_java//java:java_import.bzl", "java_import")\n' + "".join(
-        f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:{suite}_{name}.jar"], visibility = ["//visibility:public"])\n'
+        f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:{suite}_{name}.jar"]{", deps = " + json.dumps(deps[name]) if deps[name] else ""}, visibility = ["//visibility:public"])\n'
         for name in names
     )
 
@@ -845,8 +966,8 @@ def harness_options(directory):
         )
         pending = [
             *present(directory, SVM_SUPPORT_JARS),
-            *present(directory, SVM_TEST_JARS),
-            *SVM_STANDALONE_PROJECTS,
+            *svm_test_distributions(directory),
+            *svm_standalone_projects(directory),
             "SVM",
             "SVM_DRIVER",
             "LIBRARY_SUPPORT",
@@ -916,14 +1037,23 @@ def shading_inputs(directory):
     flags = []
     if directory.name == "truffle":
         inputs.update(jmh_rules(directory)[0])
+    if directory.name == "web-image":
+        pins, bindings, _ = mx_library_rules(directory, ["JUNIT-JUPITER-API"])
+        inputs.update(pins)
+        flags.extend(bindings)
     for project in SHADED_PROJECTS.get(directory.name, ()):
         for qualified in suite["projects"][project]["shadedDependencies"]:
             owner, _, name = qualified.rpartition(":")
             owner = owner or directory.name
             qualified = f"{owner}:{name}"
-            if owner != directory.name:
-                raise ValueError(f"Unmapped external shaded library {qualified}")
-            lib = suite["libraries"][name]
+            owner_suite = (
+                suite
+                if owner == directory.name
+                else runpy.run_path(
+                    str(directory.parent / owner / f"mx.{owner}/suite.py")
+                )["suite"]
+            )
+            lib = owner_suite["libraries"][name]
             for suffix, key in [("", "digest"), ("-sources", "sourceDigest")]:
                 filename = qualified.replace(":", "_") + suffix + ".jar"
                 inputs[filename] = maven_pin(lib, suffix, key)
@@ -932,11 +1062,51 @@ def shading_inputs(directory):
                 )
     for name in present(directory, JAVA_LIBRARIES.get(directory.name, ())):
         lib = suite["libraries"][name]
-        inputs[f"{directory.name}_{name}.jar"] = maven_pin(lib)
+        if "maven" in lib:
+            pin = maven_pin(lib)
+        else:
+            algorithm, digest = lib["digest"].split(":")
+            pin = [
+                [url.format(**lib) for url in lib["urls"]],
+                algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode(),
+            ]
+        inputs[f"{directory.name}_{name}.jar"] = pin
         flags.extend(["--java-dep", f"{directory.name}:{name}=:{name}"])
     if directory.name == "substratevm":
         flags.extend(svm_url_library_rules(directory)[1])
     return inputs, flags
+
+
+def packed_source_pins(source):
+    pins = {}
+    metadata = {
+        suite: runpy.run_path(str(source / suite / f"mx.{suite}/suite.py"))["suite"]
+        for suite in ("sdk", "sulong", "sandbox-toolchains")
+    }
+    wanted = set()
+    for suite, declarations in metadata.items():
+        for project in declarations.get("projects", {}).values():
+            for dep in [*project.get("buildDependencies", []), project.get("source")]:
+                if isinstance(dep, str):
+                    wanted.add(dep if ":" in dep else suite + ":" + dep)
+    for suite, declarations in metadata.items():
+        libraries = declarations.get("libraries", {})
+        for name, spec in libraries.items():
+            if suite + ":" + name not in wanted or not (spec.get("packedResource") and spec.get("urls") and spec.get("digest")):
+                continue
+            algorithm, digest = spec["digest"].split(":")
+            repo = ("graal_" + suite + "_" + name).lower().replace("-", "_")
+            pins[repo] = {
+                "urls": [url.format(**spec) for url in spec["urls"]],
+                "integrity": algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode(),
+            }
+    # The GCC archive contains several unrelated testsuites. Preserve mx's paths
+    # while materializing only the subtree used by each external test project.
+    for name, project in metadata["sulong"]["projects"].items():
+        if project.get("class") == "ExternalCMakeTestSuite" and "GCC_SOURCE" in project.get("buildDependencies", []):
+            parent = "graal_sulong_gcc_source"
+            pins[parent + "_" + name.lower()] = {**pins[parent], "subtree": project["testDir"].rstrip("/")}
+    return pins
 
 
 def sdk_llvm_inputs(directory):
@@ -1600,8 +1770,21 @@ def espresso_shared_rules(directory):
         }
     )
     module = suite["distributions"]["ESPRESSO_SVM"]["moduleInfo"]
-    [export] = module["exports"]
-    directives = ["exports " + export.replace("*", pkg) for pkg in packages]
+    # Expand "*" to every shaded package and merge the targets per package, as mx does: a module
+    # declaration may export each package only once.
+    targets = {}
+    for export in module["exports"]:
+        name, _, to = export.partition(" to ")
+        for pkg in packages if name.strip() == "*" else [name.strip()]:
+            qualified = targets.setdefault(pkg, set())
+            if to and qualified is not None:
+                qualified.update(t.strip() for t in to.split(","))
+            elif not to:
+                targets[pkg] = None
+    directives = [
+        f"exports {pkg}" + (f" to {', '.join(sorted(to))}" if to else "")
+        for pkg, to in sorted(targets.items())
+    ]
     directives.append("requires org.graalvm.collections")
     return (
         'load("@rules_mx//graal:espresso.bzl", "espresso_svm")\n'
@@ -1662,40 +1845,28 @@ def svm_native_rules(directory):
     if zstd := suite["libraries"].get("ZSTD_JNI"):
         # The builder loads zstd-jni by file name from lib/svm/builder/lib.
         builder_libs[":ZSTD_JNI"] = f"zstd-jni-{zstd['maven']['version']}.jar"
+    components = json.loads((directory / "mx-graph.json").read_text())["svm_components"]
     return (
         'load("@rules_mx//graal:svm.bzl", "svm_launcher", "svm_native_projects")\n'
         f"svm_native_projects(projects = {repr(projects)})\n"
         'svm_launcher(name = "native-image"'
+        + ", component_jars = " + json.dumps({"//" + dep: path for dep, path in components["builder_jars"].items()}, sort_keys=True)
+        + ", component_layouts = " + json.dumps({"//" + dep: path for dep, path in components["support_layouts"].items()}, sort_keys=True)
+        + ", llvm_jars = " + json.dumps({"//" + dep: path for dep, path in components["llvm_jars"].items()}, sort_keys=True)
+        + ", llvm_layouts = " + json.dumps({"//" + dep: path for dep, path in components["llvm_layouts"].items()}, sort_keys=True)
         + (f", builder_libs = {json.dumps(builder_libs)}" if builder_libs else "")
         + ")\n"
         + svm_graalvm_support(directory)
     )
 
 
-def svm_test_runners(directory):
-    """Launchers for the JVM unit tests, with the flags of their mx unit test configurations."""
-    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
-    distributions = suite["distributions"]
-    # SVMInvariantsUnittestConfig checks every non-test JAR distribution of the suite.
-    checked = [
-        ":" + name
-        for name, dist in distributions.items()
-        if not dist.get("native") and "layout" not in dist and not dist.get("testDistribution")
-    ]
-    # mx exports the concealed packages that classpath projects require to ALL-UNNAMED.
-    concealed = sorted(
-        {
-            f"--add-exports={module}/{package}=ALL-UNNAMED"
-            for project in suite["projects"].values()
-            for module, packages in project.get("requiresConcealed", {}).items()
-            if module != "jdk.internal.vm.ci"
-            for package in packages
-        }
-    )
+def vm_access_modules(directory):
     # The invariant checks trust interfaces of the named jdk.graal.compiler.vmaccess module
     # and load the host VM access through its service. mx puts both modules on the module
     # path, with the concealed packages they require.
-    compiler = runpy.run_path(str(directory.parent / "compiler/mx.compiler/suite.py"))["suite"]
+    compiler = runpy.run_path(str(directory.parent / "compiler/mx.compiler/suite.py"))[
+        "suite"
+    ]
     vm_access = {}
     vmaccess_exports = set()
     for name in ("VMACCESS", "HOSTVMACCESS"):
@@ -1712,6 +1883,32 @@ def svm_test_runners(directory):
                 for owner, packages in concealed_packages.items()
                 for package in packages
             )
+    return vm_access, sorted(vmaccess_exports)
+
+
+def svm_test_runners(directory):
+    """Launchers for the JVM unit tests, with the flags of their mx unit test configurations."""
+    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+    distributions = suite["distributions"]
+    # SVMInvariantsUnittestConfig checks every non-test JAR distribution of the suite.
+    checked = [
+        ":" + name
+        for name, dist in distributions.items()
+        if not dist.get("native")
+        and "layout" not in dist
+        and not dist.get("testDistribution")
+    ]
+    # mx exports the concealed packages that classpath projects require to ALL-UNNAMED.
+    concealed = sorted(
+        {
+            f"--add-exports={module}/{package}=ALL-UNNAMED"
+            for project in suite["projects"].values()
+            for module, packages in project.get("requiresConcealed", {}).items()
+            if module != "jdk.internal.vm.ci"
+            for package in packages
+        }
+    )
+    vm_access, vmaccess_exports = vm_access_modules(directory)
     hosted_flags = [
         "-XX:-UseJVMCICompiler",
         # The mode of the mx gate's "SVM invariants" task.
@@ -1727,35 +1924,44 @@ def svm_test_runners(directory):
         "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
         *concealed,
     ]
+    # SVM_HOSTED_TESTS also holds the driver and Graal tests, which read JVMCI and compiler
+    # internals.
+    hosted_flags += [
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code=ALL-UNNAMED",
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.stack=ALL-UNNAMED",
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.core.common.util=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.hotspot=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.util.json=ALL-UNNAMED",
+    ]
     return (
         'load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")\n'
         f'svm_test_runner(name = "svm_hosted_junit", test_classpath = [":SVM_HOSTED_TESTS"], jvm_flags = {json.dumps(hosted_flags)}, '
-        f'modules = {json.dumps(["//compiler:" + name for name in vm_access.values()])}, root_modules = {json.dumps(sorted(vm_access))}, '
+        f"modules = {json.dumps(['//compiler:' + name for name in vm_access.values()])}, root_modules = {json.dumps(sorted(vm_access))}, "
         f'jar_property = "svm.test.CheckSVMInvariants.jars", property_jars = {json.dumps(checked)})\n'
         f'svm_test_runner(name = "svm_pointsto_junit", test_classpath = [":STANDALONE_POINTSTO_TESTS"], jvm_flags = {json.dumps(pointsto_flags)})\n'
-        f'svm_test_runner(name = "svm_graal_junit", test_classpath = [":com.oracle.svm.graal.test"], jvm_flags = {json.dumps(["-XX:-UseJVMCICompiler", *concealed])})\n'
+        f'svm_test_runner(name = "svm_shared_junit", test_classpath = [":SVM_NATIVE_UNITTESTS"], jvm_flags = {json.dumps(concealed)})\n'
     )
 
 
 def svm_native_unittests(directory):
-    """In-image JUnit tests over SVM_TESTS, as `mx native-unittest` runs them."""
+    """In-image JUnit tests, as `mx native-unittest` without arguments runs them."""
     graph = json.loads((directory / "mx-graph.json").read_text())
-    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
-    members = suite["distributions"]["SVM_TESTS"]["dependencies"]
     discovered = sorted(
         test
         for project in graph["projects"]
-        if project["name"] in members
+        if project["name"] in SVM_NATIVE_UNITTEST_PROJECTS
         for test in project.get("tests", [])
-        if any(selector in test for selector in SVM_NATIVE_UNITTEST_SELECTORS)
-        and test not in SVM_NATIVE_UNITTEST_IGNORED
+        if test not in SVM_NATIVE_UNITTEST_IGNORED
     )
     return (
         'load("@rules_mx//graal:svm.bzl", "svm_native_unittest")\n'
         # The image build uses every core; cpu:4 keeps other tests from competing with it.
         # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
         # executors lack, so the test runs on the host even under the rbe profile.
-        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, deps = [":SVM_TESTS"], default_group = True, tags = ["cpu:4", "no-remote-exec"])\n'
+        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
     )
 
 
@@ -1776,7 +1982,8 @@ def svm_platform_requires(directory):
         modules[name] = {
             setting: config["moduleName"]
             for os_name, arch, setting in SVM_INPUT_PLATFORMS.values()
-            if "moduleName" in (config := library["os_arch"].get(os_name, {}).get(arch, {}))
+            if "moduleName"
+            in (config := library["os_arch"].get(os_name, {}).get(arch, {}))
         }
     build = directory / "BUILD.bazel"
     blocks = re.split(r"(?m)^(?=\S)", build.read_text())
@@ -1951,6 +2158,194 @@ def support_layout_rules(directory, names):
     return "\n".join(rules) + "\n"
 
 
+# The GraalVM configuration of Elide's release builds (elide-dev/graal ci/elide/build-dist.sh),
+# without the substratevm-gcs Shenandoah libraries of labs-openjdk.
+GRAALVM_CONFIG = (
+    "--env", "ni-ce",
+    "--dynamicimports=/web-image",
+    "--components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm",
+    "--native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent",
+    "--non-rebuildable-images=lib:jvmcicompiler",
+)
+
+
+def graalvm_rules(directory, stage):
+    """Lower mx's final GraalVM layout distribution for GRAALVM_CONFIG."""
+    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
+        # mx computes the GraalVM layout for the host it runs on.
+        current = (ROOT / "graal/vm.patch").read_text()
+        body = [line[1:] for line in current.split("\n@@", 1)[1].splitlines()[1:] if line.startswith("+")]
+        text = "\n".join(body) + "\n"
+        return text[text.index(GRAALVM_MARKER):]
+    recipe_path = stage / "graalvm.json"
+    subprocess.run(
+        [
+            *bazel_command("run"), "--config=labsjdk", "//:mx", "--",
+            "-p", str(directory), *GRAALVM_CONFIG,
+            "bazel-graalvm", "--output", str(recipe_path),
+        ],
+        cwd=ROOT,
+        check=True,
+        env={
+            **os.environ,
+            "MX_CACHE_DIR": str(stage / ".mx-cache"),
+            # As for other images, the Bazel compilation mode selects debug information.
+            "GENERATE_DEBUGINFO": "false",
+            "DEBUG_IMAGES": "false",
+        },
+    )
+    recipe = json.loads(recipe_path.read_text())
+
+    def label(qualified):
+        suite, _, name = qualified.partition(":")
+        return f"//{suite}:{name}"
+
+    def target(name):
+        return ":" + name.replace("/", "_")
+
+    linux = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+
+    def rule(kind, **attrs):
+        lines = [kind + "("]
+        for key, value in attrs.items():
+            text = repr(value) if isinstance(value, bool) else json.dumps(value, indent=4, sort_keys=True, ensure_ascii=False)
+            lines.append(f"    {key} = " + textwrap.indent(text, "    ").lstrip() + ",")
+        return "\n".join(lines + [")"])
+
+    jimage = recipe["jimage"]
+    rules = [
+        GRAALVM_MARKER,
+        'load("@rules_mx//graal:graalvm.bzl", "graalvm_jimage", "graalvm_jmod")',
+        'load("@rules_mx//mx:native_image.bzl", "mx_native_image_executable", "mx_native_image_library")',
+        rule(
+            "graalvm_jimage",
+            name=jimage["name"],
+            modules=[label(m) for m in jimage["modules"]],
+            module_names=jimage["module_names"],
+            ignore_module_names=jimage["ignore_module_names"],
+            missing_export_target_action=jimage["missing_export_target_action"],
+            vm_options=jimage["vm_options"],
+            vendor_version=jimage["vendor_version"],
+            disable_jvmci=jimage["disable_jvmci"],
+            graalvm_version=jimage["graalvm_version"],
+            provenance="//:mx-source.json",
+            suites=jimage["suites"],
+            platform="linux_amd64",
+            target_compatible_with=linux,
+        ),
+        rule(
+            "filegroup",
+            name=jimage["name"] + ".home",
+            srcs=[":" + jimage["name"]],
+            output_group="home",
+            target_compatible_with=linux,
+        ),
+    ]
+    for name, image in sorted(recipe["images"].items()):
+        jars = {q for key in ("classpath", "modulepath") for q in image.get(key, [])}
+        flags = []
+        for flag in image["flags"]:
+            for qualified in re.findall(r"\{jar:([^}]+)\}", flag):
+                if qualified not in jars:
+                    raise ValueError(f"{name}: {qualified} is not on the image search path")
+            # rules_graalvm expands make variables in image arguments.
+            flag = flag.replace("$", "$$")
+            flags.append(re.sub(r"\{jar:([^}]+)\}", lambda m: f"$(execpath {label(m.group(1))})", flag))
+        # mx runs the builder on the stage1 GraalVM, whose java.home is the linked image. The
+        # Bazel Native Image root runs on Labs JDK, so supply what images read from java.home.
+        if image["java_home"] != jimage["name"]:
+            raise ValueError(f"{name}: no Bazel target for the stage1 image {image['java_home']}")
+        data = []
+        flags.append("-J-Dorg.graalvm.vendorversion=" + jimage["vendor_version"])
+        if any(flag.startswith("-H:LibGraalClassLoader=") for flag in image["flags"]):
+            # HostedLibGraalClassLoader reads the compiler modules from the java.home jimage.
+            home = ":" + jimage["name"] + ".home"
+            data.append(home)
+            flags.append(f"-J-Dlibgraal.java.home=$(execpath {home})")
+        if image.get("main_module"):
+            flags += ["-H:+UnlockExperimentalVMOptions", "-H:Module=" + image["main_module"], "-H:-UnlockExperimentalVMOptions"]
+        paths = {key: [label(q) for q in image[key]] for key in ("classpath", "modulepath") if key in image}
+        if data:
+            paths["data"] = data
+        if image["shared"]:
+            rules.append(rule(
+                "mx_native_image_library",
+                name=name,
+                output=image["output"].removeprefix("lib").removesuffix(".so"),
+                image_args=flags,
+                **paths,
+                visibility=["//visibility:public"],
+            ))
+        else:
+            rules.append(rule(
+                "mx_native_image_executable",
+                name=name,
+                main_class=image["main_class"],
+                output=image["output"],
+                image_args=flags,
+                **paths,
+                visibility=["//visibility:public"],
+            ))
+    for path, jmod in sorted(recipe["jmods"].items()):
+        rules.append(rule(
+            "graalvm_jmod",
+            name=target(path)[1:],
+            jimage=":" + jimage["name"],
+            jmod=jmod["jmod"],
+            libraries=[":" + n for n in jmod["libraries"]],
+            target_compatible_with=linux,
+        ))
+    members, imports, literals, links, executables = {}, {}, {}, {}, []
+    for entry in recipe["entries"]:
+        path = entry["path"]
+        if "jar" in entry:
+            members.setdefault(label(entry["jar"]), []).append(path)
+        elif "image" in entry:
+            members.setdefault(":" + entry["image"], []).append(path)
+        elif "jmod" in entry:
+            members.setdefault(target(entry["jmod"]), []).append(path)
+        elif "extract" in entry:
+            imports.setdefault(label(entry["extract"]), []).append(entry.get("member", "") + "=" + path)
+        elif "link" in entry:
+            links[path] = entry["link"]
+        elif "literal" in entry:
+            literals[path] = entry["literal"]
+            if entry.get("executable"):
+                executables.append(path)
+        elif "sources" not in entry:
+            raise ValueError(f"Unsupported GraalVM layout entry {entry}")
+    name = recipe["name"]
+    rules.append(rule(
+        "mx_archive_layout",
+        name=name,
+        format="dir",
+        jdk_homes={":" + jimage["name"]: json.dumps({"directory": "", "exclude": jimage["exclude"]}, sort_keys=True)},
+        members={k: "\n".join(v) for k, v in members.items()},
+        archive_imports={k: "\n".join(v) for k, v in imports.items()},
+        literals=literals,
+        executable_literals=sorted(executables),
+        links=links,
+        target_compatible_with=linux,
+        visibility=["//visibility:public"],
+    ))
+    rules.append(rule(
+        "mx_archive_layout",
+        name=name + "_ARCHIVE",
+        format="tar",
+        members={},
+        archive_imports={":" + name: "="},
+        release_prefix=recipe["base_dir"],
+        target_compatible_with=linux,
+        visibility=["//visibility:public"],
+    ))
+    rules.append(f'alias(name = "graalvm", actual = ":{name}", visibility = ["//visibility:public"])')
+    rules.append(f'alias(name = "graalvm_archive", actual = ":{name}_ARCHIVE", visibility = ["//visibility:public"])')
+    return "\n".join(rules) + "\n"
+
+
+GRAALVM_MARKER = "# Final GraalVM layout distribution of GRAALVM_CONFIG, lowered from mx bazel-graalvm."
+
+
 def svm_support_layouts(directory):
     names = (
         "TRUFFLE_GRAALVM_SUPPORT",
@@ -1974,7 +2369,7 @@ def svm_support_layouts(directory):
     ]
     if "SVM_GRAALVM_SUPPORT" in metadata["distributions"]:
         targets.append(":SVM_GRAALVM_SUPPORT")
-    tests = [":" + name for name in present(directory, SVM_TEST_JARS)]
+    tests = [":" + name for name in svm_test_distributions(directory)]
     return support_layout_rules(directory, names) + (
         'load("@rules_mx//mx:graph.bzl", "mx_resource_layout")\n'
         f'mx_resource_layout(name = "{version_name}", copies = {json.dumps(copies)}, visibility = ["//visibility:public"]) # keep\n'
@@ -1983,14 +2378,311 @@ def svm_support_layouts(directory):
     )
 
 
-def prepare_suite(suite, stage):
+def binding_providers(suite, source, peers=()):
+    """Find known providers in mx import order, including transitive suite imports."""
+    found = []
+    visited = {suite}
+
+    def visit(name):
+        metadata = runpy.run_path(str(source / name / f"mx.{name}/suite.py"))["suite"]
+        for dep in metadata.get("imports", {}).get("suites", []):
+            owner = dep["name"]
+            if (
+                not dep.get("dynamic")
+                and owner in (*SUITES, *PARTIAL_SUITES, *peers)
+                and owner not in visited
+            ):
+                visited.add(owner)
+                visit(owner)
+                found.append(owner)
+
+    visit(suite)
+    return found
+
+
+def stage_external_suites(source, stage, suites, peers):
+    """Stage only the pinned discovery metadata for external imports of selected suites."""
+    imports = {}
+    for suite in (*suites, *peers):
+        directory = peers.get(suite, source / suite)
+        metadata = runpy.run_path(str(directory / f"mx.{suite}/suite.py"))["suite"]
+        for dep in metadata.get("imports", {}).get("suites", []):
+            if (
+                dep.get("version")
+                and dep.get("urls")
+                and dep["name"] not in peers
+                and not (source / dep["name"]).is_dir()
+                and not dep.get("dynamic")
+            ):
+                previous = imports.setdefault(dep["name"], dep)
+                if previous["version"] != dep["version"]:
+                    raise ValueError(
+                        f"Conflicting versions for external suite {dep['name']}"
+                    )
+    if not imports:
+        return
+    manifest = bazel_source("@graal_suite_metadata//:imports.json")
+    pins = json.loads(manifest.read_text())
+    for name, dep in imports.items():
+        pin = pins.get(name, {})
+        if pin.get("revision") != dep["version"] or pin.get("repository") not in [
+            item["url"] for item in dep["urls"]
+        ]:
+            raise ValueError(
+                f"Pin discovery metadata for {name} at {dep['version']} in graal/suite_imports.json"
+            )
+        checkout = stage.parent / pin["repository"].rsplit("/", 1)[-1].removesuffix(
+            ".git"
+        )
+        for path in pin["files"]:
+            dest = checkout / path
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(manifest.parent / name / path, dest)
+        (checkout / ".mx_vcs_root").touch()
+
+
+def processors(directory, project):
+    services = directory / project / "src/META-INF/services/javax.annotation.processing.Processor"
+    return [
+        (processor.rsplit(".", 1)[-1], processor)
+        for line in services.read_text().splitlines()
+        if (processor := line.partition("#")[0].strip())
+    ]
+
+
+def graalpy_resource_files(directory, project):
+    """Enumerate the source payload of mx's PythonResourceProject."""
+    source = directory / project["sourceDir"]
+    ignored = [re.compile(pattern) for pattern in project.get("ignorePatterns", [])]
+    return {
+        path.relative_to(directory).as_posix(): path.relative_to(source).as_posix()
+        for path in sorted(source.rglob("*"))
+        if path.is_file()
+        and path.suffix != ".pyc"
+        and "__pycache__" not in path.relative_to(source).parts
+        and not any(pattern.search("/" + path.relative_to(source).as_posix()) for pattern in ignored)
+    }
+
+
+def prepare_suite(suite, stage, peers=()):
     directory = stage / suite
     if suite == "vm":
         (directory / "BUILD.bazel").write_text(
             support_layout_rules(directory, ("VM_GRAALVM_SUPPORT",))
+            + graalvm_rules(directory, stage)
         )
         return
-    export_options = suite_args(directory)
+    if suite == "graal-js":
+        export_options = [
+            "GRAALJS", "GRAALJS_LAUNCHER", "com.oracle.truffle.js.factory.processor",
+            *(
+                arg for name, _ in processors(directory, "src/com.oracle.truffle.js.factory.processor")
+                for arg in ("--processor-plugin", f"graal-js:TRUFFLE_JS_FACTORY_PROCESSOR=:js_processor.{name}")
+            ),
+            "--javac-only-processor", "graal-js:TRUFFLE_JS_FACTORY_PROCESSOR",
+            "--whole-project", "com.oracle.truffle.js.shell",
+            "--archive-dist", "GRAALJS",
+            "--archive-dist", "GRAALJS_LAUNCHER",
+            "--javac-only-processor", "truffle:TRUFFLE_DSL_PROCESSOR",
+            "--java-dep", "truffle:TRUFFLE_ICU4J=//truffle:TRUFFLE_ICU4J",
+            "--java-dep", "sdk:JLINE3=//sdk:JLINE3",
+        ]
+    elif suite == "graalpython":
+        roots = (
+            "com.oracle.graal.python",
+            "com.oracle.graal.python.processor",
+            "com.oracle.graal.python.shell",
+            "com.oracle.graal.python.resources",
+        )
+        export_options = [
+            *roots,
+            *(
+                arg for name, _ in processors(directory, "graalpython/com.oracle.graal.python.processor")
+                for arg in ("--processor-plugin", f"graalpython:GRAALPYTHON_PROCESSOR=:py_processor.{name}")
+            ),
+            "--javac-only-processor", "graalpython:GRAALPYTHON_PROCESSOR",
+            "--javac-only-processor", "truffle:TRUFFLE_DSL_PROCESSOR",
+            *(
+                arg for project in roots
+                for arg in ("--whole-project", project)
+            ),
+            "--whole-project", "com.oracle.graal.python.pegparser",
+            "--java-dep", "truffle:TRUFFLE_ICU4J=//truffle:TRUFFLE_ICU4J",
+            "--java-dep", "truffle:TRUFFLE_XZ=//truffle:TRUFFLE_XZ",
+            "--java-dep", "sdk:JLINE3=//sdk:JLINE3",
+            "--java-dep", "graalpython:GRAALPYTHON=:com.oracle.graal.python",
+            "--checked-in-generated-sources", "com.oracle.graal.python.pegparser",
+            "--project-release", "com.oracle.graal.python=25",
+            # mx javac and the Truffle generators do not run Error Prone.
+            *(
+                arg
+                for check in (
+                    "BadAnnotationImplementation", "ComparableType", "ComparisonOutOfRange",
+                    "FormatString", "IdentityBinaryExpression", "ReturnValueIgnored",
+                )
+                for arg in ("--javac-opt", f"com.oracle.graal.python=-Xep:{check}:WARN")
+            ),
+            "--substitution", "version", "<py_ver:binary><graal_ver:binary><release_level:binary><abi_version>",
+            "--substitution", "abiflags", "<graalpy_abiflags>",
+            "--substitution", "abi", "<abi_version>",
+            "--substitution", "graal_version", "<graal_ver:major_minor>",
+            "--substitution", "graal_version_full", "<graal_ver:default>",
+            "--substitution", "graal_version_hex", "<graal_ver:hex>",
+            "--substitution", "python_version", "<py_ver:major_minor>",
+            "--standalone-archive-recipe", "GRAALPY_JVM_STANDALONE_RELEASE_ARCHIVE",
+        ]
+    elif suite in PARTIAL_SUITES:
+        truffle = runpy.run_path(str(stage / "truffle/mx.truffle/suite.py"))["suite"]
+        export_options = [
+            "--all",
+            "--standalone-jdk-release",
+            "@rules_mx//graal:standalone_jdk_release",
+            "--standalone-jdk-archive",
+            "@rules_mx//graal:standalone_jdk_archive",
+            *(
+                arg
+                for name in truffle_layout_distributions(truffle)
+                for arg in ("--layout-dep", f"truffle:{name}=//truffle:{name}")
+            ),
+            "--declared-only",
+            "--partial",
+            *(
+                arg
+                for owner in binding_providers(suite, stage)
+                for arg in (
+                    "--bindings",
+                    f"//{owner}={stage / (owner + '-bindings.json')}",
+                )
+            ),
+            "--java-dep",
+            "mx:JUNIT=@contrib_rules_jvm_deps//:junit_junit",
+            "--java-dep",
+            "mx:JUNIT=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
+            "--java-dep",
+            "mx:HAMCREST=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
+            *(
+                ["--javac-only-processor", "truffle:TRUFFLE_DSL_PROCESSOR"]
+                if suite in ("sulong", "wasm", "espresso")
+                else []
+            ),
+        ]
+    else:
+        export_options = suite_args(directory)
+    if suite in peers:
+        export_options += [
+            arg for owner in binding_providers(suite, stage, peers)
+            for arg in ("--bindings", f"//{owner}={stage / (owner + '-bindings.json')}")
+        ]
+    if suite == "sdk":
+        export_options += ["--export-source-archive", "VMACCESS_GUEST"]
+    if suite == "espresso":
+        export_options.extend(
+            [
+                "--include-dynamic", "ESPRESSO_RUNTIME_RESOURCES",
+                "--standalone-source-provenance", "//:mx-source.json",
+                "--whole-project",
+                "com.oracle.truffle.espresso.libjavavm",
+                "--project-release",
+                "com.oracle.truffle.espresso=25",
+                "--patch-module-runtime",
+                "21=@rules_mx//tools:espresso_jdk21_runtime",
+                "--patch-module-runtime",
+                "25=@rules_mx//tools:labs_runtime",
+            ]
+        )
+    if suite == "web-image":
+        export_options.extend(
+            [
+                "--javac-opt",
+                "com.oracle.svm.hosted.webimage=-Xep:DoubleBraceInitialization:WARN",
+                # These fixtures compile pathological JVM bytecodes on purpose.
+                "--javac-opt",
+                "com.oracle.svm.webimage.jtt=-XepDisableAllChecks",
+                "--generated-dep",
+                "web-image:com.oracle.svm.hosted.webimage.test=:NET_JAVA_HTML_JSON_TCK",
+                "--test-launcher",
+                "web-image:com.oracle.svm.hosted.webimage.test=:webimage_junit",
+            ]
+        )
+    if suite == "sulong":
+        export_options.extend(
+            [
+                # CaptureOutputTest uses the inherited pipe runfile. The other
+                # classes also require the Sulong fixture configuration.
+                "--qualified-test-class", "com.oracle.truffle.llvm.tests",
+                "com.oracle.truffle.llvm.tests.CaptureOutputTest",
+                "--manual-test-project", "com.oracle.truffle.llvm.tests.debug",
+                "--manual-test-project", "com.oracle.truffle.llvm.tests.internal",
+                "--manual-test-project", "com.oracle.truffle.llvm.tests.interop",
+                "--whole-project",
+                "com.oracle.truffle.llvm.toolchain.launchers",
+                "--layout-dep", "sdk:LLVM_TOOLCHAIN=//sdk:LLVM_TOOLCHAIN",
+                "--cmake-source", "sdk:LLVM_ORG_SRC=@graal_sdk_llvm_org_src//:runtimes_sources",
+                "--sulong-bootstrap-ninja", str(stage / "gcc.ninja_template"),
+                "--sulong-packed-source", "sulong:NWCC_SUITE", "@graal_sulong_nwcc_suite//:",
+                str(bazel_source("@graal_sulong_nwcc_suite//:BUILD.bazel").parent),
+                "--sulong-packed-source", "sulong:GCC_SOURCE", "@graal_sulong_gcc_source_parsertorture//:",
+                str(bazel_source("@graal_sulong_gcc_source_parsertorture//:BUILD.bazel").parent),
+                "--sulong-llvm-link",
+                "@rules_mx//graal:sdk_llvm_link",
+                "--sulong-fixture-sdk",
+                "@rules_mx//graal:sulong_fixture_sdk",
+            ]
+        )
+    if suite == "wasm":
+        export_options.extend(mx_library_rules(directory, ["JMH_1_21"])[1])
+        export_options.extend(["--processor-plugin", "mx:JMH_1_21=:jmh_processor"])
+        for project in ("testcases", "benchcases"):
+            export_options += [
+                "--java-dep",
+                f"wasm:org.graalvm.wasm.{project}=:{project}_resources",
+            ]
+        export_options += [
+            "--library-module",
+            "mx:JUNIT=junit",
+            "--library-module",
+            "mx:HAMCREST=hamcrest",
+        ]
+        for i, arg in enumerate(export_options):
+            if arg.startswith("mx:JUNIT=") and "junit_junit" in arg:
+                export_options[i] = "mx:JUNIT=@rules_mx//graal:junit"
+            elif (
+                arg.startswith(("mx:JUNIT=", "mx:HAMCREST=")) and "hamcrest_core" in arg
+            ):
+                export_options[i] = arg.split("=")[0] + "=@rules_mx//graal:hamcrest"
+        wat2wasm = "@wabt//src/tools:wat2wasm"
+        export_options.extend(
+            [
+                "--wat2wasm",
+                wat2wasm,
+                "--wasm2wat",
+                "@wabt//src/tools:wasm2wat",
+                "--test-runtime",
+                "wasm:org.graalvm.wasm.testcases.test=:org.graalvm.wasm.testcases.test",
+                "--test-runtime",
+                "wasm:org.graalvm.wasm.testcases.test=:testcases_resources",
+                "--test-runtime",
+                "wasm:org.graalvm.wasm.testcases.test=//truffle:TRUFFLE_RUNTIME",
+                "--test-data",
+                f"wasm:org.graalvm.wasm.testcases.test={wat2wasm}",
+                "--test-jvm-flag",
+                f"wasm:org.graalvm.wasm.testcases.test=-Dwasmtest.watToWasmExecutable=$(rootpath {wat2wasm})",
+                "--test-jvm-flag",
+                "wasm:org.graalvm.wasm.testcases.test=-Dpolyglot.engine.AllowExperimentalOptions=true",
+                "--test-jvm-flag",
+                "wasm:org.graalvm.wasm.testcases.test=--enable-native-access=ALL-UNNAMED",
+            ]
+        )
+        export_options += [
+            "--test-launcher",
+            "wasm:org.graalvm.wasm.test=:wasm_junit",
+        ]
+    if suite != "vm":
+        export_options = [
+            *export_options,
+            "--bindings-out",
+            str(stage / f"{suite}-bindings.json"),
+        ]
     if suite == "truffle":
         metadata = runpy.run_path(str(directory / "mx.truffle/suite.py"))["suite"]
         export_options = [
@@ -2001,11 +2693,12 @@ def prepare_suite(suite, stage):
                 for arg in ("--provided-target", name)
             ),
         ]
+    if suite == "substratevm":
+        export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml"]
     with (directory / "mx-graph.json").open("w") as graph:
         subprocess.run(
             [
-                "bazelisk",
-                "run",
+                *bazel_command("run"),
                 "--config=labsjdk",
                 "//:mx",
                 "--",
@@ -2023,7 +2716,14 @@ def prepare_suite(suite, stage):
             cwd=ROOT,
             check=True,
             stdout=graph,
-            env={**os.environ, "MX_CACHE_DIR": str(stage / ".mx-cache")},
+            env={
+                **os.environ,
+                "MX_CACHE_DIR": str(stage / ".mx-cache"),
+                # mx otherwise bakes the discovery host's debug default into the image
+                # flags. rules_graalvm applies the Bazel compilation mode at analysis.
+                "GENERATE_DEBUGINFO": "false",
+                "DEBUG_IMAGES": "false",
+            },
         )
     if (stage / ".mx-cache").exists() and any(
         p.is_file() for p in (stage / ".mx-cache").rglob("*")
@@ -2031,11 +2731,237 @@ def prepare_suite(suite, stage):
         raise RuntimeError(
             "Graph discovery unexpectedly populated the mx artifact cache"
         )
+    if suite == "graal-js":
+        metadata = runpy.run_path(str(directory / "mx.graal-js/suite.py"))["suite"]
+        main_class = metadata["distributions"]["GRAALJS_LAUNCHER"]["mainClass"]
+        (directory / "BUILD.bazel").write_text(
+            'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
+            'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
+            'load("@rules_python//python:py_test.bzl", "py_test")\n'
+            + "".join(
+                f'java_plugin(name = "js_processor.{name}", processor_class = {json.dumps(processor)}, '
+                'generates_api = True, deps = [":com.oracle.truffle.js.factory.processor"])\n'
+                for name, processor in processors(directory, "src/com.oracle.truffle.js.factory.processor")
+            )
+            + f'java_binary(name = "js", main_class = {json.dumps(main_class)}, '
+            'runtime_deps = [":GRAALJS", ":GRAALJS_LAUNCHER", "//truffle:TRUFFLE_RUNTIME"], '
+            'visibility = ["//visibility:public"])\n'
+            + "".join(
+                f'py_test(name = "regression/{case}", size = "small", '
+                'srcs = ["@rules_mx//graal:js_regression.py"], main = "js_regression.py", '
+                f'args = ["$(rootpath :js)", "$(rootpath test/regression/{case}.js)"], '
+                f'data = [":js", "test/regression/{case}.js"], visibility = ["//visibility:public"])\n'
+                for case in ("direct_eval", "indirect_eval")
+            )
+        )
+        return
+    if suite == "graalpython":
+        metadata = runpy.run_path(str(directory / "mx.graalpython/suite.py"))["suite"]
+        graph = json.loads((directory / "mx-graph.json").read_text())
+        values = graph["substitutions"]
+        projects = metadata["projects"]
+        main_class = projects["graalpy_thin_launcher"]["mainClass"]
+        header_dir = "graalpython/com.oracle.graal.python.cext/include"
+        libraries = {
+            category: graalpy_resource_files(directory, projects[project])
+            for category, project in {
+                "libpython": "python-lib",
+                "libgraalpy": "python-libgraalpy",
+            }.items()
+        }
+        posix = projects["python-libposix"]
+        posix_platforms = {
+            system: posix["os_arch"].get(system, posix["os_arch"]["<others>"])["<others>"]
+            for system in ("linux", "darwin")
+        }
+        posix_copts = {
+            system: posix["cflags"] + platform.get("cflags", [])
+            for system, platform in posix_platforms.items()
+        }
+        posix_linkopts = {
+            system: platform.get("ldlibs", []) for system, platform in posix_platforms.items()
+        }
+        layouts = metadata["distributions"]
+        launchers = [
+            path.replace("<exe:", "").replace(">", "")
+            for path in layouts["GRAALPY_STANDALONE_COMMON"]["layout"]
+            if path.startswith(("bin/<exe:", "libexec/<exe:"))
+        ]
+        jdk_exclude = layouts["GRAALPY_JVM_STANDALONE"]["layout"]["jvm/"]["exclude"]
+        release_recipe = graph["standalone_archive_recipes"]["GRAALPY_JVM_STANDALONE_RELEASE_ARCHIVE"]
+        licenses = {
+            projects["graalpy_licenses"][key]: projects["graalpy_licenses"][key]
+            for key in ("community_license_file", "community_3rd_party_license_file")
+        }
+        cext = "graalpython/com.oracle.graal.python.cext"
+        cext_results = projects["com.oracle.graal.python.cext"]["os_arch"]["<others>"]["<others>"]["results"]
+        (directory / "BUILD.bazel").write_text(
+            'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
+            'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
+            'load("@rules_mx//graal:graalpy.bzl", "graalpy_frozen_modules", "graalpy_jvm_standalone", "graalpy_resources")\n'
+            'load("@rules_python//python:py_test.bzl", "py_test")\n'
+            + "".join(
+                f'java_plugin(name = "py_processor.{name}", processor_class = {json.dumps(processor)}, '
+                'generates_api = True, deps = [":com.oracle.graal.python.processor"])\n'
+                for name, processor in processors(directory, "graalpython/com.oracle.graal.python.processor")
+            )
+            + "PY_RESOURCES = graalpy_resources(\n"
+            + "".join(f"    {name} = {json.dumps(value)},\n" for name, value in values.items())
+            + f"    libraries = {json.dumps(libraries)},\n"
+            + f'    headers = {{p: p[len("{header_dir}/"):] for p in glob(["{header_dir}/**"])}},\n'
+            + '    zsupport_srcs = glob(["graalpython/python-libzsupport/src/**/*.c"]),\n'
+            + f'    zsupport_copts = {json.dumps(projects["python-libzsupport"]["cflags"])},\n'
+            + '    posix_srcs = glob(["graalpython/python-libposix/src/**/*"]),\n'
+            + f"    posix_copts = {json.dumps(posix_copts)},\n"
+            + f"    posix_linkopts = {json.dumps(posix_linkopts)},\n"
+            + '    pyconfig_srcs = glob(["graalpython/graalpy-pyconfig/**/*"]),\n'
+            + f'    cext_srcs = glob(["{cext}/**/*"]),\n'
+            + f"    cext_results = {json.dumps(cext_results)},\n"
+            + ")\n"
+            + "PY_OPTIONS = [\n"
+            '    "--experimental-options",\n'
+            '    "--python.DisableFrozenModules=true",\n'
+            '    "--python.PosixModuleBackend=java",\n'
+            '    "--python.Sha3ModuleBackend=java",\n'
+            '    "--python.PyExpatModuleBackend=java",\n'
+            '    "--python.UnicodeCharacterDatabaseNativeFallback=false",\n'
+            '    "--python.CompressionModulesBackend=native",\n'
+            "]\n"
+            + 'PY_RUNTIME = [":com.oracle.graal.python", ":com.oracle.graal.python.resources", '
+            '":com.oracle.graal.python.shell", "//truffle:TRUFFLE_RUNTIME"] + PY_RESOURCES\n'
+            + 'graalpy_frozen_modules(name = "frozen_modules", runtime = PY_RUNTIME, '
+            f'launcher = {json.dumps(main_class)}, '
+            'script = "graalpython/com.oracle.graal.python.frozen/freeze_modules.py", '
+            'stdlib = "graalpython/lib-python/3/__future__.py", '
+            'index = "//graalpython/graalpython/com.oracle.graal.python/src/com/oracle/graal/python/builtins/objects/module:com.oracle.graal.python.srcs", '
+            'srcs = glob(["graalpython/lib-python/3/**/*.py", "graalpython/lib-graalpython/**/*.py", '
+            '"graalpython/com.oracle.graal.python.frozen/flag.py"]), visibility = ["//visibility:public"])\n'
+            + 'graalpy_jvm_standalone(runtime = PY_RUNTIME + [":frozen_modules"], '
+            f'main_class = {json.dumps(main_class)}, launchers = {json.dumps(launchers)}, '
+            f'licenses = {json.dumps(licenses)}, jdk_exclude = {json.dumps(jdk_exclude)}, '
+            f'prefix = {json.dumps(release_recipe["prefix"])})\n'
+            + f'java_binary(name = "python", main_class = {json.dumps(main_class)}, '
+            'args = PY_OPTIONS, '
+            'jvm_flags = ["--enable-native-access=ALL-UNNAMED"], '
+            'runtime_deps = PY_RUNTIME, '
+            'visibility = ["//visibility:public"])\n'
+            + 'py_test(name = "jvm_standalone_test", size = "medium", '
+            'srcs = ["@rules_mx//graal:graalpy_standalone_test.py"], main = "graalpy_standalone_test.py", '
+            'args = ["$(rootpath :GRAALPY_JVM_STANDALONE_RELEASE_ARCHIVE)", "$(rootpath graalpython/lib-python/3/test/test_zlib.py)"], '
+            'data = [":GRAALPY_JVM_STANDALONE_RELEASE_ARCHIVE", "graalpython/lib-python/3/test/test_zlib.py"], '
+            'tags = ["manual"], '
+            'visibility = ["//visibility:public"])\n'
+            + "".join(
+                f'py_test(name = "zlib/{case}", size = "small", '
+                'srcs = ["@rules_mx//graal:graalpy_test.py"], main = "graalpy_test.py", '
+                f'args = ["$(rootpath :python)", "$(rootpath graalpython/lib-python/3/test/test_zlib.py)", "{case}"] + PY_OPTIONS, '
+                'data = [":python", "graalpython/lib-python/3/test/test_zlib.py"], '
+                'visibility = ["//visibility:public"])\n'
+                for case in ("ChecksumTestCase.test_crc32start", "ChecksumTestCase.test_adler32start")
+            )
+        )
+        return
     # An implicit Bazel test_suite includes the generated JUnit targets in
     # this package, so new test classes join the CI qualification on regeneration.
-    if suite == "sdk":
+    if suite in PARTIAL_SUITES:
+        graph = json.loads((directory / "mx-graph.json").read_text())
+        inventory = graph["suite_targets"]
+        rules = [library_rules(directory)] if suite in JAVA_LIBRARIES else []
+        if suite == "web-image":
+            rules.extend(mx_library_rules(directory, ["JUNIT-JUPITER-API"])[2])
+            metadata = runpy.run_path(str(directory / "mx.web-image/suite.py"))["suite"]
+            flags = sorted(
+                {
+                    f"--add-exports={module}/{package}=ALL-UNNAMED"
+                    for project in metadata["projects"].values()
+                    for module, packages in project.get("requiresConcealed", {}).items()
+                    if module.startswith("java.")
+                    for package in packages
+                }
+            )
+            vm_access, exports = vm_access_modules(directory)
+            rules.extend(
+                [
+                    'load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")',
+                    f'svm_test_runner(name = "webimage_junit", test_classpath = [":WEBIMAGE_TESTS"], jvm_flags = {json.dumps(flags + exports)}, modules = {json.dumps(["//compiler:" + name for name in vm_access.values()])}, root_modules = {json.dumps(sorted(vm_access))})',
+                ]
+            )
+            units = sorted(
+                ":" + project["name"] + "." + cls
+                for project in graph["projects"]
+                for cls in project.get("tests", [])
+                if ".test.unit." in cls
+            )
+            rules.append(
+                f'test_suite(name = "unit_tests", tests = {json.dumps(units)}, visibility = ["//visibility:public"])'
+            )
+        linux_projects = {p["name"] for p in graph.get("cmake_suites", [])}
+        for kind, names in inventory.items():
+            platform_targets = [
+                ":" + n for n in names if kind == "projects" and n in linux_projects
+            ]
+            natives = {p["name"]: p["profiles"] for p in graph.get("native_shared", [])} if kind == "projects" else {}
+            srcs = json.dumps(
+                [":" + n for n in names if ":" + n not in platform_targets and n not in natives]
+            )
+            if natives:
+                configs = {
+                    "@rules_mx//tools/cc:profile_" + profile: sorted(":" + n for n, enabled in natives.items() if profile in enabled)
+                    for profile in sorted({key for enabled in natives.values() for key in enabled})
+                }
+                srcs += " + select(" + json.dumps(configs | {"//conditions:default": []}) + ")"
+            if platform_targets:
+                srcs += (
+                    ' + select({"@rules_mx//tools:exec_linux_amd64": '
+                    + json.dumps(platform_targets)
+                    + ', "//conditions:default": []})'
+                )
+            rules.append(
+                f'filegroup(name = "all_{kind}", srcs = {srcs}, testonly = True, visibility = ["//visibility:public"])'
+            )
+        for fixture in graph.get("cmake_suites", []):
+            if fixture["name"] == "com.oracle.truffle.llvm.tests.sulong.Os.native":
+                rules += [
+                    'load("@rules_mx//graal:sulong_fixture_check.bzl", "sulong_fixture_check")',
+                    'sulong_fixture_check(name = "fixture_test", project = %s, root = %s, modules = %s, sdk = %s)'
+                    % tuple(
+                        json.dumps(fixture[k])
+                        for k in ("name", "root", "modules", "sdk")
+                    ),
+                ]
+        if suite == "wasm":
+            rules += [
+                'load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")',
+                'svm_test_runner(name = "wasm_junit", test_classpath = [":org.graalvm.wasm.test"], modules = [":WASM"], root_modules = ["org.graalvm.wasm"], jvm_flags = ["-Dpolyglot.engine.AllowExperimentalOptions=true"], file_properties = {"@wabt//src/tools:wat2wasm": "wasmtest.watToWasmExecutable"})',
+                "# gazelle:resolve java org.openjdk.jol.info //wasm:JOL",
+                jmh_rules(directory)[1],
+                *(
+                    f'java_import(name="{project}_resources", jars=[":org.graalvm.wasm.{project}.resources"], testonly=True)'
+                    for project in ("testcases", "benchcases")
+                ),
+            ]
+            tests = {
+                cls: ":" + project["name"] + "." + cls
+                for project in graph["projects"]
+                for cls in project.get("tests", [])
+            }
+            qualified = sorted(
+                target for cls, target in tests.items() if cls not in WASM_OPEN_TESTS
+            )
+            rules.append(
+                f'test_suite(name = "qualified_tests", tests = {json.dumps(qualified)}, visibility = ["//visibility:public"])'
+            )
+        (directory / "BUILD.bazel").write_text("\n".join(rules) + "\n")
+        print(
+            f"{suite}: {len(inventory['projects'])} projects, {len(inventory['distributions'])} distributions exported",
+            file=sys.stderr,
+        )
+        for reason, names in sorted(graph["blocked_roots"].items()):
+            print(f"  {reason}: {', '.join(names)}", file=sys.stderr)
+    elif suite == "sdk":
         (directory / "BUILD.bazel").write_text(
-            sdk_native_projects(directory)
+            'exports_files(glob(["src/org.graalvm.launcher.native/src/*.cc"]))\n'
+            + sdk_native_projects(directory)
             + sdk_llvm_rules(directory)
             + sdk_descriptor_rules(directory)
             + 'test_suite(name = "tests", visibility = ["//visibility:public"])\n'
@@ -2097,8 +3023,6 @@ def prepare_suite(suite, stage):
             + 'load("@rules_mx//graal:svm.bzl", "svm_compiler_flags")\n'
             'svm_compiler_flags(name = "svm-compiler-flags-builder", builder = ":SVM", '
             'linux = select({"@platforms//os:linux": True, "//conditions:default": False}))\n'
-            'load("@rules_mx//graal:simplelanguage.bzl", "svm_driver_test_runner")\n'
-            'svm_driver_test_runner(name = "svm_driver_junit")\n'
             + svm_support_layouts(directory)
             + svm_native_rules(directory)
             + svm_native_unittests(directory)
@@ -2112,8 +3036,7 @@ def generate_build_files(suites, stage):
         return
     subprocess.run(
         [
-            "bazelisk",
-            "run",
+            *bazel_command("run"),
             "//:gazelle",
             "--",
             "-repo_root=" + str(stage),
@@ -2143,14 +3066,21 @@ def build_patch(directory, stage):
 
 def bazel_source(label):
     location = subprocess.check_output(
-        ["bazelisk", "query", "--output=location", label], cwd=ROOT, text=True
+        [*bazel_command("query"), "--output=location", label], cwd=ROOT, text=True
     )
     return Path(location.split(": source file ", 1)[0].rsplit(":", 2)[0])
 
 
 def emit(path, text, check, message):
     if check:
-        if not path.exists() or path.read_text() != text:
+        if not path.exists():
+            sys.exit(message)
+        current = path.read_text()
+        if current != text:
+            sys.stderr.writelines(difflib.unified_diff(
+                current.splitlines(True), text.splitlines(True),
+                fromfile=str(path), tofile=str(path) + " (regenerated)", n=2,
+            ))
             sys.exit(message)
     else:
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -2179,16 +3109,21 @@ def fetch_source(pin, stage):
     return root / pin["strip_prefix"], digest.hexdigest()
 
 
-def labsjdk_pin(source, current):
-    """Pin labsjdk-ce-latest from the selected source's common.json."""
-    version = json.loads((source / "common.json").read_text())["jdks"][
-        "labsjdk-ce-latest"
-    ]["version"]
+def labsjdk_pin(source, current, selector, repository, *, update):
+    """Resolve a Labs JDK version declared in the source's common.json."""
+    version = json.loads((source / "common.json").read_text())["jdks"][selector][
+        "version"
+    ]
     if current.get("version") == version:
         return current
+    if not update:
+        raise SystemExit(
+            f"{source} requires {version}, but rules_mx pins {current['version']}. "
+            "Use a compatible Graal checkout or update the rules_mx input pins."
+        )
     jdk, jvmci = version.split("-jvmci-")
     request = urllib.request.Request(
-        f"https://api.github.com/repos/graalvm/labs-openjdk/releases/tags/jvmci-{jvmci}",
+        f"https://api.github.com/repos/graalvm/{repository}/releases/tags/jvmci-{jvmci}",
         headers={"User-Agent": "rules_mx-generate-graal"},
     )
     with urllib.request.urlopen(request) as response:
@@ -2196,6 +3131,19 @@ def labsjdk_pin(source, current):
     platforms = {}
     for platform in current["platforms"]:
         asset = assets[f"labsjdk-{version}-{platform}.tar.gz"]
+        if not asset.get("digest"):
+            url = asset["browser_download_url"]
+            with urllib.request.urlopen(url + ".sha1") as response:
+                expected = response.read().decode().split()[0]
+            sha1, sha256 = hashlib.sha1(), hashlib.sha256()
+            with urllib.request.urlopen(url) as response:
+                while chunk := response.read(1024 * 1024):
+                    sha1.update(chunk)
+                    sha256.update(chunk)
+            if sha1.hexdigest() != expected:
+                raise ValueError(f"Checksum mismatch for {asset['name']}")
+            platforms[platform] = sha256.hexdigest()
+            continue
         algorithm, digest = asset["digest"].split(":")
         if algorithm != "sha256":
             raise ValueError(f"Unexpected digest for {asset['name']}")
@@ -2217,9 +3165,12 @@ def main():
     parser.add_argument(
         "--suite",
         action="append",
-        choices=[*SUITES, "vm"],
+        choices=[*SUITES, *PARTIAL_SUITES, "vm"],
         help="only regenerate the named BUILD overlays",
     )
+    parser.add_argument("--graaljs", type=Path, help="also generate the GraalJS suite from this checkout")
+    parser.add_argument("--peer", action="append", default=[], metavar="SUITE=DIR",
+                        help="generate another suite from the directory containing its mx metadata")
     parser.add_argument("--archive", help="Graal source archive URL to generate for")
     parser.add_argument("--sha256", help="expected SHA-256 of --archive")
     parser.add_argument(
@@ -2237,6 +3188,17 @@ def main():
         help="directory for the overlay patches and input pins (default: graal/)",
     )
     args = parser.parse_args()
+    peers = {}
+    peer_registry = json.loads((ROOT / "graal/live_suites.json").read_text())
+    if args.graaljs:
+        peers["graal-js"] = args.graaljs.resolve() / "graal-js"
+    for value in args.peer:
+        suite, sep, path = value.partition("=")
+        if (not sep or suite in peers or
+                suite not in peer_registry or
+                not (Path(path) / f"mx.{suite}/suite.py").is_file()):
+            parser.error(f"Expected a unique --peer SUITE=DIR containing mx suite metadata: {value}")
+        peers[suite] = Path(path).resolve()
     if args.archive and args.graal:
         parser.error("Pass either a checkout or --archive")
     if args.pin and not args.archive:
@@ -2244,9 +3206,14 @@ def main():
     if args.archive and args.strip_prefix is None:
         parser.error("--archive requires --strip-prefix")
     output = args.output.resolve()
+    live = bool(os.environ.get("RULES_MX_GRAPH_OUTPUT_BASE"))
     # Keep a downloaded tree outside the stage so mx sees one copy of each suite.
-    with tempfile.TemporaryDirectory() as temp, tempfile.TemporaryDirectory() as fetched:
-        stage = Path(temp).resolve()
+    with (
+        tempfile.TemporaryDirectory() as temp,
+        tempfile.TemporaryDirectory() as fetched,
+    ):
+        stage = Path(temp).resolve() / "graal"
+        stage.mkdir()
         source = args.graal.resolve() if args.graal else None
         if source is None:
             pin_path = ROOT / "graal/source.json"
@@ -2261,14 +3228,27 @@ def main():
             if args.pin:
                 pin["sha256"] = digest
                 pin_path.write_text(json.dumps(pin, indent=2, sort_keys=True) + "\n")
-        labsjdk = ROOT / "mx/labsjdk.json"
-        current = json.loads(labsjdk.read_text())
-        emit(
-            labsjdk if output == ROOT / "graal" else output / "labsjdk.json",
-            json.dumps(labsjdk_pin(source, current), indent=2, sort_keys=True) + "\n",
-            args.check,
-            "Regenerate the Labs JDK pin with tools/generate-graal",
-        )
+        for filename, selector, repository in (
+            ("labsjdk.json", "labsjdk-ce-latest", "labs-openjdk"),
+            ("labsjdk21.json", "labsjdk-ce-21", "labs-openjdk-21"),
+        ):
+            labsjdk = ROOT / "mx" / filename
+            current = json.loads(labsjdk.read_text())
+            emit(
+                labsjdk if output == ROOT / "graal" else output / filename,
+                json.dumps(
+                    labsjdk_pin(source, current, selector, repository, update=not live),
+                    indent=2,
+                    sort_keys=True,
+                )
+                + "\n",
+                args.check,
+                "Regenerate the Labs JDK pin with tools/generate-graal",
+            )
+        if live:
+            # Bootstrap Gazelle before staging the sources so its cold build and
+            # the staged tree do not need temporary disk space at the same time.
+            subprocess.run([*bazel_command("build"), "//:gazelle"], cwd=ROOT, check=True)
         mx_suite = bazel_source("@graal_mx//:mx.mx/suite.py")
         shutil.copyfile(mx_suite, stage / "mx-suite.py")
         for family in ("gcc", "msvc"):
@@ -2281,6 +3261,29 @@ def main():
         (stage / "BUILD.bazel").write_text(
             "# gazelle:map_kind java_library elide_java_library @rules_mx//mx:java.bzl\n"
         )
+        selected = list(dict.fromkeys(args.suite or [*SUITES, *PARTIAL_SUITES, "vm"]))
+        providers = list(
+            dict.fromkeys(
+                owner
+                for suite in selected
+                if suite in PARTIAL_SUITES
+                for owner in binding_providers(suite, source)
+            )
+        )
+        stage_external_suites(source, stage, [*selected, *providers], peers)
+        for suite in PARTIAL_SUITES:
+            if suite in selected or suite in providers:
+                shutil.copytree(
+                    source / suite,
+                    stage / suite,
+                    ignore=shutil.ignore_patterns(
+                        "BUILD", "BUILD.bazel", "mxbuild", "__pycache__"
+                    ),
+                )
+            else:
+                shutil.copytree(
+                    source / suite / f"mx.{suite}", stage / suite / f"mx.{suite}"
+                )
         for suite in SUITES:
             for directory in (f"mx.{suite}", "src"):
                 rel = Path(suite) / directory
@@ -2291,6 +3294,22 @@ def main():
                         "BUILD", "BUILD.bazel", "__pycache__"
                     ),
                 )
+        for suite, patches in {
+            "espresso": ("espresso_static_libraries.patch", "espresso_platform_properties.patch"),
+            "sulong": ("sulong_external_tests.patch",),
+        }.items():
+            if suite in (*selected, *providers):
+                for filename in patches:
+                    patch = ROOT / "graal" / filename
+                    if subprocess.run(
+                        ["git", "apply", "--reverse", "--check", str(patch)],
+                        cwd=stage, stderr=subprocess.DEVNULL,
+                    ).returncode:
+                        subprocess.run(["git", "apply", str(patch)], cwd=stage, check=True)
+        if "espresso" in (*selected, *providers):
+            patch = ROOT / "graal/espresso_native_image.patch"
+            if subprocess.run(["git", "apply", "--reverse", "--check", str(patch)], cwd=stage, stderr=subprocess.DEVNULL).returncode:
+                subprocess.run(["git", "apply", str(patch)], cwd=stage, check=True)
         shutil.copytree(source / "vm/mx.vm", stage / "vm/mx.vm")
         shutil.copytree(
             source / "truffle/benchmarks",
@@ -2338,6 +3357,12 @@ def main():
             args.check,
             "Regenerate the HSDIS pins with tools/generate-graal",
         )
+        emit(
+            output / "packed_sources.json",
+            json.dumps(packed_source_pins(stage), indent=2, sort_keys=True) + "\n",
+            args.check,
+            "Regenerate the packed source pins with tools/generate-graal",
+        )
         sdk_llvm = output / "sdk_llvm.json"
         sdk_llvm_pins = (
             json.dumps(sdk_llvm_inputs(stage / "sdk"), indent=2, sort_keys=True) + "\n"
@@ -2382,7 +3407,7 @@ def main():
             json.dumps(
                 {
                     k: v
-                    for suite in SUITES
+                    for suite in (*SUITES, *PARTIAL_SUITES)
                     for k, v in shading_inputs(stage / suite)[0].items()
                 },
                 indent=2,
@@ -2396,9 +3421,20 @@ def main():
             args.check,
             "Shaded dependency pins differ. Regenerate with tools/generate-graal.",
         )
-        selected = list(dict.fromkeys(args.suite or [*SUITES, "vm"]))
-        for suite in selected:
-            prepare_suite(suite, stage)
+        for suite, peer in peers.items():
+            shutil.copytree(
+                peer,
+                stage / suite,
+                ignore=shutil.ignore_patterns(
+                    ".git", ".mx_vcs_root", "ci.hocon", "BUILD", "BUILD.bazel", "mxbuild", "__pycache__",
+                ),
+            )
+        peer_order = list(dict.fromkeys(
+            owner for suite in peers for owner in (*binding_providers(suite, stage, peers), suite)
+        ))
+        selected.extend(suite for suite in peer_order if suite not in selected)
+        for suite in dict.fromkeys([*providers, *selected]):
+            prepare_suite(suite, stage, peers)
         generate_build_files(selected, stage)
         if "substratevm" in selected:
             svm_platform_requires(stage / "substratevm")

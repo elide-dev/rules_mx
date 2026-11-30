@@ -2,8 +2,10 @@
 
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
+load("//graal:automatic_module.bzl", "RenamedModuleInfo")
+load("//graal:layout.bzl", "MxArchiveLayoutInfo")
 
-MxJarInfo = provider(fields = ["uses_jvmci", "required_exports"])
+MxJarInfo = provider(fields = ["uses_jvmci", "required_exports", "renamed_originals", "direct_exports"])
 
 _TOOLCHAIN = "@bazel_tools//tools/jdk:toolchain_type"
 
@@ -11,7 +13,10 @@ def _jar_impl(ctx):
     toolchain = ctx.toolchains[_TOOLCHAIN].java
     jar = ctx.actions.declare_file(ctx.label.name + ".jar")
     dependencies = [dep[JavaInfo] for dep in ctx.attr.deps]
-    inputs = depset(transitive = [dep.files for dep in ctx.attr.contents])
+    inputs = depset(transitive = [
+        depset([dep[MxArchiveLayoutInfo].resource_jar]) if MxArchiveLayoutInfo in dep and getattr(dep[MxArchiveLayoutInfo], "resource_jar", None) else dep.files
+        for dep in ctx.attr.contents
+    ])
     args = ctx.actions.args()
     args.add("--output", jar)
     args.add_all(inputs, before_each = "--input")
@@ -22,12 +27,14 @@ def _jar_impl(ctx):
             args.add(version)
             args.add(member)
             overlay_inputs.append(member)
+    if ctx.attr.platform_artifact_name:
+        args.add("--manifest-entry", "Name=" + ctx.attr.platform_artifact_name)
     for key, value in ctx.attr.manifest.items():
         args.add("--manifest-entry", key + "=" + value)
     if ctx.attr.snippets_pattern:
         args.add("--snippets-pattern", ctx.attr.snippets_pattern)
-        for lib in ctx.attr.archived_libraries:
-            args.add_all(lib.files, before_each = "--archived-library")
+    for lib in ctx.attr.archived_libraries:
+        args.add_all(lib.files, before_each = "--archived-library")
     if ctx.attr.graal_services:
         args.add("--graal-test-services" if ctx.attr.graal_test_services else "--graal-services")
     if ctx.attr.truffle_services:
@@ -41,6 +48,11 @@ def _jar_impl(ctx):
         for dep in ctx.attr.deps
         if MxJarInfo in dep
     ])
+    originals = depset(transitive = [
+        dep[RenamedModuleInfo].originals
+        for dep in ctx.attr.deps
+        if RenamedModuleInfo in dep
+    ] + [dep[MxJarInfo].renamed_originals for dep in ctx.attr.deps if MxJarInfo in dep])
     tools = []
     if ctx.attr.module_name:
         if uses_jvmci:
@@ -53,6 +65,9 @@ def _jar_impl(ctx):
         args.add("--module", ctx.attr.module_name)
         args.add_all(ctx.attr.directives, before_each = "--directive")
         module_path = depset(transitive = [dep.transitive_runtime_jars for dep in dependencies])
+        replaced = {file: True for file in originals.to_list()}
+        if replaced:
+            module_path = depset([file for file in module_path.to_list() if file not in replaced])
         args.add_all(module_path, before_each = "--module-jar")
         tools.append(module_path)
     ctx.actions.run(
@@ -64,12 +79,15 @@ def _jar_impl(ctx):
         toolchain = _TOOLCHAIN,
     )
     abi = java_common.run_ijar(ctx.actions, jar, target_label = ctx.label, java_toolchain = toolchain)
+    direct_exports = ["--add-exports=" + package + "=" + ctx.attr.module_name for package in sorted({p: True for p in ctx.attr.add_exports + ctx.attr.module_exports})] if ctx.attr.module_name else []
     return [
         DefaultInfo(files = depset([jar])),
         MxJarInfo(
             uses_jvmci = uses_jvmci,
+            renamed_originals = originals,
+            direct_exports = direct_exports,
             required_exports = depset(
-                ["--add-exports=" + package + "=" + ctx.attr.module_name for package in sorted({p: True for p in ctx.attr.add_exports + ctx.attr.module_exports})] if ctx.attr.module_name else [],
+                direct_exports,
                 transitive = [dep[MxJarInfo].required_exports for dep in ctx.attr.deps if MxJarInfo in dep],
             ),
         ),
@@ -86,6 +104,7 @@ _jar_dist = rule(
         "contents": attr.label_list(providers = [JavaInfo], mandatory = True),
         "deps": attr.label_list(providers = [JavaInfo]),
         "manifest": attr.string_dict(),
+        "platform_artifact_name": attr.string(),
         "module_name": attr.string(),
         "release": attr.int(),
         "directives": attr.string_list(),
@@ -104,7 +123,7 @@ _jar_dist = rule(
     provides = [JavaInfo],
 )
 
-def mx_jar_dist(name, directives = [], platform_directives = [], **kwargs):
+def mx_jar_dist(name, directives = [], platform_directives = [], platform_artifact_names = {}, **kwargs):
     """Use the Labs system image for descriptors that read JVMCI.
 
     Args:
@@ -112,12 +131,41 @@ def mx_jar_dist(name, directives = [], platform_directives = [], **kwargs):
       directives: module directives.
       platform_directives: a select() of further directives that depend on the target platform,
         such as `requires` of a library whose module name mx resolves for the host.
+      platform_artifact_names: mx Maven artifact names keyed by target platform.
       **kwargs: the remaining _jar_dist attributes.
     """
     jvmci = any([d.split(" ")[-1] in ["jdk.internal.vm.ci", "jdk.graal.compiler"] for d in directives if d.startswith("requires ")])
     _jar_dist(
         name = name,
         directives = directives + platform_directives,
+        platform_artifact_name = select({Label("//tools:exec_" + key): value for key, value in platform_artifact_names.items()}) if platform_artifact_names else "",
         requires_jvmci = jvmci,
         **kwargs
     )
+
+def _native_image_properties_impl(ctx):
+    exports = {}
+    for builder in ctx.attr.builders:
+        for flag in builder[MxJarInfo].direct_exports:
+            package, _, module = flag.rpartition("=")
+            exports.setdefault(package, {})[module] = True
+    arguments = list(ctx.attr.java_args)
+    for package in sorted(exports):
+        flag = package + "=" + ",".join(sorted(exports[package]))
+        arguments.append(flag.replace("=", "\\="))
+    lines = list(ctx.attr.lines)
+    if arguments:
+        lines.append("JavaArgs = " + "\\")
+        lines.extend(["  " + flag + " " + "\\" for flag in arguments])
+    output = ctx.actions.declare_file(ctx.label.name + "/native-image.properties")
+    ctx.actions.write(output, "\n".join(lines))
+    return [DefaultInfo(files = depset([output]))]
+
+mx_native_image_properties = rule(
+    implementation = _native_image_properties_impl,
+    attrs = {
+        "lines": attr.string_list(mandatory = True),
+        "java_args": attr.string_list(),
+        "builders": attr.label_list(providers = [MxJarInfo]),
+    },
+)

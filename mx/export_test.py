@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -105,6 +106,45 @@ class ExportTest(unittest.TestCase):
             nodes["processing:PROCESSORS"]["archive_members"], ["processing:proc"]
         )
 
+    def test_resolved_graph_preserves_packed_source_owner_and_root_order(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            suite = Path(tmp).resolve() / "example"
+            metadata = suite / "mx.example"
+            metadata.mkdir(parents=True)
+            (suite / ".mx_vcs_root").touch()
+            sources = suite.parent / "packed"
+            sources.mkdir()
+            cache = suite / ".mx-cache"
+            cache.symlink_to(sources, target_is_directory=True)
+            definition = {
+                "name": "example",
+                "mxversion": "7.89.0",
+                "projects": {
+                    "demo": {
+                        "javaCompliance": "17+",
+                        "sourceDirs": ["src", str(cache / "include")],
+                        "buildDependencies": ["INPUTS"],
+                    },
+                },
+                "libraries": {
+                    "INPUTS": {
+                        "packedResource": True,
+                        "optional": True,
+                        "preExtractedPath": str(cache),
+                    },
+                },
+            }
+            (metadata / "suite.py").write_text("suite = " + repr(definition))
+            result = self.run_mx("bazel-graph", suite=suite)
+            project = json.loads(result.stdout)["suites"]["example"]["example:demo"]
+            self.assertEqual(
+                project["source_inputs"],
+                [
+                    {"suite": "example", "path": "demo/src"},
+                    {"library": "example:INPUTS", "path": "include"},
+                ],
+            )
+
     def test_whole_suite_emits_independent_projects_and_packs_nested_layouts(self):
         with tempfile.TemporaryDirectory() as directory:
             suite = Path(directory).resolve()
@@ -132,6 +172,8 @@ class ExportTest(unittest.TestCase):
                             },
                             "BASE": {
                                 "native": True,
+                                "platformDependent": True,
+                                "fileListPurpose": "support",
                                 "layout": {"docs/info": "file:info"},
                             },
                             "LAYER": {
@@ -142,6 +184,10 @@ class ExportTest(unittest.TestCase):
                                 },
                             },
                             "CUSTOM": {"native": True, "layout": {"link": "link:info"}},
+                            "WRAPPER": {
+                                "native": True,
+                                "layout": {"inner.tar": "dependency:CUSTOM"},
+                            },
                         },
                     }
                 )
@@ -160,6 +206,22 @@ class ExportTest(unittest.TestCase):
             self.assertIn(
                 "CUSTOM: unsupported TAR input", failed.stderr + failed.stdout
             )
+            partial = json.loads(
+                self.run_mx(
+                    "bazel-buildfile",
+                    "--gazelle",
+                    "--all",
+                    "--partial",
+                    suite=suite,
+                ).stdout
+            )
+            self.assertEqual(
+                partial["suite_targets"]["distributions"], ["APP", "BASE", "LAYER"]
+            )
+            self.assertEqual(
+                list(partial["blocked_roots"].values()),
+                [["inventory:CUSTOM", "inventory:WRAPPER"]],
+            )
             result = self.run_mx(
                 "bazel-buildfile",
                 "--gazelle",
@@ -172,18 +234,83 @@ class ExportTest(unittest.TestCase):
             self.assertEqual(graph["suite_targets"]["projects"], ["first", "second"])
             self.assertEqual(
                 graph["suite_targets"]["distributions"],
-                ["APP", "BASE", "CUSTOM", "LAYER"],
+                ["APP", "BASE", "CUSTOM", "LAYER", "WRAPPER"],
             )
             self.assertEqual(
                 [p["name"] for p in graph["projects"]], ["first", "second"]
             )
             self.assertEqual(graph["distributions"][0]["contents"], [":first"])
             self.assertEqual(graph["distributions"][0]["release"], 17)
-            base, layer = graph["tar_layouts"]
+            base, layer, wrapper = graph["tar_layouts"]
+            self.assertEqual(wrapper["members"], {":CUSTOM": "inner.tar"})
             self.assertEqual(base["members"], {"info": "docs/info"})
+            self.assertEqual(base["file_list"], ["docs/info"])
             self.assertEqual(layer["members"], {":BASE": "archives/original.tar"})
             self.assertEqual(
                 layer["archive_imports"], {":BASE": "docs/info=share/info"}
+            )
+
+    def test_import_generated_processor_bindings(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            (root / ".mx_vcs_root").touch()
+            provider = root / "processing"
+            shutil.copytree(self.processor_suite, provider)
+            index = root / "bindings.json"
+            self.run_mx(
+                "bazel-buildfile",
+                "--all",
+                "--gazelle",
+                "--bindings-out",
+                str(index),
+                suite=provider,
+            )
+            bindings = json.loads(index.read_text())
+            self.assertIn("PROCESSORS", bindings["artifacts"])
+            expected = bindings["processors"]["PROCESSORS"]
+            self.assertEqual(len(expected), 2)
+            consumer = root / "consumer"
+            metadata = consumer / "mx.consumer"
+            metadata.mkdir(parents=True)
+            definition = {
+                "name": "consumer",
+                "mxversion": "7.89.0",
+                "imports": {"suites": [{"name": "processing", "subdir": True}]},
+                "projects": {
+                    "client": {
+                        "testProject": True,
+                        "javaProperties": {
+                            "processor.jar": "<path:processing:PROCESSORS>"
+                        },
+                        "sourceDirs": ["src"],
+                        "javaCompliance": "17+",
+                        "annotationProcessors": ["processing:PROCESSORS"],
+                    }
+                },
+            }
+            (metadata / "suite.py").write_text("suite = " + repr(definition))
+            source = consumer / "client/src/example"
+            source.mkdir(parents=True)
+            (source / "Client.java").write_text(
+                "package example; public class Client {}"
+            )
+            result = self.run_mx(
+                "bazel-buildfile",
+                "--all",
+                "--gazelle",
+                "--partial",
+                "--bindings",
+                f"//upstream={index}",
+                suite=consumer,
+            )
+            graph = json.loads(result.stdout)
+            self.assertEqual(graph["blocked_roots"], {})
+            self.assertEqual(
+                graph["projects"][0]["test_data"], ["//upstream:PROCESSORS"]
+            )
+            self.assertEqual(
+                graph["projects"][0]["processors"],
+                ["//upstream:" + p for p in expected],
             )
 
     def test_archive_properties_and_platform_libraries(self):
@@ -257,7 +384,8 @@ class ExportTest(unittest.TestCase):
             (dist,) = json.loads(result.stdout)["distributions"]
             self.assertEqual(dist["deps"], [":NATIVE"])
             self.assertFalse(
-                [d for d in dist["directives"] if "demo.natives" in d], dist["directives"]
+                [d for d in dist["directives"] if "demo.natives" in d],
+                dist["directives"],
             )
 
     def test_packaged_test_discovery(self):
@@ -446,6 +574,114 @@ class ExportTest(unittest.TestCase):
             self.assertIn('deps = [":api"]', result.stdout)
             self.assertIn('resources = ["api/src/message.txt"]', result.stdout)
             self.assertIn('mx_resource_prefix("api/src")', result.stdout)
+
+    def test_ninja_manifest_project_and_target_layout(self):
+        with tempfile.TemporaryDirectory() as directory:
+            suite = Path(directory).resolve()
+            (suite / ".mx_vcs_root").touch()
+            sources = suite / "native" / "lib"
+            (sources / "include").mkdir(parents=True)
+            (sources / "include" / "api.h").write_text("int api(void);\n")
+            (sources / "one.cpp").write_text("int one() { return 1; }\n")
+            (sources / "two_linux.cpp").write_text("int two() { return 2; }\n")
+            (sources / "stub.S").write_text("\n")
+            metadata = suite / "mx.gcs"
+            metadata.mkdir()
+            # A project class that computes its sources and flags per target, as HotSpot's GC
+            # libraries do. Ninja runs commands with /bin/sh, so the define is shell-quoted.
+            (metadata / "mx_gcs.py").write_text(
+                "import os\n"
+                "import mx_native\n"
+                "class LibProject(mx_native.NinjaProject):\n"
+                "    def __init__(self, suite, name, deps, workingSets, subDir, **kwargs):\n"
+                "        d = os.path.join(suite.dir, subDir, name)\n"
+                "        super().__init__(suite, name, subDir, [d], deps, workingSets, d, **kwargs)\n"
+                "    toolchain_kind = 'ninja'\n"
+                "    def get_results(self):\n"
+                "        return ['libdemo.a']\n"
+                "    def _archivable_results(self, target_arch, use_relpath, single):\n"
+                "        yield from ()\n"
+                "    def _build_task(self, target_arch, args, toolchain=None):\n"
+                "        return mx_native.NinjaBuildTask(args, self, target_arch, toolchain=toolchain)\n"
+                "    def generate_manifest_for_task(self, task, output_dir, filename):\n"
+                "        with mx_native.NinjaManifestGenerator(self, output_dir, filename, toolchain=task.toolchain) as gen:\n"
+                "            gen.include(os.path.join(task.toolchain.get_path(), 'toolchain.ninja'))\n"
+                "            target = task.toolchain.spec.target\n"
+                "            gen.include_dirs(['include', '.'])\n"
+                "            srcs = ['one.cpp', 'stub.S'] + (['two_linux.cpp'] if target.os == 'linux' else [])\n"
+                "            for level, flags in (('product', ['-O3']), ('debug', ['-g', '-O0', '-DASSERT'])):\n"
+                "                cflags = ['-fPIC', '-std=c++14'] + flags + [r'-DLEVEL=\\\"' + level + r'\\\"', '-D' + target.arch.upper()]\n"
+                "                objs = [o for s in srcs for o in gen.n.build(level + '/' + s + '.o', 'asm' if s.endswith('.S') else 'cxx', '$project/' + s, variables={'cflags': cflags})]\n"
+                "                gen.ar('libdemo.a' if level == 'product' else 'libdemo-debug.a', objs)\n"
+                "            gen.n.build('libdemo.so', 'linkxx', ['product/one.cpp.o'])\n"
+            )
+            (metadata / "suite.py").write_text(
+                "suite = "
+                + repr({
+                    "name": "gcs",
+                    "mxversion": "7.89.0",
+                    "projects": {
+                        "lib": {
+                            "class": "LibProject",
+                            "subDir": "native",
+                            "multitarget": {"libc": ["glibc", "default"]},
+                            "os_arch": {
+                                "linux": {"<others>": {"ignore": False}},
+                                "darwin": {"aarch64": {"ignore": False}, "<others>": {"ignore": "unsupported"}},
+                                "<others>": {"<others>": {"ignore": "unsupported"}},
+                            },
+                        },
+                    },
+                    "distributions": {
+                        "DEMO": {
+                            "native": True,
+                            "platformDependent": True,
+                            "layout": {"<os>-<arch>/include/": ["file:native/lib/include/api.h"]},
+                            "os_arch": {
+                                "linux": {
+                                    "amd64": {
+                                        "layout": {
+                                            "<os>-<arch>/<staticlib:demo>": {
+                                                "source_type": "dependency", "dependency": "lib",
+                                                "path": "<os>-<arch>/glibc/<staticlib:demo>",
+                                            },
+                                            "<os>-<arch>/<staticlib:demo-musl>": {
+                                                "source_type": "dependency", "dependency": "lib",
+                                                "path": "<os>-<arch>/musl/<staticlib:demo>", "optional": True,
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        },
+                    },
+                })
+            )
+            result = self.run_mx("bazel-buildfile", "--gazelle", "--all", suite=suite)
+            graph = json.loads(result.stdout)
+            (project,) = graph["ninja_projects"]
+            self.assertEqual(project["root"], "native/lib")
+            self.assertEqual(project["header_patterns"], ["native/lib/**/*.h"])
+            self.assertEqual(sorted(project["profiles"]), ["linux_amd64", "linux_arm64", "macos_arm64"])
+            linux = project["profiles"]["linux_amd64"]
+            self.assertEqual(linux["subdir"], "linux-amd64/glibc")
+            self.assertEqual(linux["includes"], ["include", ""])
+            self.assertEqual(linux["copts"], ["-fPIC", "-std=c++14", "-DAMD64"])
+            self.assertEqual(linux["results"], ["libdemo.a"])
+            # The shared library is not lowered; each archive compiles every source once.
+            self.assertEqual(sorted(linux["archives"]), ["libdemo-debug.a", "libdemo.a"])
+            (debug,) = linux["archives"]["libdemo-debug.a"]
+            self.assertEqual(debug["copts"], ["-g", "-O0", "-DASSERT", '-DLEVEL="debug"'])
+            self.assertEqual(project["sources"][debug["sources"]], ["one.cpp", "stub.S", "two_linux.cpp"])
+            (darwin,) = project["profiles"]["macos_arm64"]["archives"]["libdemo.a"]
+            self.assertEqual(project["sources"][darwin["sources"]], ["one.cpp", "stub.S"])
+            (layout,) = graph["tar_layouts"]
+            self.assertEqual(layout["os_layouts"], {
+                "linux_amd64": {"members": {
+                    "native/lib/include/api.h": "linux-amd64/include/api.h",
+                    ":lib/linux_amd64/libdemo.a": "linux-amd64/libdemo.a",
+                }},
+            })
 
     def test_unsupported_project_fails_before_printing_rules(self):
         result = self.run_mx("bazel-buildfile", "com.oracle.jvmtiasmagent", check=False)

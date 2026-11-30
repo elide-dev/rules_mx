@@ -6,7 +6,7 @@ load("@rules_java//java:java_plugin.bzl", "java_plugin")
 load("@rules_java//java:java_test.bzl", "java_test")
 load("@rules_java//java/common:java_common.bzl", "java_common")
 load("@rules_java//java/common:java_info.bzl", "JavaInfo")
-load("//graal:layout.bzl", "mx_archive_layout")
+load("//graal:layout.bzl", "mx_archive_layout", _mx_release_archive = "mx_release_archive")
 load(":jar.bzl", _mx_jar_dist = "mx_jar_dist")
 load(":java.bzl", "elide_java_library", "mx_resource_prefix")
 load(":jvmci.bzl", _mx_jvmci_library = "mx_jvmci_library")
@@ -17,6 +17,10 @@ mx_shaded_java = _mx_shaded_java
 mx_jar_dist = _mx_jar_dist
 
 mx_processor = java_plugin
+
+mx_release_archive = _mx_release_archive
+
+mx_distribution_alias = native.alias
 
 mx_exported_tar = mx_archive_layout
 
@@ -158,15 +162,17 @@ def mx_resource_layout(name, literals = {}, copies = {}, testonly = False, **kwa
 def _pom_dist_impl(ctx):
     ctx.actions.write(ctx.outputs.out, ctx.attr.content)
     deps = ctx.attr.deps
+    java = java_common.merge([dep[JavaInfo] for dep in deps])
     return [
         DefaultInfo(
             files = depset([ctx.outputs.out]),
-            runfiles = ctx.runfiles(transitive_files = depset(transitive = [dep.files for dep in deps])),
+            runfiles = ctx.runfiles(transitive_files = depset(transitive = [dep.files for dep in deps])).merge_all([dep[DefaultInfo].default_runfiles for dep in deps]),
         ),
-        java_common.merge([dep[JavaInfo] for dep in deps]),
+        OutputGroupInfo(runtime_jars = java.transitive_runtime_jars),
+        java,
     ]
 
-mx_pom_dist = rule(
+_pom_dist = rule(
     implementation = _pom_dist_impl,
     attrs = {
         "content": attr.string(mandatory = True),
@@ -174,3 +180,16 @@ mx_pom_dist = rule(
         "out": attr.output(mandatory = True),
     },
 )
+
+def mx_pom_dist(name, out, content, deps = [], runtime_deps = [], **kwargs):
+    """Expose the Maven descriptor and preserve its compile and runtime classpaths."""
+    if runtime_deps:
+        runtime = name + ".runtime"
+        java_library(
+            name = runtime,
+            runtime_deps = runtime_deps,
+            testonly = kwargs.get("testonly", False),
+            visibility = ["//visibility:private"],
+        )
+        deps = deps + [":" + runtime]
+    _pom_dist(name = name, out = out, content = content, deps = deps, **kwargs)

@@ -4,16 +4,60 @@ module(
     bazel_compatibility = [">=9.3.3"],
 )
 
+bazel_dep(name = "bazel_lib", version = "3.2.0")
 bazel_dep(name = "rules_java", version = "9.9.0")
 bazel_dep(name = "rules_python", version = "1.9.2")
 bazel_dep(name = "rules_elide", version = "0.6.1")
-# rules_elide has no release with the unified JVM builder, Native Image toolchain,
-# JavaBuilder processor fixes and elide_apidocs yet, so pin its main branch by commit.
+
+# rules_elide has no release with the unified JVM builder, Native Image toolchain and
+# JavaBuilder processor fixes together. The pin also includes the Python launcher fix in PR 138.
 archive_override(
     module_name = "rules_elide",
-    integrity = "sha256-45px5H5DlFKasbn66kMhVgE+1w/jrTOW/JrkRC3SNjY=",
-    strip_prefix = "rules_elide-a4ed40d092d21f8f4aaafa2eecba60398bbaf817",
-    urls = ["https://github.com/elide-dev/rules_elide/archive/a4ed40d092d21f8f4aaafa2eecba60398bbaf817.tar.gz"],
+    integrity = "sha256-tYeZIjxT0LSGOkY+33kdv30nTO5j08EcqZAYvGEBKic=",
+    strip_prefix = "rules_elide-bb7c2481596cec4082e13f41c25b2daa32e07634",
+    urls = ["https://github.com/elide-dev/rules_elide/archive/bb7c2481596cec4082e13f41c25b2daa32e07634.tar.gz"],
+)
+
+bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
+bazel_dep(name = "zlib", version = "1.3.2.bcr.3", dev_dependency = True)
+
+foreign_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools", dev_dependency = True)
+foreign_tools.cmake(
+    mode = "binary",
+    version = "3.31.12",
+)
+
+bazel_dep(name = "emsdk", version = "7.0.1")
+
+# The GraalWasm contributor guide qualifies the C fixtures with this compiler.
+emscripten = use_extension("@emsdk//:emscripten_deps.bzl", "emscripten_deps", dev_dependency = True)
+emscripten.config(version = "4.0.10")
+
+# Reuse the BCR's native C++ targets for WABT 1.0.42. GraalWasm tests use typed
+# reference and tail-call instructions added after the registry's 1.0.37 release.
+bazel_dep(name = "wabt", version = "1.0.42", dev_dependency = True)
+
+_WABT_OVERLAY = {
+    "BUILD.bazel": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+    "MODULE.bazel": "sha256-ctnSLg0SoI6G4IEYF7qdI8IpXoeSthyrK5Sci81XzD0=",
+    "build/BUILD.bazel": "sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU=",
+    "build/wabt_build.bzl": "sha256-a5Jn7t+/WDZjf/zhzUER5mzhWns41IhVYj4tpXPMrPc=",
+    "include/wabt/BUILD.bazel": "sha256-Ee2jCK8Yi73cfaVkmhQEVdOLA47Cn9r6UD/w+Z9m+hE=",
+    "src/BUILD.bazel": "sha256-gmn6MOmrOkI6DkybedMq3uR5xJ4385Mu3Tb7AU2G+b4=",
+    "src/tools/BUILD.bazel": "sha256-hW7TDmzsvtYO69A79n2nVSp/m3KuhBdwrIaMz56gBrE=",
+    "third_party/picosha2/BUILD.bazel": "sha256-OMR47fn/GTIk4IQizwgHJPxEySq1qkBBuZGlzW3G3Qg=",
+    "third_party/wasm-c-api/BUILD.bazel": "sha256-Gacj2iQv+/54ih5TnVwq4zCIyaBGWrGqj1UbshSr2GI=",
+}
+
+archive_override(
+    module_name = "wabt",
+    patch_strip = 1,
+    patches = ["//graal:wabt_1_0_42.patch"],
+    remote_file_integrity = _WABT_OVERLAY,
+    remote_file_urls = {path: ["https://bcr.bazel.build/modules/wabt/1.0.37.bcr.1/overlay/" + path] for path in _WABT_OVERLAY},
+    sha256 = "a76cda3c174a43097863a07fc0b0c202f770f53e21806ea2636f167d1ffb1e30",
+    strip_prefix = "wabt-1.0.42",
+    urls = ["https://github.com/WebAssembly/wabt/releases/download/1.0.42/wabt-1.0.42.tar.xz"],
 )
 
 bazel_dep(name = "gazelle", version = "0.54.0")
@@ -22,7 +66,7 @@ bazel_dep(name = "contrib_rules_jvm", version = "0.35.0")
 elide = use_extension("@rules_elide//elide:extensions.bzl", "elide", dev_dependency = True)
 elide.install(
     python = True,
-    version = "1.6.2",
+    version = "1.6.3",
 )
 use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains")
 
@@ -54,12 +98,18 @@ register_toolchains(
 labsjdk = use_extension("//mx:labsjdk.bzl", "labsjdk", dev_dependency = True)
 use_repo(
     labsjdk,
+    "espresso_jdk21_darwin_aarch64",
+    "espresso_jdk21_linux_aarch64",
+    "espresso_jdk21_linux_amd64",
     "labsjdk_darwin_aarch64",
     "labsjdk_darwin_aarch64_toolchain_config_repo",
     "labsjdk_linux_aarch64",
     "labsjdk_linux_aarch64_toolchain_config_repo",
     "labsjdk_linux_amd64",
     "labsjdk_linux_amd64_toolchain_config_repo",
+    "standalone_jdk_archive_darwin_aarch64",
+    "standalone_jdk_archive_linux_aarch64",
+    "standalone_jdk_archive_linux_amd64",
 )
 
 register_toolchains(
@@ -69,12 +119,12 @@ register_toolchains(
     dev_dependency = True,
 )
 
-bazel_dep(name = "rules_graalvm", version = "0.12.0", dev_dependency = True)
+bazel_dep(name = "rules_graalvm", version = "0.12.0")
 archive_override(
     module_name = "rules_graalvm",
-    integrity = "sha256-KN+4Pwe4X81JnQNLnxDXYfhUwGHAgrULmu2Pt8pTISE=",
-    strip_prefix = "rules_graalvm-bc5d221128382487bb7c2df1fed996114b40ea2e",
-    urls = ["https://github.com/sgammon/rules_graalvm/archive/bc5d221128382487bb7c2df1fed996114b40ea2e.tar.gz"],
+    integrity = "sha256-zdlAyBG8yZYCTdsez8tM1qC7T6+9MKgOw2/JMrMtQ70=",
+    strip_prefix = "rules_graalvm-b987a21ef0d5dc3a282f60f6f6e3572e4b7407c5",
+    urls = ["https://github.com/sgammon/rules_graalvm/archive/b987a21ef0d5dc3a282f60f6f6e3572e4b7407c5.tar.gz"],
 )
 
 inject_repo(elide, "rules_graalvm")
@@ -96,6 +146,9 @@ use_repo(maven, "contrib_rules_jvm_deps")
 # another archive with graal.source(); see graal/README.md.
 graal = use_extension("//graal:extensions.bzl", "graal", dev_dependency = True)
 use_repo(graal, "graal")
+
+suite_imports = use_extension("//graal:suite_imports.bzl", "suite_imports", dev_dependency = True)
+use_repo(suite_imports, "graal_suite_metadata")
 
 sdk_llvm = use_extension("//graal:sdk_llvm.bzl", "sdk_llvm_inputs", dev_dependency = True)
 use_repo(
@@ -134,13 +187,14 @@ use_repo(
     "graal_svm_llvm_wrapper_shadowed",
 )
 
-shaded_inputs = use_repo_rule("//graal:shaded_inputs.bzl", "shaded_inputs")
+netbeans = use_extension("//graal:netbeans_maven.bzl", "netbeans_maven", dev_dependency = True)
+use_repo(netbeans, "netbeans_maven_distribution", "netbeans_maven_repository")
 
-shaded_inputs(
-    name = "graal_shaded_inputs",
-    dev_dependency = True,
-    lock = "//graal:shaded_inputs.json",
-)
+packed_sources = use_extension("//graal:packed_sources.bzl", "packed_sources", dev_dependency = True)
+use_repo(packed_sources, "graal_sdk_llvm_org_src", "graal_sulong_gcc_source_parsertorture", "graal_sulong_nwcc_suite")
+
+shaded_inputs = use_extension("//graal:shaded_inputs.bzl", "shaded_inputs", dev_dependency = True)
+use_repo(shaded_inputs, "graal_shaded_inputs")
 
 hsdis = use_repo_rule("//graal:hsdis.bzl", "hsdis")
 
@@ -168,6 +222,24 @@ hsdis(
 bazel_dep(name = "bazel_skylib", version = "1.9.2", dev_dependency = True)
 bazel_dep(name = "rules_license", version = "1.0.0", dev_dependency = True)
 
+libffi = use_repo_rule("//graal:libffi.bzl", "graal_libffi")
+
+libffi(
+    name = "graal_libffi",
+    dev_dependency = True,
+    lock = "//graal:libffi.json",
+)
+
+# elide-dev/labs-openjdk's substratevm-gcs suite: the HotSpot GC libraries for SubstrateVM.
+# tools/generate-suite labs_openjdk regenerates the overlay; see labs_openjdk/README.md.
+mx_suite = use_extension("//mx:suites.bzl", "mx_suite", dev_dependency = True)
+mx_suite.archive(
+    name = "labs_openjdk",
+    patches = ["//labs_openjdk:substratevm-gcs.patch"],
+    pin = "//labs_openjdk:source.json",
+)
+use_repo(mx_suite, "labs_openjdk")
+
 http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 
 # elide-dev/doclet renders the SDK and Truffle API references (//graal/apidocs). It has no
@@ -180,12 +252,4 @@ http_archive(
     integrity = "sha256-DFI0X2/eoSEDmGZnbDYD4VIRAsrHVZvCuIKh4JG8tws=",
     strip_prefix = "doclet-9e1c00741d087297dd9339518cca3d9d9d200edb",
     urls = ["https://github.com/elide-dev/doclet/archive/9e1c00741d087297dd9339518cca3d9d9d200edb.tar.gz"],
-)
-
-libffi = use_repo_rule("//graal:libffi.bzl", "graal_libffi")
-
-libffi(
-    name = "graal_libffi",
-    dev_dependency = True,
-    lock = "//graal:libffi.json",
 )

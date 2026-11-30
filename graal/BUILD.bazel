@@ -4,15 +4,39 @@ load("@rules_java//java:java_library.bzl", "java_library")
 load("@rules_java//java:java_test.bzl", "java_test")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
+load("//mx:bitcode.bzl", "mx_bitcode_suite")
+load("//mx:netbeans.bzl", "netbeans_test_java")
 load(":automatic_module.bzl", "automatic_module")
+load(":developer_targets.bzl", "graal_workspace_targets")
+load(":layout.bzl", "mx_archive_layout")
+load(":pom_classpath_test.bzl", "pom_classpath_test")
+load(":sdk_llvm.bzl", "sdk_llvm_link", "sulong_fixture_sdk")
+
+graal_workspace_targets()
 
 exports_files([
+    "netbeans_maven.json",
     "benchmark_timer.patch",
+    "jfr_allocation_samples.patch",
+    "js_regression.py",
+    "graalpy_test.py",
+    "graalpy_darwin_exports.cmake",
+    "graalpy_standalone_test.py",
+    "profiler_sample_timeout.patch",
+    "wasm_exports_test.patch",
     "compiler.patch",
     "espresso-shared.patch",
+    "espresso.patch",
+    "espresso-compiler-stub.patch",
+    "web-image.patch",
+    "sandbox-toolchains.patch",
     "sdk.patch",
     "sdk_llvm.json",
     "sdk_musl.json",
+    "packed_sources.json",
+    "sulong_stock_javac.patch",
+    "sulong_external_tests.patch",
+    "sulong_setjmp.patch",
     "sl.py.tpl",
     "sl_fixture_test.py",
     "shaded_inputs.json",
@@ -23,9 +47,185 @@ exports_files([
     "vm.patch",
     "regex.patch",
     "tools.patch",
+    "wasm.patch",
+    "wabt_1_0_42.patch",
+    "sulong.patch",
+    "sulong_fixture_test.py",
     "visualvm.json",
     "toolchain_test.py",
 ])
+
+py_binary(
+    name = "graalpy_freeze",
+    srcs = ["graalpy_freeze.py"],
+)
+
+[
+    config_setting(
+        name = "standalone_" + key,
+        constraint_values = [
+            "@platforms//os:" + os,
+            "@platforms//cpu:" + cpu,
+        ],
+    )
+    for key, os, cpu in [
+        ("darwin_aarch64", "macos", "aarch64"),
+        ("linux_aarch64", "linux", "aarch64"),
+        ("linux_amd64", "linux", "x86_64"),
+    ]
+]
+
+alias(
+    name = "standalone_jdk_release",
+    actual = select({
+        ":standalone_darwin_aarch64": "@labsjdk_darwin_aarch64//:release",
+        ":standalone_linux_aarch64": "@labsjdk_linux_aarch64//:release",
+        ":standalone_linux_amd64": "@labsjdk_linux_amd64//:release",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+alias(
+    name = "standalone_jdk_archive",
+    actual = select({
+        ":standalone_darwin_aarch64": "@standalone_jdk_archive_darwin_aarch64//file",
+        ":standalone_linux_aarch64": "@standalone_jdk_archive_linux_aarch64//file",
+        ":standalone_linux_amd64": "@standalone_jdk_archive_linux_amd64//file",
+    }),
+    visibility = ["//visibility:public"],
+)
+
+java_test(
+    name = "wasm_thin_launcher_test",
+    size = "small",
+    srcs = ["WasmThinLauncherTest.java"],
+    data = ["@graal//wasm:GRAALWASM_JVM_STANDALONE"],
+    env = {
+        "WASM_INSTALL": "$(rootpath @graal//wasm:GRAALWASM_JVM_STANDALONE)",
+        "WASM_MODE": "jvm",
+    },
+    tags = ["manual"],
+    test_class = "graal.WasmThinLauncherTest",
+    deps = ["@contrib_rules_jvm_deps//:junit_junit"],
+)
+
+java_test(
+    name = "wasm_native_launcher_test",
+    size = "small",
+    srcs = ["WasmThinLauncherTest.java"],
+    data = ["@graal//wasm:GRAALWASM_NATIVE_STANDALONE"],
+    env = {
+        "WASM_INSTALL": "$(rootpath @graal//wasm:GRAALWASM_NATIVE_STANDALONE)",
+        "WASM_MODE": "native",
+    },
+    tags = ["manual"],
+    test_class = "graal.WasmThinLauncherTest",
+    deps = ["@contrib_rules_jvm_deps//:junit_junit"],
+)
+
+[
+    py_test(
+        name = "wasm_" + mode + "_release_test",
+        size = "medium",
+        srcs = ["wasm_release_test.py"],
+        args = [
+            "$(rootpath " + archive + ")",
+            mode,
+        ],
+        data = [archive],
+        main = "wasm_release_test.py",
+        tags = ["manual"],
+    )
+    for mode, archive in [
+        ("jvm", "@graal//wasm:GRAALWASM_JVM_STANDALONE_RELEASE_ARCHIVE"),
+        ("native", "@graal//wasm:GRAALWASM_NATIVE_STANDALONE_RELEASE_ARCHIVE"),
+    ]
+]
+
+# Unpacks the GraalVM release archive, then runs its JVM, libgraal, the tracing agent and
+# Native Image. Native Image links the test executable with the host C toolchain.
+py_test(
+    name = "graalvm_release_test",
+    size = "medium",
+    srcs = ["graalvm_release_test.py"],
+    args = ["$(rootpath @graal//vm:graalvm_archive)"],
+    data = ["@graal//vm:graalvm_archive"],
+    main = "graalvm_release_test.py",
+    tags = [
+        "manual",
+        "no-remote-exec",
+    ],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+pom_classpath_test(
+    name = "espresso_pom_classpath_test",
+    compile_deps = ["@graal//espresso:ESPRESSO"],
+    pom = "@graal//espresso:JVM_STANDALONE_JARS",
+    runtime_only = [
+        "@graal//tools:LSP",
+        "@graal//tools:CHROMEINSPECTOR",
+    ],
+    tags = ["manual"],
+)
+
+mx_archive_layout(
+    name = "sandbox_launcher_tar",
+    archive_imports = {"@graal//sandbox-toolchains:SANDBOXED_MUSL_TOOLS_SWCFI": "=musl/bin/"},
+    format = "tar",
+    members = {},
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sandbox_launcher_test",
+    size = "small",
+    srcs = ["sandbox_launcher_test.py"],
+    args = [
+        "$(rootpath :sandbox_launcher_tar)",
+        "$(rootpath :sulong_fixture_sdk)",
+    ],
+    data = [
+        ":sandbox_launcher_tar",
+        ":sulong_fixture_sdk",
+    ],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+mx_archive_layout(
+    name = "sandbox_bash_launcher_tar",
+    archive_imports = {"@graal//sandbox-toolchains:SANDBOXED_MUSL_TOOLS_SWCFI_BASH": "=musl/bin/"},
+    format = "tar",
+    members = {},
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sandbox_bash_launcher_test",
+    size = "medium",
+    srcs = ["sandbox_launcher_test.py"],
+    args = [
+        "$(rootpath :sandbox_bash_launcher_tar)",
+        "$(rootpath :sulong_fixture_sdk)",
+    ],
+    data = [
+        ":sandbox_bash_launcher_tar",
+        ":sulong_fixture_sdk",
+    ],
+    main = "sandbox_launcher_test.py",
+    tags = ["manual"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
 
 test_suite(
     name = "sdk_tests",
@@ -85,6 +285,285 @@ java_test(
         "@contrib_rules_jvm_deps//:junit_junit",
         "@graal//sdk:POLYGLOT",
         "@graal//truffle:com.oracle.truffle.polyglot",
+    ],
+)
+
+py_test(
+    name = "espresso_package_test",
+    size = "small",
+    srcs = ["espresso_package_test.py"],
+    args = [
+        "$(rootpath @graal//espresso-compiler-stub:ESPRESSO_COMPILER_SUPPORT)",
+        "$(rootpath @graal//espresso:ESPRESSO_IO)",
+        "$(rootpath @graal//espresso:ESPRESSO_JVM_STANDALONE_JAVA_LINKS)",
+        "$(rootpath @graal//espresso:ESPRESSO_POLYBENCH_BENCHMARKS)",
+        "$(rootpath @graal//espresso:ESPRESSO_JVM_STANDALONE_MOKAPOT_SUPPORT)",
+        "$(rootpath @graal//espresso:ESPRESSO_PD_SUPPORT)",
+        "$(rootpath //tools/cc:llvm_nm)",
+        "$(rootpath @graal//espresso:ESPRESSO_LIBS_RESOURCES)",
+        "$(rootpath @graal//espresso:ESPRESSO_GRAALVM_SUPPORT)",
+        "$(rootpath @graal//espresso:ESPRESSO_JVM_SUPPORT)",
+        "$(rootpath @graal//espresso:ESPRESSO_STANDALONE_COMMON)",
+        "$(rootpath :standalone_jdk_release)",
+        "$(rootpath @graal//:mx-source.json)",
+    ],
+    data = [
+        ":standalone_jdk_release",
+        "//tools/cc:llvm_nm",
+        "@graal//:mx-source.json",
+        "@graal//espresso:ESPRESSO_GRAALVM_SUPPORT",
+        "@graal//espresso:ESPRESSO_IO",
+        "@graal//espresso:ESPRESSO_JVM_STANDALONE_JAVA_LINKS",
+        "@graal//espresso:ESPRESSO_JVM_STANDALONE_MOKAPOT_SUPPORT",
+        "@graal//espresso:ESPRESSO_JVM_SUPPORT",
+        "@graal//espresso:ESPRESSO_LIBS_RESOURCES",
+        "@graal//espresso:ESPRESSO_PD_SUPPORT",
+        "@graal//espresso:ESPRESSO_POLYBENCH_BENCHMARKS",
+        "@graal//espresso:ESPRESSO_STANDALONE_COMMON",
+        "@graal//espresso-compiler-stub:ESPRESSO_COMPILER_SUPPORT",
+    ],
+    tags = ["manual"],
+)
+
+py_test(
+    name = "espresso_standalone_test",
+    size = "medium",
+    srcs = ["espresso_standalone_test.py"],
+    args = ["$(rootpath @graal//espresso:ESPRESSO_JVM_STANDALONE)"],
+    data = ["@graal//espresso:ESPRESSO_JVM_STANDALONE"],
+    tags = ["manual"],
+)
+
+py_test(
+    name = "espresso_native_standalone_test",
+    size = "large",
+    srcs = ["espresso_standalone_test.py"],
+    args = [
+        "$(rootpath @graal//espresso:ESPRESSO_NATIVE_STANDALONE)",
+        "native",
+    ],
+    data = ["@graal//espresso:ESPRESSO_NATIVE_STANDALONE"],
+    main = "espresso_standalone_test.py",
+    tags = ["manual"],
+)
+
+java_test(
+    name = "espresso_guest_test",
+    size = "small",
+    srcs = ["EspressoGuestTest.java"],
+    jvm_flags = ["--enable-native-access=ALL-UNNAMED"],
+    tags = ["manual"],
+    test_class = "graal.EspressoGuestTest",
+    runtime_deps = [
+        "@graal//espresso:ESPRESSO",
+        "@graal//espresso:ESPRESSO_LIBS_RESOURCES",
+        "@graal//espresso:ESPRESSO_RUNTIME_RESOURCES",
+        "@graal//truffle:TRUFFLE_NFI_LIBFFI",
+    ],
+    deps = [
+        "@contrib_rules_jvm_deps//:junit_junit",
+        "@graal//sdk:POLYGLOT",
+    ],
+)
+
+py_test(
+    name = "sulong_parser_fixture_test",
+    size = "small",
+    srcs = ["sulong_parser_fixture_test.py"],
+    args = [
+        "$(rootpath @graal//sulong:SULONG_PARSER_TORTURE)",
+        "$(rootpath :sulong_fixture_sdk)",
+        "$(rootpath @graal//sulong:parserTorture/gcc-5.2.0/gcc/testsuite/gcc.c-torture/compile/20031023-2.c.bitcode-O0)",
+    ],
+    data = [
+        ":sulong_fixture_sdk",
+        "@graal//sulong:SULONG_PARSER_TORTURE",
+        "@graal//sulong:parserTorture/gcc-5.2.0/gcc/testsuite/gcc.c-torture/compile/20031023-2.c.bitcode-O0",
+    ],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+py_test(
+    name = "sulong_external_fixture_test",
+    size = "small",
+    srcs = ["sulong_external_fixture_test.py"],
+    args = [
+        "$(rootpath @graal//sulong:SULONG_NWCC_TEST_SUITE)",
+        "$(rootpath :sulong_fixture_sdk)",
+        "$(rootpath @graal//sulong:nwcc/nwcc_0.8.3/tests/hello.c.ref.out)",
+        "$(rootpath @graal//sulong:nwcc/nwcc_0.8.3/tests/hello.c.bitcode-O0)",
+    ],
+    data = [
+        ":sulong_fixture_sdk",
+        "@graal//sulong:SULONG_NWCC_TEST_SUITE",
+        "@graal//sulong:nwcc/nwcc_0.8.3/tests/hello.c.bitcode-O0",
+        "@graal//sulong:nwcc/nwcc_0.8.3/tests/hello.c.ref.out",
+    ],
+    tags = ["manual"],
+    target_compatible_with = [
+        "@platforms//os:linux",
+        "@platforms//cpu:x86_64",
+    ],
+)
+
+filegroup(
+    name = "sulong_home_archive",
+    srcs = ["@graal//sulong:SULONG_NATIVE_HOME"],
+    output_group = "archive",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "sulong_home_list",
+    srcs = ["@graal//sulong:SULONG_NATIVE_HOME"],
+    output_group = "file_list",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sulong_native_home_test",
+    size = "small",
+    srcs = ["sulong_native_home_test.py"],
+    args = [
+        "$(rootpath :sulong_home_archive)",
+        "$(rootpath :sulong_home_list)",
+    ],
+    data = [
+        ":sulong_home_archive",
+        ":sulong_home_list",
+    ],
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sulong_cxx_runtime_test",
+    size = "small",
+    srcs = ["sulong_cxx_runtime_test.py"],
+    args = [
+        "$(rootpath @graal//sulong:com.oracle.truffle.llvm.libraries.bitcode.libcxx)",
+        "$(rootpath //tools/cc:llvm_nm)",
+        "$(rootpath //tools/cc:llvm_objdump)",
+    ],
+    data = [
+        "//tools/cc:llvm_nm",
+        "//tools/cc:llvm_objdump",
+        "@graal//sulong:com.oracle.truffle.llvm.libraries.bitcode.libcxx",
+    ],
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sulong_cmake_libraries_test",
+    size = "small",
+    srcs = ["sulong_cmake_libraries_test.py"],
+    args = [
+        "$(rootpath //tools/cc:llvm_nm)",
+        "$(rootpath //tools/cc:llvm_objdump)",
+        "$(rootpath @graal//sulong:com.oracle.truffle.llvm.libraries.graalvm.llvm.libs)",
+        "$(rootpath @graal//sulong:com.oracle.truffle.llvm.libraries.native)",
+        "$(rootpath @graal//sulong:SULONG_NATIVE_LIB_RESOURCES)",
+    ],
+    data = [
+        "//tools/cc:llvm_nm",
+        "//tools/cc:llvm_objdump",
+        "@graal//sulong:SULONG_NATIVE_LIB_RESOURCES",
+        "@graal//sulong:com.oracle.truffle.llvm.libraries.graalvm.llvm.libs",
+        "@graal//sulong:com.oracle.truffle.llvm.libraries.native",
+    ],
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sulong_bootstrap_test",
+    size = "large",
+    srcs = ["sulong_bootstrap_test.py"],
+    args = ["$(rootpath @graal//sulong:SULONG_BOOTSTRAP_TOOLCHAIN_NO_HOME)"],
+    data = ["@graal//sulong:SULONG_BOOTSTRAP_TOOLCHAIN_NO_HOME"],
+    tags = ["manual"],
+)
+
+py_test(
+    name = "sulong_test_native_archive_test",
+    size = "small",
+    srcs = ["sulong_test_native_archive_test.py"],
+    args = ["$(rootpath @graal//sulong:SULONG_TEST_NATIVE)"],
+    data = ["@graal//sulong:SULONG_TEST_NATIVE"],
+    tags = ["manual"],
+)
+
+java_test(
+    name = "sulong_pipe_test",
+    size = "small",
+    srcs = ["SulongPipeTest.java"],
+    data = ["@graal//sulong:com.oracle.truffle.llvm.tests.pipe.native.library"],
+    jvm_flags = ["-Dtest.pipe.lib=$${TEST_SRCDIR}/$(rlocationpath @graal//sulong:com.oracle.truffle.llvm.tests.pipe.native.library)"],
+    test_class = "graal.SulongPipeTest",
+    deps = [
+        "@contrib_rules_jvm_deps//:junit_junit",
+        "@graal//sulong:com.oracle.truffle.llvm.tests.pipe",
+    ],
+)
+
+mx_bitcode_suite(
+    name = "sulong_runtime_fixture",
+    testonly = True,
+    cases = ["answer.ll"],
+    llvm_link = ":sdk_llvm_link",
+    root = "fixtures/sulong",
+)
+
+py_test(
+    name = "sulong_standalone_install_test",
+    size = "large",
+    srcs = ["sulong_standalone_install_test.py"],
+    args = [
+        "$(rootpath :sulong_runtime_fixture)",
+        "$(rootpath @graal//sulong:SULONG_JVM_STANDALONE_RELEASE_ARCHIVE)",
+        "$(rootpath @graal//sulong:SULONG_NATIVE_STANDALONE_RELEASE_ARCHIVE)",
+    ],
+    data = [
+        ":sulong_runtime_fixture",
+        "@graal//sulong:SULONG_JVM_STANDALONE_RELEASE_ARCHIVE",
+        "@graal//sulong:SULONG_NATIVE_STANDALONE_RELEASE_ARCHIVE",
+    ],
+    tags = ["manual"],
+)
+
+java_test(
+    name = "sulong_runtime_test",
+    srcs = ["SulongRuntimeTest.java"],
+    data = [":sulong_runtime_fixture"],
+    jvm_flags = [
+        "--enable-native-access=ALL-UNNAMED",
+        "-Dsulong.fixture=$${TEST_SRCDIR}/$(rlocationpath :sulong_runtime_fixture)",
+    ],
+    tags = ["manual"],
+    test_class = "graal.SulongRuntimeTest",
+    runtime_deps = ["@graal//espresso:JAVA_POM"],
+    deps = [
+        "@contrib_rules_jvm_deps//:junit_junit",
+        "@graal//sdk:POLYGLOT",
+    ],
+)
+
+java_test(
+    name = "sulong_language_test",
+    size = "small",
+    srcs = ["SulongLanguageTest.java"],
+    test_class = "graal.SulongLanguageTest",
+    runtime_deps = [
+        "@graal//sulong:SULONG_CORE",
+        "@graal//sulong:SULONG_NATIVE",
+        "@graal//sulong:SULONG_NFI",
+        "@graal//truffle:TRUFFLE_RUNTIME",
+    ],
+    deps = [
+        "@contrib_rules_jvm_deps//:junit_junit",
+        "@graal//sdk:POLYGLOT",
     ],
 )
 
@@ -294,6 +773,16 @@ py_binary(
     srcs = ["assemble_svm.py"],
 )
 
+py_binary(
+    name = "graalvm_jimage",
+    srcs = ["graalvm_jimage.py"],
+)
+
+py_binary(
+    name = "graalvm_jmod",
+    srcs = ["graalvm_jmod.py"],
+)
+
 java_library(
     name = "source_native_image_guest",
     testonly = True,
@@ -357,6 +846,26 @@ py_test(
     data = [":source_native_image_executable"],
     main = "source_native_image_test.py",
     tags = ["manual"],
+)
+
+py_test(
+    name = "source_native_image_llvm_test",
+    size = "large",
+    srcs = ["source_native_image_test.py"],
+    args = [
+        "$(rootpath @graal//substratevm:native-image)",
+        "$(rootpath :source_native_image_guest)",
+        "--tool:llvm-backend",
+        "-H:LLVMMaxFunctionsPerBatch=100",
+        "-H:+ReportExceptionStackTraces",
+    ],
+    data = [
+        ":source_native_image_guest",
+        "@graal//substratevm:native-image",
+    ],
+    main = "source_native_image_test.py",
+    tags = ["manual"],
+    target_compatible_with = ["@platforms//os:linux"],
 )
 
 py_test(
@@ -427,4 +936,50 @@ py_test(
         "//tools:exec_linux_arm64": [],
         "//conditions:default": ["@platforms//:incompatible"],
     }),
+)
+
+py_binary(
+    name = "extract_llvm_link",
+    srcs = ["extract_llvm_link.py"],
+)
+
+sdk_llvm_link(
+    name = "sdk_llvm_link",
+    archive = "@graal//sdk:LLVM_TOOLCHAIN_FULL",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "extract_fixture_sdk",
+    srcs = ["extract_fixture_sdk.py"],
+)
+
+sulong_fixture_sdk(
+    name = "sulong_fixture_sdk",
+    archive = "@graal//sdk:LLVM_TOOLCHAIN_FULL",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+netbeans_test_java(
+    name = "netbeans_test_java",
+    jdk = "//tools:espresso_jdk21_runtime",
+)
+
+py_test(
+    name = "visualizer_install_test",
+    size = "medium",
+    srcs = ["visualizer_install_test.py"],
+    args = [
+        "$(rootpath :netbeans_test_java)",
+        "$(rootpath @graal//visualizer:C1VISUALIZER)",
+        "$(rootpath @graal//visualizer:IDEALGRAPHVISUALIZER)",
+    ],
+    data = [
+        ":netbeans_test_java",
+        "@graal//visualizer:C1VISUALIZER",
+        "@graal//visualizer:IDEALGRAPHVISUALIZER",
+    ],
+    tags = ["manual"],
 )

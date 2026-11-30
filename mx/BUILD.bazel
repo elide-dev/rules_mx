@@ -3,9 +3,14 @@ load("@rules_python//python:py_test.bzl", "py_test")
 
 exports_files([
     "export.py",
+    "jdk_release.patch",
+    "junit_duration.patch",
     "launcher.py.tpl",
     "module_descriptor.patch",
     "register.patch",
+    "symbolic_classpath.patch",
+    "declaration_name.patch",
+    "dynamic_java_project.patch",
     "upstream.BUILD",
 ])
 
@@ -32,6 +37,11 @@ config_setting(
     name = "unified_jvm",
     flag_values = {"@rules_elide//elide:unified_jvm_compile": "true"},
     visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "patch_module",
+    srcs = ["patch_module.py"],
 )
 
 py_binary(
@@ -72,4 +82,32 @@ py_binary(
     imports = ["."],
     main = "pack_native_resource.py",
     visibility = ["//graal:__pkg__"],
+)
+
+py_binary(
+    name = "sulong_cmake",
+    srcs = ["sulong_cmake.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "release_file",
+    srcs = ["release_file.py"],
+)
+
+py_binary(
+    name = "netbeans",
+    srcs = ["netbeans.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "install_overlay",
+    srcs = [
+        "install_overlay.py",
+        "pack_layout.py",
+    ],
+    imports = ["."],
+    main = "install_overlay.py",
+    visibility = ["//visibility:public"],
 )

@@ -1,5 +1,6 @@
 """Oracle Labs JDK for suites that require the JVMCI build required by the selected Graal compiler."""
 
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
 load("@rules_java//toolchains:remote_java_repository.bzl", "remote_java_repository")
 
 _PLATFORMS = {
@@ -8,24 +9,36 @@ _PLATFORMS = {
     "linux-amd64": ("x86_64", "linux"),
 }
 
-def _labsjdk_impl(ctx):
-    # tools/generate-graal keeps this pin equal to labsjdk-ce-latest in the selected Graal common.json.
-    pin = json.decode(ctx.read(Label("//mx:labsjdk.json")))
+def _register(pin, prefix, repository):
     version = pin["version"]
     jdk, jvmci = version.split("-jvmci-")
     release = "jvmci-" + jvmci
     home = "labsjdk-" + jdk.split("+")[0] + "-" + release
     for platform, digest in pin["platforms"].items():
         cpu, os = _PLATFORMS[platform]
+        urls = ["https://github.com/graalvm/%s/releases/download/%s/labsjdk-%s-%s.tar.gz" % (repository, release, version.replace("+", "%2B"), platform)]
+        if prefix == "labsjdk":
+            http_file(
+                name = "standalone_jdk_archive_" + platform.replace("-", "_"),
+                sha256 = digest,
+                urls = urls,
+                downloaded_file_path = "jdk.tar.gz",
+            )
         remote_java_repository(
-            name = "labsjdk_" + platform.replace("-", "_"),
-            version = "25",
-            prefix = "labsjdk",
+            name = prefix + "_" + platform.replace("-", "_"),
+            version = jdk.removeprefix("ce-").split(".")[0],
+            prefix = prefix,
             sha256 = digest,
+            patches = [Label("//mx:jdk_release.patch")] if prefix == "labsjdk" else [],
+            patch_args = ["-p1"],
             strip_prefix = home + ("/Contents/Home" if os == "macos" else ""),
-            urls = ["https://github.com/graalvm/labs-openjdk/releases/download/%s/labsjdk-%s-%s.tar.gz" % (release, version.replace("+", "%2B"), platform)],
+            urls = urls,
             target_compatible_with = ["@platforms//cpu:" + cpu, "@platforms//os:" + os],
         )
+
+def _labsjdk_impl(ctx):
+    _register(json.decode(ctx.read(Label("//mx:labsjdk.json"))), "labsjdk", "labs-openjdk")
+    _register(json.decode(ctx.read(Label("//mx:labsjdk21.json"))), "espresso_jdk21", "labs-openjdk-21")
     return ctx.extension_metadata(reproducible = True)
 
 labsjdk = module_extension(implementation = _labsjdk_impl)

@@ -1,6 +1,7 @@
 """Redistribute the checksum-pinned LLVM toolchain used by the mx SDK suite."""
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+load("//graal:layout_info.bzl", "MxArchiveLayoutInfo")
 
 def _register_archives(ctx, lock, prefix, filename):
     pins = json.decode(ctx.read(Label(lock)))
@@ -38,7 +39,7 @@ def _strip_impl(ctx):
         arguments = [args],
         mnemonic = "MxLLVMArchive",
     )
-    return [DefaultInfo(files = depset([output]))]
+    return [DefaultInfo(files = depset([output])), MxArchiveLayoutInfo(archive = output, entries = {}, tar_trees = [(output, "")])]
 
 _strip = rule(
     implementation = _strip_impl,
@@ -127,3 +128,43 @@ def sdk_toolchain_descriptors(descriptors):
             target_compatible_with = select({setting: [] for setting in variants} | {"//conditions:default": ["@platforms//:incompatible"]}),
             visibility = ["//visibility:public"],
         )
+
+def _llvm_link_impl(ctx):
+    tool = ctx.actions.declare_file(ctx.label.name + "/bin/llvm-link")
+    libraries = ctx.actions.declare_directory(ctx.label.name + "/lib")
+    ctx.actions.run(
+        executable = ctx.executable._extract,
+        inputs = [ctx.file.archive],
+        outputs = [tool, libraries],
+        arguments = [ctx.file.archive.path, tool.path, libraries.path],
+        mnemonic = "ExtractSDKLLVMLink",
+    )
+    return [DefaultInfo(executable = tool, files = depset([tool, libraries]), runfiles = ctx.runfiles(files = [libraries]))]
+
+sdk_llvm_link = rule(
+    implementation = _llvm_link_impl,
+    executable = True,
+    attrs = {
+        "archive": attr.label(allow_single_file = True, mandatory = True),
+        "_extract": attr.label(default = Label("//graal:extract_llvm_link"), cfg = "exec", executable = True),
+    },
+)
+
+def _fixture_sdk_impl(ctx):
+    root = ctx.actions.declare_directory(ctx.label.name + ".files")
+    ctx.actions.run(
+        executable = ctx.executable._extract,
+        inputs = [ctx.file.archive],
+        outputs = [root],
+        arguments = [ctx.file.archive.path, root.path],
+        mnemonic = "ExtractSulongSDK",
+    )
+    return [DefaultInfo(files = depset([root]))]
+
+sulong_fixture_sdk = rule(
+    implementation = _fixture_sdk_impl,
+    attrs = {
+        "archive": attr.label(allow_single_file = True, mandatory = True),
+        "_extract": attr.label(default = Label("//graal:extract_fixture_sdk"), cfg = "exec", executable = True),
+    },
+)
