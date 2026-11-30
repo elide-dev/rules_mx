@@ -1527,7 +1527,7 @@ def truffle_distribution_layouts(directory, suite):
         "nfi-native": [(":nfi-native", "{basename}")],
     }
     rules = [
-        'load("@rules_mx//graal:layout.bzl", "mx_archive_layout", "static_archive")',
+        'load("@rules_mx//graal:layout.bzl", "libffi_layout", "mx_archive_layout", "static_archive")',
         'static_archive(name = "libffi_archive", library = "@graal_libffi//:libffi")',
     ]
     platforms = suite["distributions"]["TRUFFLE_NFI_NATIVE"]["platforms"]
@@ -1590,8 +1590,9 @@ def truffle_distribution_layouts(directory, suite):
             members.setdefault(label, []).append(destination)
         members = {label: "\n".join(paths) for label, paths in members.items()}
         format = dist.get("type", "tar" if dist.get("native") else "jar")
+        layout_rule = "libffi_layout" if name == "LIBFFI_DIST" else "mx_archive_layout"
         rules.append(
-            f'mx_archive_layout(name = "{name}", format = "{format}", members = {json.dumps(members)}'
+            f'{layout_rule}(name = "{name}", format = "{format}", members = {json.dumps(members)}'
             f'{options}, visibility = ["//visibility:public"])'
         )
     inventory = sorted(":" + name for name in suite["distributions"])

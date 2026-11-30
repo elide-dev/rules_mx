@@ -5,15 +5,11 @@
 load("@rules_cc//cc:defs.bzl", "cc_toolchain")
 load("@rules_cc//cc/private/toolchain:unix_cc_toolchain_config.bzl", "cc_toolchain_config")
 load(":sdk_files.bzl", "SDK_FILES")
+load(":target.bzl", "TRIPLE")
 
 package(default_visibility = ["//visibility:public"])
 
-TRIPLES = [f[len("bin/"):-len(".cfg")] for f in glob(["bin/*.cfg"])]
-
-DARWIN = "arm64-apple-darwin" in TRIPLES
-
-# The host triple: gnu on Linux (musl serves --libc=musl images), darwin on macOS.
-TRIPLE = "arm64-apple-darwin" if DARWIN else [t for t in TRIPLES if t.endswith("-linux-gnu")][0]
+DARWIN = TRIPLE.endswith("-darwin")
 
 # Keep the SDK for building LLVM itself (libLLVM*.a, clang-tidy, Rust, etc.)
 # out of compile and link action keys. The driver reads its triple's cfg.
@@ -62,7 +58,7 @@ filegroup(
 
 cc_toolchain_config(
     name = "config",
-    abi_libc_version = "darwin" if DARWIN else "glibc_2.34",
+    abi_libc_version = "darwin" if DARWIN else "musl" if TRIPLE.endswith("-musl") else "glibc_2.34",
     abi_version = "clang",
     compile_flags = [
         "-fstack-protector",
@@ -107,7 +103,7 @@ cc_toolchain_config(
     ],
     opt_link_flags = [] if DARWIN else ["-Wl,--gc-sections"],
     supports_start_end_lib = not DARWIN,
-    target_libc = "macosx" if DARWIN else "glibc_2.34",
+    target_libc = "macosx" if DARWIN else "musl" if TRIPLE.endswith("-musl") else "glibc_2.34",
     target_system_name = TRIPLE,
     tool_paths = {
         "ar": "bin/llvm-libtool-darwin" if DARWIN else "bin/llvm-ar",

@@ -88,7 +88,7 @@ go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency 
 go_sdk.download(version = "1.25.6")
 
 llvm = use_extension("//tools/cc:extensions.bzl", "llvm")
-use_repo(llvm, "elide_toolchain_darwin_arm64", "elide_toolchain_linux_amd64", "elide_toolchain_linux_arm64")
+use_repo(llvm, "elide_toolchain_darwin_arm64", "elide_toolchain_linux_amd64", "elide_toolchain_linux_amd64_musl", "elide_toolchain_linux_arm64")
 
 register_toolchains(
     "//tools/cc:all",
