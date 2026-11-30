@@ -251,7 +251,7 @@ The hosted tests (`SVM_HOSTED_TESTS`, mx's `svm-invariants-tests` configuration)
 
 - The LLVM backend (`SVM_LLVM`) compiles against the shadowed LLVM and JavaCPP JARs that mx downloads by URL. `graal/svm_inputs.json` pins them for Linux AMD64, Linux AArch64 and macOS AArch64, and a module extension fetches each one only when a build needs it. mx names the modules of the platform-specific JARs for the host it runs on, so `SVM_LLVM` requires them through a `select()`. On Linux x86-64 and AArch64 the source-built launcher installs the tool declared by mx and sets `llvm.bin.dir` to the checksum-pinned Elide toolchain. `//graal:source_native_image_llvm_test` builds and runs an LLVM-backend executable on Linux RBE. Sulong IR fixture actions also use Elide’s `llvm-link`. The Graal LLVM redistribution, guest runtime sources, and shadowed LLVM Java binding are still separate inputs. [LLVM consolidation](https://github.com/elide-dev/toolchain/issues/55)
 - `SVM_GRAALVM_SUPPORT` packages the debug helpers, `SVM_HOSTED_NATIVE`, the reporter library, zstd-jni, the reachability metadata schema and the skills. On macOS AArch64 it also contains the pinned standalone `ld64.lld`.
-- `com.oracle.svm.native.jvm.windows` is compatible only with Windows targets. rules_mx pins no Windows Labs JDK, so building it also needs a Windows Labs JDK registered as `//tools:labs_runtime` for the JVM function fallbacks.
+- `com.oracle.svm.native.jvm.windows` is compatible only with Windows targets. The JVM function fallbacks use the pinned Windows x64 Labs JDK through `//tools:labs_runtime`.
 
 ## Assemble GraalVM
 
@@ -260,11 +260,18 @@ bazelisk build --config=source-native-image //graal/vm:graalvm_ce //graal/vm:rel
 bazelisk test --config=source-native-image //graal/vm:release_test
 ```
 
-`//graal/vm:graalvm_ce` is the GraalVM home directory and `//graal/vm:release` is its `.tar.gz`. The selection matches Elide's release build: `mx --env ni-ce --dynamicimports=/web-image --components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm --native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent --non-rebuildable-images=lib:jvmcicompiler`, without the `substratevm-gcs` import and its `svmgc` component. `GRAALVM_CONFIG` in `tools/generate-graal` holds these arguments.
+`//graal/vm:graalvm_ce` builds the GraalVM home. `//graal/vm:release` produces the mx-named archive. For a versioned distribution, supply the release version and build the archive and its SHA-256 sidecar together.
+
+```sh
+bazelisk build -c opt --config=source-native-image \
+  --//graal/vm:release_version=25.6.0-elide.1 //graal/vm:release_files
+```
+
+`GRAALVM_CONFIG` in `tools/generate-graal` defines the mx components, imports and native images. It includes the WebImage backend and the `substratevm-gcs` suite from the pinned Labs OpenJDK sources.
 
 The generator asks mx for the final GraalVM layout distribution of that selection with `mx bazel-graalvm`. Each layout entry becomes an input of the home: component JARs, extracted support layouts, links, `lib/jvm.cfg`, and the Native Image macros and bash launchers, whose contents come from mx's build tasks. `graalvm_jimage` links the jlinked JDK base from Labs JDK and the modules that mx selects, with mx's VM options, vendor version, synthesized targets of qualified exports, CDS archive and release metadata. The release file records the pinned source revision. `graalvm_jmod` adds libgraal to `jmods/java.base.jmod`. The Native Image launcher, libgraal and both agents are built with the source-built Native Image toolchain from the classpath, module path and arguments of mx's stage 1 macros, as mx builds them. That toolchain runs on Labs JDK rather than on mx's stage 1 GraalVM, so the images also receive the linked image's vendor version, and libgraal reads the compiler modules from the linked image. Add `-c opt` for the `-O2` images of an mx release build. As in a GraalVM home, the Native Image root installs the driver at `lib/graalvm/svm-driver.jar`, outside the builder module path, so images can put it on their own module path.
 
-The VM layout is computed for the host, so the generator exports it on Linux x86-64 and keeps the checked-in recipe elsewhere. Not yet assembled: the source ZIPs that mx installs beside the JARs, the sources of the linked modules in `lib/src.zip`, macOS, Linux AArch64 and Windows homes, the Shenandoah libraries from labs-openjdk, ThinLTO builds of the static C libraries, and Maven publication.
+The archive includes distribution source ZIPs, linked module sources in `lib/src.zip`, and the G1 and Shenandoah libraries. Linux opt builds carry ThinLTO bitcode in the SVM static libraries. Linux x86-64 also packages separate musl archives for SVM and libffi. The VM assembly tracker covers the other release platforms and publication. [Release parity](https://github.com/elide-dev/rules_mx/issues/78)
 
 ## Select the Graal source
 
