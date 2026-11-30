@@ -44,7 +44,11 @@ LAUNCHERS = {
 
 def main(config):
     fetch_source = runpy.run_path(str(ROOT / "tools/generate-graal"))["fetch_source"]
-    with tempfile.TemporaryDirectory() as temp:
+    # The Linux sandbox mounts a private /tmp. Live repository symlinks must
+    # resolve to the same checkout on both sides of that mount.
+    work_root = ROOT / ".graal-dev"
+    work_root.mkdir(exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=work_root) as temp:
         workspace = Path(temp)
         for name, manifest in ARCHIVES.items():
             download = workspace / ("download-" + name)
