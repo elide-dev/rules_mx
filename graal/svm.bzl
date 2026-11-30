@@ -259,8 +259,12 @@ def svm_native_projects(projects):
     for short, options in projects.items():
         name = "com.oracle.svm.native." + short
         root = _source_root(short)
-        sources = native.glob([root + "/src/**/*.c", root + "/src/**/*.cpp"], allow_empty = True)
-        headers = native.glob([root + "/src/**/*.h", root + "/src/**/*.hpp", root + "/include/*.h"], allow_empty = True)
+        if "external_sources" in options:
+            sources = [options["external_sources"]]
+            headers = []
+        else:
+            sources = native.glob([root + "/src/**/*.c", root + "/src/**/*.cpp"], allow_empty = True)
+            headers = native.glob([root + "/src/**/*.h", root + "/src/**/*.hpp", root + "/include/*.h"], allow_empty = True)
         if not sources:
             fail("No sources for " + name)
         supported = [os for os, key in systems if key in options["cflags"]]
@@ -276,6 +280,8 @@ def svm_native_projects(projects):
             # The pinned Mach-O linker cannot synthesize Clang's Objective-C call stubs.
             copts += ["-fno-objc-msgsend-class-selector-stubs", "-fno-objc-msgsend-selector-stubs"]
         deps = [":svm-labs-jni"] if options["jni"] else []
+        if "external_headers" in options:
+            deps.append(options["external_headers"])
         if short == "reporterchelper":
             for os, suffix in [(linux, ".so"), (macos, ".dylib")]:
                 cc_binary(
