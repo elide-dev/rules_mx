@@ -23,6 +23,39 @@ static_archive = rule(
     attrs = {"library": attr.label(mandatory = True, providers = [CcInfo])},
 )
 
+def _musl_platform_impl(_settings, _attr):
+    return {"//command_line_option:platforms": str(Label("//tools/cc:linux_amd64_musl"))}
+
+_musl_platform = transition(
+    implementation = _musl_platform_impl,
+    inputs = [],
+    outputs = ["//command_line_option:platforms"],
+)
+
+def _musl_file_impl(ctx):
+    return [DefaultInfo(files = ctx.attr.source[0].files)]
+
+_musl_file = rule(
+    implementation = _musl_file_impl,
+    attrs = {
+        "source": attr.label(mandatory = True, cfg = _musl_platform),
+        "_allowlist_function_transition": attr.label(default = "@bazel_tools//tools/allowlists/function_transition_allowlist"),
+    },
+)
+
+def musl_members(name, members):
+    """Build a second copy of each member with the Linux amd64 musl toolchain."""
+    result = {}
+    for label, path in members.items():
+        target = name + ".musl." + label.split(":")[-1]
+        _musl_file(name = target, source = label, tags = ["manual"])
+        result[":" + target] = path
+    return result
+
+def libffi_layout(name, members, **kwargs):
+    musl = musl_members(name, {label: path.replace("{target}", "linux-amd64/musl") for label, path in members.items()})
+    mx_archive_layout(name = name, members = select({":layout.linux-amd64": members | musl, "//conditions:default": members}), **kwargs)
+
 MxArchiveLayoutInfo = _MxArchiveLayoutInfo
 
 def _add_entry(entries, path, file):
