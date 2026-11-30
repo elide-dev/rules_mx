@@ -85,6 +85,7 @@ def mx_native_image_library(name, output, image_args, classpath = [], modulepath
         modulepath,
         data = data,
         shared_library = True,
+        emit_cc_info = False,
         layers = layers,
         visibility = visibility,
         target_compatible_with = select({
