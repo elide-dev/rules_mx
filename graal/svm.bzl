@@ -254,6 +254,7 @@ def svm_native_projects(projects):
     )
 
     _labs_jni(name = "svm-labs-jni", os = select({linux: "linux", macos: "darwin", windows: "win32"}))
+    native.config_setting(name = "svm.linux-opt", constraint_values = [linux], values = {"compilation_mode": "opt"})
     archive_paths = {}
     for short, options in projects.items():
         name = "com.oracle.svm.native." + short
@@ -269,6 +270,8 @@ def svm_native_projects(projects):
             for os, key in systems
             if key in options["cflags"]
         } | ({} if len(supported) == len(systems) else {"//conditions:default": []}))
+        if options.get("thinlto", False):
+            copts += select({":svm.linux-opt": ["-flto=thin", "-ffat-lto-objects"], "//conditions:default": []})
         if short == "darwin":
             # The pinned Mach-O linker cannot synthesize Clang's Objective-C call stubs.
             copts += ["-fno-objc-msgsend-class-selector-stubs", "-fno-objc-msgsend-selector-stubs"]
