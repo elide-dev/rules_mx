@@ -5,6 +5,8 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 load(":layout_info.bzl", "MxArchiveLayoutInfo")
 
 def _add_entry(entries, path, file):
+    if not path:
+        fail("Empty archive member path for " + file.path)
     if path in entries:
         fail("Duplicate archive member: " + path)
     entries[path] = file
@@ -26,7 +28,7 @@ def _layout_impl(ctx):
             fail("Set --//graal/vm:release_version to the Elide release version, e.g. 25.6.0-elide.1")
         release_prefix = "%s-%s-%s" % (ctx.attr.release_product, version, ctx.attr.release_platform)
     if release_prefix:
-        output = ctx.actions.declare_file(release_prefix + ".tar.gz")
+        output = ctx.actions.declare_file(release_prefix + (".zip" if ctx.attr.format == "zip" else ".tar.gz"))
     else:
         output = ctx.actions.declare_directory(ctx.label.name + ".files") if directory else ctx.actions.declare_file(ctx.label.name.lower().replace("_", "-") + "." + ctx.attr.format)
     entries = {}
@@ -229,7 +231,7 @@ mx_archive_layout = rule(
         "file_list": attr.string_list(),
         "file_list_entry": attr.string(),
         "hash_entry": attr.string(),
-        "format": attr.string(mandatory = True, values = ["dir", "jar", "tar"]),
+        "format": attr.string(mandatory = True, values = ["dir", "jar", "tar", "zip"]),
         "target_prefix": attr.string(),
         "release_prefix": attr.string(),
         "macos_jdk_bundle": attr.label(allow_single_file = [".gz"]),

@@ -18,4 +18,7 @@ def main(root, native_archive, *args):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:])
+    args = sys.argv[1:]
+    if len(args) == 1 and args[0].startswith("--args-file="):
+        args = Path(args[0].split("=", 1)[1]).read_text().splitlines()
+    main(*args)

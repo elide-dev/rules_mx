@@ -58,7 +58,13 @@ def musl_members(name, members):
 
 def libffi_layout(name, members, **kwargs):
     musl = musl_members(name, {label: path.replace("{target}", "linux-amd64/musl") for label, path in members.items()})
-    mx_archive_layout(name = name, members = select({":layout.linux-amd64": members | musl, "//conditions:default": members}), **kwargs)
+    windows = dict(members)
+    windows[":libffi_archive"] = "{target}/ffi.lib"
+    mx_archive_layout(name = name, members = select({
+        ":layout.linux-amd64": members | musl,
+        "@rules_mx//tools/cc:profile_windows_amd64": windows,
+        "//conditions:default": members,
+    }), **kwargs)
 
 def mx_release_archive(name, install, prefix, **kwargs):
     """Package the resolved standalone for the target OS and architecture."""

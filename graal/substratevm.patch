@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7528 @@
+@@ -0,0 +1,7549 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -235,6 +235,11 @@ new file mode 100644
 +                "-fvisibility=hidden",
 +                "-D_FORTIFY_SOURCE=0",
 +            ],
++            "windows": [
++                "-Zi",
++                "-O2",
++                "-D_LITTLE_ENDIAN",
++            ],
 +        },
 +        "includes": [],
 +        "thinlto": True,
@@ -328,6 +333,11 @@ new file mode 100644
 +                "-Wall",
 +                "-Werror",
 +            ],
++            "windows": [
++                "-g",
++                "-O2",
++                "-Wall",
++            ],
 +        },
 +        "includes": [],
 +        "thinlto": False,
@@ -369,6 +379,14 @@ new file mode 100644
 +                "-DZSTD_STATIC_LINKING_ONLY",
 +                "-DZSTDLIB_VISIBILITY=",
 +                "-DZSTDERRORLIB_VISIBILITY=",
++            ],
++            "windows": [
++                "-O2",
++                "-DZSTD_DISABLE_ASM",
++                "-DZSTD_LEGACY_SUPPORT=0",
++                "-DZSTD_NO_TRACE",
++                "-DXXH_NAMESPACE=ZSTD_",
++                "-DZSTD_STATIC_LINKING_ONLY",
 +            ],
 +        },
 +        "includes": [],
@@ -433,12 +451,14 @@ new file mode 100644
 +        ":svm.darwin-aarch64": {"@graal_svm_llvm_lld_standalone_darwin_aarch64//:bin/ld64.lld": "bin/ld64.lld"},
 +        ":svm.linux-aarch64": {},
 +        ":svm.linux-amd64": {},
++        ":svm.windows-amd64": {},
 +        "//conditions:default": {},
 +    }),
 +    target_compatible_with = select({
 +        ":svm.darwin-aarch64": [],
 +        ":svm.linux-aarch64": [],
 +        ":svm.linux-amd64": [],
++        ":svm.windows-amd64": [],
 +        "//conditions:default": ["@platforms//:incompatible"],
 +    }),
 +    visibility = ["//visibility:public"],
@@ -7210,6 +7230,7 @@ new file mode 100644
 +            "requires com.oracle.svm.shadowed.org.bytedeco.javacpp.linux.x86_64",
 +            "requires com.oracle.svm.shadowed.org.bytedeco.llvm.linux.x86_64",
 +        ],
++        ":svm.windows-amd64": [],
 +        "//conditions:default": [],
 +    }),
 +    graal_services = True,

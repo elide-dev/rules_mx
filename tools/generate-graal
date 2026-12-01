@@ -74,6 +74,7 @@ SVM_INPUT_PLATFORMS = {
     "darwin_aarch64": ("darwin", "aarch64", "svm.darwin-aarch64"),
     "linux_aarch64": ("linux", "aarch64", "svm.linux-aarch64"),
     "linux_amd64": ("linux", "amd64", "svm.linux-amd64"),
+    "windows_amd64": ("windows", "amd64", "svm.windows-amd64"),
 }
 
 # Selections that only some Graal revisions use, mapped to the declaration they need.
@@ -1566,7 +1567,10 @@ def truffle_distribution_layouts(directory, suite):
                 )
         options = ""
         if any("{target}" in dest for _, dest in entries):
-            options += f", target_prefix = select({json.dumps(prefixes)})"
+            target_prefixes = prefixes
+            if name == "LIBFFI_DIST":
+                target_prefixes = prefixes | {"@rules_mx//tools/cc:profile_windows_amd64": "windows-amd64/default"}
+            options += f", target_prefix = select({json.dumps(target_prefixes)})"
         if name == "PMH_BENCHMARK_NATIVE":
             options += ", testonly = True"
         if name in (
@@ -1575,7 +1579,11 @@ def truffle_distribution_layouts(directory, suite):
             "TRUFFLE_NFI_NATIVE_GRAALVM_SUPPORT",
             "PMH_BENCHMARK_NATIVE",
         ):
-            options += ', target_compatible_with = select({"@platforms//os:linux": [], "@platforms//os:macos": [], "//conditions:default": ["@platforms//:incompatible"]})'
+            systems = {"@platforms//os:linux": [], "@platforms//os:macos": []}
+            if name == "LIBFFI_DIST":
+                systems["@rules_mx//tools/cc:profile_windows_amd64"] = []
+            systems["//conditions:default"] = ["@platforms//:incompatible"]
+            options += f", target_compatible_with = select({json.dumps(systems)})"
         members = {}
         for label, destination in entries:
             members.setdefault(label, []).append(destination)
@@ -1826,10 +1834,7 @@ def svm_native_rules(directory):
         }
         flags = {}
         includes = set()
-        # The Windows builds of the shared helpers are not migrated, so only the Windows-only
-        # libjvm replacement takes its Windows flags.
-        systems = ("windows",) if name == "jvm.windows" else ("linux", "darwin")
-        for system in systems:
+        for system in ("linux", "darwin", "windows"):
             target = options.get(system, options.get("<others>", {}))
             if "cflags" in target:
                 flags[system] = []
@@ -2172,6 +2177,7 @@ RELEASE_PLATFORMS = {
     ("Linux", "x86_64"): ("linux_amd64", "linux", "x86_64"),
     ("Linux", "aarch64"): ("linux_aarch64", "linux", "aarch64"),
     ("Darwin", "arm64"): ("darwin_aarch64", "macos", "aarch64"),
+    ("Windows", "AMD64"): ("windows_amd64", "windows", "x86_64"),
 }
 
 
@@ -2198,13 +2204,17 @@ def graalvm_rules(directory, stage):
 
 def resolve_graalvm_rules(directory, stage, host):
     suite = "mx.substratevm-gcs"
-    checkout = bazel_source("@labs_openjdk//:BUILD.bazel").parent
-    shutil.copytree(checkout / suite, stage.parent / "substratevm-gcs" / suite)
+    config = GRAALVM_CONFIG
+    if host[1] == "windows":
+        config = tuple(arg.removesuffix(",svmgc").removesuffix(",substratevm-gcs") for arg in config)
+    else:
+        checkout = bazel_source("@labs_openjdk//:BUILD.bazel").parent
+        shutil.copytree(checkout / suite, stage.parent / "substratevm-gcs" / suite)
     recipe_path = stage / "graalvm.json"
     subprocess.run(
         [
             *bazel_command("run"), "--config=labsjdk", "//:mx", "--",
-            "-p", str(directory), *GRAALVM_CONFIG,
+            "-p", str(directory), *config,
             "bazel-graalvm", "--output", str(recipe_path),
         ],
         cwd=ROOT,
@@ -2258,7 +2268,7 @@ def render_graalvm_rules(recipe, host):
             graalvm_version=jimage["graalvm_version"],
             provenance="//:mx-source.json",
             suites=[s for s in jimage["suites"] if s != "substratevm-gcs"],
-            suite_provenance={"@rules_mx//labs_openjdk:source.json": "substratevm-gcs"},
+            suite_provenance={"@rules_mx//labs_openjdk:source.json": "substratevm-gcs"} if "substratevm-gcs" in jimage["suites"] else {},
             platform=platform_name,
             target_compatible_with=constraints,
         ),
@@ -2302,7 +2312,7 @@ def render_graalvm_rules(recipe, host):
             rules.append(rule(
                 "mx_native_image_library",
                 name=name,
-                output=image["output"].removeprefix("lib").removesuffix(".so").removesuffix(".dylib"),
+                output=image["output"].removeprefix("lib").removesuffix(".so").removesuffix(".dylib").removesuffix(".dll"),
                 image_args=flags,
                 **paths,
                 visibility=["//visibility:public"],
@@ -2312,7 +2322,7 @@ def render_graalvm_rules(recipe, host):
                 "mx_native_image_executable",
                 name=name,
                 main_class=image["main_class"],
-                output=image["output"],
+                output=image["output"].removesuffix(".exe"),
                 image_args=flags,
                 **paths,
                 visibility=["//visibility:public"],
@@ -2337,7 +2347,10 @@ def render_graalvm_rules(recipe, host):
         elif "jmod" in entry:
             members.setdefault(target(entry["jmod"]), []).append(path)
         elif "extract" in entry:
-            imports.setdefault(label(entry["extract"]), []).append(entry.get("member", "") + "=" + path)
+            member = entry.get("member", "")
+            if member and not path:
+                path = member.rsplit("/", 1)[-1]
+            imports.setdefault(label(entry["extract"]), []).append(member + "=" + path)
         elif "link" in entry:
             links[path] = entry["link"]
         elif "literal" in entry:

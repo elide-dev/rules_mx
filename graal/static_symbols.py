@@ -18,6 +18,8 @@ SVM_JVM = ("JNI_CreateJavaVM", "JNI_GetCreatedJavaVMs", "JNI_GetDefaultJavaVMIni
 
 def library_name(path):
     name = Path(path).name
+    if name.lower().endswith((".lib", ".dll")):
+        return name[:-4]
     name = name.removeprefix("lib")
     for suffix in (".a", ".so", ".dylib"):
         name = name.removesuffix(suffix)
@@ -47,7 +49,7 @@ def needed(objdump, dynamic):
     ).stdout
     elf = re.findall(r"(?m)^\s*NEEDED\s+(\S+)", headers)
     macho = re.findall(r"(?m)^\s*name\s+(\S+)\s+\(offset", headers)
-    return {library_name(entry) for entry in elf + macho}
+    return {library_name(entry) for entry in elf + macho + re.findall(r"(?im)^\s*DLL Name:\s*(\S+)", headers)}
 
 
 def write(path, dependencies, names):
@@ -75,6 +77,9 @@ def main():
     if args.svm_jvm:
         archive, output = args.svm_jvm
         found = symbols(args.nm, archive, JNI + ("JVM_", "jio_"), args.darwin)
+        if archive.lower().endswith(".lib"):
+            found.remove("JVM_FindClassFromBootLoader_default")
+            found.add("JVM_FindClassFromBootLoader")
         write(output, (), found | set(SVM_JVM))
     available = {library_name(a) for a, _ in args.jdk}
     if args.jdk_jvm:
@@ -85,13 +90,16 @@ def main():
         found = symbols(args.nm, archive, prefixes, args.darwin)
         if name == "java":
             found |= {"jio_fprintf", "jio_snprintf"}
-        suffix = ".dylib" if args.darwin else ".so"
+        windows = archive.lower().endswith(".lib")
+        if windows and name == "java":
+            found.update(("getPrefixed", "handleLseek", "handleRead"))
+        filename = name + ".dll" if windows else "lib" + name + (".dylib" if args.darwin else ".so")
         home = Path(args.java_home)
         dynamic = next(
             (
-                home / d / f"lib{name}{suffix}"
+                home / d / filename
                 for d in ("lib", "lib/server", "bin", "bin/server")
-                if (home / d / f"lib{name}{suffix}").is_file()
+                if (home / d / filename).is_file()
             ),
             None,
         )
@@ -100,7 +108,11 @@ def main():
                 raise SystemExit(f"{archive} exports JNI symbols but has no dynamic library")
             dependencies = set()
         else:
-            dependencies = (needed(args.objdump, dynamic) & available) - {name}
+            imports = needed(args.objdump, dynamic)
+            if windows or args.darwin:
+                keys = {item.lower() for item in imports}
+                imports = {item for item in available if item.lower() in keys}
+            dependencies = (imports & available) - {name}
         write(output, dependencies, found)
 
 

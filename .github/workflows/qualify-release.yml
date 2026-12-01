@@ -11,6 +11,11 @@ permissions:
   contents: read
 
 jobs:
+  windows:
+    uses: ./.github/workflows/windows-release.yml
+    with:
+      version: ${{ inputs.version }}
+
   ce:
     strategy:
       fail-fast: false
@@ -166,13 +171,13 @@ jobs:
           if-no-files-found: warn
 
   verify-download:
-    needs: ce
+    needs: [ce, windows]
     if: always()
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        platform: [linux-amd64, linux-aarch64, macos-aarch64]
+        platform: [linux-amd64, linux-aarch64, macos-aarch64, windows-amd64]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
       - uses: actions/download-artifact@v4
@@ -202,7 +207,7 @@ jobs:
           if-no-files-found: error
 
   aggregate:
-    needs: [ce, verify-download]
+    needs: [ce, windows, verify-download]
     if: always()
     runs-on: ubuntu-latest
     steps:

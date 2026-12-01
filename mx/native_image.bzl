@@ -72,9 +72,9 @@ _image_artifacts = rule(
 
 def mx_native_image_library(name, output, image_args, classpath = [], modulepath = [], data = [], platform_image_args = {}, output_directory = False, visibility = None, layers = []):
     """Build a Truffle language shared library with its JNI invocation API."""
-    binary = select({"@platforms//os:macos": "lib" + output + ".dylib", "//conditions:default": "lib" + output + ".so"})
+    binary = select({"@platforms//os:windows": output + ".dll", "@platforms//os:macos": "lib" + output + ".dylib", "//conditions:default": "lib" + output + ".so"})
     if platform_image_args:
-        image_args = image_args + select({"@platforms//os:macos": platform_image_args["darwin"], "@platforms//os:linux": platform_image_args["linux"]})
+        image_args = image_args + select({"@platforms//os:macos": platform_image_args["darwin"], "@platforms//os:linux": platform_image_args["linux"], "@platforms//os:windows": platform_image_args.get("windows", [])})
     if output_directory:
         _image_artifacts(name = name, image = ":" + name + ".image", filename = binary, visibility = visibility)
     _mx_image(
@@ -92,6 +92,7 @@ def mx_native_image_library(name, output, image_args, classpath = [], modulepath
         target_compatible_with = select({
             "@platforms//os:linux": [],
             "@platforms//os:macos": [],
+            "@platforms//os:windows": [] if not platform_image_args or "windows" in platform_image_args else ["@platforms//:incompatible"],
             "//conditions:default": ["@platforms//:incompatible"],
         }),
         **({"output_directory": True} if output_directory else {})

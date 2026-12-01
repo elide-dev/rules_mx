@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9450 @@
+@@ -0,0 +1,9452 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
@@ -1299,6 +1299,7 @@ new file mode 100644
 +    target_compatible_with = select({
 +        "@platforms//os:linux": [],
 +        "@platforms//os:macos": [],
++        "@rules_mx//tools/cc:profile_windows_amd64": [],
 +        "//conditions:default": ["@platforms//:incompatible"],
 +    }),
 +    target_prefix = select({
@@ -1306,6 +1307,7 @@ new file mode 100644
 +        ":layout.linux-aarch64": "linux-aarch64/glibc",
 +        ":layout.darwin-amd64": "darwin-amd64/default",
 +        ":layout.darwin-aarch64": "darwin-aarch64/default",
++        "@rules_mx//tools/cc:profile_windows_amd64": "windows-amd64/default",
 +    }),
 +    visibility = ["//visibility:public"],
 +)

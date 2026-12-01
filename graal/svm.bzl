@@ -115,7 +115,7 @@ svm_jvm_symbols = rule(
     implementation = _svm_jvm_symbols_impl,
     doc = "The static library symbol manifest of the SubstrateVM libjvm replacement.",
     attrs = {
-        "archive": attr.label(mandatory = True, allow_single_file = [".a"]),
+        "archive": attr.label(mandatory = True, allow_single_file = [".a", ".lib"]),
         "darwin": attr.bool(),
         "_nm": attr.label(default = Label("//tools/cc:llvm_nm"), cfg = "exec", allow_single_file = True),
         "_generator": attr.label(default = Label("//graal:static_symbols"), cfg = "exec", executable = True),
@@ -126,7 +126,7 @@ def _jdk_static_archives(runtime, platform, libc = None):
     root = runtime.java_home + "/lib/static/" + platform + "/"
     if platform.startswith("linux-"):
         root += (libc or "glibc") + "/"
-    return [f for f in runtime.files.to_list() if f.path.startswith(root) and f.extension == "a"]
+    return [f for f in runtime.files.to_list() if f.path.startswith(root) and f.extension == ("lib" if platform.startswith("windows-") else "a")]
 
 def _jdk_static_symbols(ctx, runtime, platform, libc = None):
     """Declares symbol manifests next to the Labs JDK's static archives, keyed by java.home path."""
@@ -134,9 +134,9 @@ def _jdk_static_symbols(ctx, runtime, platform, libc = None):
     if platform.startswith("linux-"):
         root += (libc or "glibc") + "/"
     home = runtime.java_home + "/"
-    archives = [f for f in runtime.files.to_list() if f.path.startswith(home + root) and f.extension == "a"]
-    jvm = [f for f in archives if f.basename == "libjvm.a"]
-    archives = [f for f in archives if f.basename != "libjvm.a"]
+    archives = [f for f in runtime.files.to_list() if f.path.startswith(home + root) and f.extension == ("lib" if platform.startswith("windows-") else "a")]
+    jvm = [f for f in archives if f.basename in ("libjvm.a", "jvm.lib")]
+    archives = [f for f in archives if f.basename not in ("libjvm.a", "jvm.lib")]
     if not archives:
         fail("The Labs JDK must provide static archives at " + root)
     args = ctx.actions.args()
@@ -153,7 +153,7 @@ def _jdk_static_symbols(ctx, runtime, platform, libc = None):
         output = ctx.actions.declare_file(ctx.label.name + ".jdk_symbols/" + relative + ".symbols")
         args.add_all("--jdk", [archive, output])
         manifests[relative + ".symbols"] = output
-    dynamic = [f for f in runtime.files.to_list() if f.extension in ("so", "dylib")]
+    dynamic = [f for f in runtime.files.to_list() if f.extension in ("so", "dylib", "dll")]
     ctx.actions.run(
         executable = ctx.executable._static_symbols,
         arguments = [args],
@@ -182,7 +182,7 @@ def _jdk_static_libraries_impl(ctx):
             entries[relative.removeprefix("lib/")] = manifest
         for archive in _jdk_static_archives(runtime, platform, libc):
             # Native Image supplies libjvm; mx excludes the JDK's archive from the layout.
-            if archive.basename != "libjvm.a":
+            if archive.basename not in ("libjvm.a", "jvm.lib"):
                 entries[archive.path.removeprefix(home + "lib/")] = archive
     return [
         DefaultInfo(files = depset(entries.values())),
@@ -235,14 +235,12 @@ def svm_native_projects(projects):
         ("darwin-aarch64", macos, "aarch64"),
         ("linux-aarch64", linux, "aarch64"),
         ("linux-amd64", linux, "x86_64"),
+        ("windows-amd64", windows, "x86_64"),
     ]:
         setting = "svm." + name
         native.config_setting(name = setting, constraint_values = [os, "@platforms//cpu:" + cpu])
         platform[":" + setting] = name
 
-    # Only the Windows libjvm replacement uses this setting. rules_mx pins no Windows Labs
-    # JDK, so the fallbacks for Windows need one registered as //tools:labs_runtime.
-    native.config_setting(name = "svm.windows-amd64", constraint_values = [windows, "@platforms//cpu:x86_64"])
     svm_jvm_fallbacks(
         name = "svm-jvmfuncs-fallback-builder",
         implementation = select({
@@ -250,7 +248,7 @@ def svm_native_projects(projects):
             "//conditions:default": _source_root("jvm.posix") + "/src/JvmFuncs.c",
         }),
         metadata = "mx.substratevm/mx_substratevm.py",
-        platform = select(platform | {":svm.windows-amd64": "windows-amd64"}),
+        platform = select(platform),
     )
 
     _labs_jni(name = "svm-labs-jni", os = select({linux: "linux", macos: "darwin", windows: "win32"}))
@@ -269,11 +267,13 @@ def svm_native_projects(projects):
             fail("No sources for " + name)
         supported = [os for os, key in systems if key in options["cflags"]]
         compatible = select({os: [] for os in supported} | {"//conditions:default": ["@platforms//:incompatible"]})
-        copts = select({
-            os: options["cflags"][key]
-            for os, key in systems
-            if key in options["cflags"]
-        } | ({} if len(supported) == len(systems) else {"//conditions:default": []}))
+        platform_copts = {os: options["cflags"][key] for os, key in systems if key in options["cflags"]}
+        if windows in platform_copts:
+            # Embed debug info in each object so parallel CL actions do not share vc140.pdb.
+            platform_copts[windows] = ["/Z7" if flag in ("-Zi", "/Zi") else flag for flag in platform_copts[windows]]
+        if len(supported) != len(systems):
+            platform_copts["//conditions:default"] = []
+        copts = select(platform_copts)
         if options.get("thinlto", False):
             copts += select({":svm.linux-opt": ["-flto=thin", "-ffat-lto-objects"], "//conditions:default": []})
         if short == "darwin":
@@ -283,9 +283,9 @@ def svm_native_projects(projects):
         if "external_headers" in options:
             deps.append(options["external_headers"])
         if short == "reporterchelper":
-            for os, suffix in [(linux, ".so"), (macos, ".dylib")]:
+            for os, filename in [(linux, "libreporterchelper.so"), (macos, "libreporterchelper.dylib"), (windows, "reporterchelper.dll")]:
                 cc_binary(
-                    name = "lib" + options["deliverable"] + suffix,
+                    name = filename,
                     srcs = sources,
                     copts = copts,
                     linkshared = True,
@@ -295,7 +295,7 @@ def svm_native_projects(projects):
                 )
             native.alias(
                 name = name,
-                actual = select({linux: ":libreporterchelper.so", macos: ":libreporterchelper.dylib"}),
+                actual = select({linux: ":libreporterchelper.so", macos: ":libreporterchelper.dylib", windows: ":reporterchelper.dll"}),
                 target_compatible_with = compatible,
                 visibility = ["//visibility:public"],
             )
@@ -328,20 +328,20 @@ def svm_native_projects(projects):
     # Native Image reads a symbol manifest next to the libjvm replacement.
     svm_jvm_symbols(
         name = "libjvm.a.symbols",
-        archive = archive_paths["jvm.posix"][0],
+        archive = select({windows: archive_paths["jvm.windows"][0], "//conditions:default": archive_paths["jvm.posix"][0]}),
         darwin = select({macos: True, "//conditions:default": False}),
     )
     members = {}
     for setting, target in platform.items():
         glibc = target.startswith("linux-")
         prefix = target + ("/glibc/" if glibc else "/")
-        selected = ["libchelper", "jvm.posix", "libcontainer" if glibc else "darwin"]
+        selected = ["libchelper", "jvm.windows"] if target == "windows-amd64" else ["libchelper", "jvm.posix", "libcontainer" if glibc else "darwin"]
         if "libzstd" in projects:
             selected.append("libzstd")
         members[setting] = common_headers | {
-            archive_paths[short][0]: prefix + archive_paths[short][1]
+            archive_paths[short][0]: prefix + (projects[short]["deliverable"] + ".lib" if target == "windows-amd64" else archive_paths[short][1])
             for short in selected
-        } | {":libjvm.a.symbols": prefix + archive_paths["jvm.posix"][1] + ".symbols"}
+        } | {":libjvm.a.symbols": prefix + ("jvm.lib.symbols" if target == "windows-amd64" else "libjvm.a.symbols")}
         if target == "linux-amd64":
             musl = {label: path.replace("/glibc/", "/musl/") for label, path in members[setting].items() if "/glibc/" in path}
             members[setting].update(musl_members("svm", musl))
@@ -391,7 +391,8 @@ def _runfile(ctx, artifact):
 def _native_image_root_impl(ctx):
     runtime = ctx.attr._jdk[java_common.JavaRuntimeInfo]
     cc = find_cc_toolchain(ctx)
-    [compiler] = [f for f in cc.all_files.to_list() if f.path == cc.compiler_executable]
+    compilers = [f for f in cc.all_files.to_list() if f.path == cc.compiler_executable]
+    compiler = _runfile(ctx, compilers[0]) if compilers else cc.compiler_executable
     driver = ctx.attr.driver
     jar_paths = {
         "GRAAL.jar": "lib/jvmci/graal.jar",
@@ -447,6 +448,8 @@ def _native_image_root_impl(ctx):
 
     root = ctx.actions.declare_directory(ctx.label.name + ".distribution")
     args = ctx.actions.args()
+    args.set_param_file_format("multiline")
+    args.use_param_file("--args-file=%s")
     args.add(root.path)
     args.add(ctx.file.native_archive)
     for path in sorted(entries):
@@ -468,7 +471,7 @@ def _native_image_root_impl(ctx):
         output = ctx.outputs.out,
         substitutions = {
             "{SVM_ROOT}": repr(_runfile(ctx, root)),
-            "{CC}": repr(_runfile(ctx, compiler)),
+            "{CC}": repr(compiler),
             "{LLVM_CONFIG}": repr(llvm_config),
         },
     )
@@ -551,13 +554,13 @@ def svm_launcher(name, builder_libs = {}, component_jars = {}, component_layouts
             Label("//graal:hamcrest"): "junit/hamcrest.jar",
         },
         native_archive = ":SVM_HOSTED_NATIVE",
-        platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]}),
+        platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64", "svm.windows-amd64"]}),
         visibility = ["//visibility:public"],
     )
     # mx registers this distribution dynamically from the base JDK's lib/static directory.
     svm_jdk_static_libraries(
         name = "SVM_STATIC_LIBRARIES_SUPPORT",
-        platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]}),
+        platform = select({":" + setting: setting.removeprefix("svm.") for setting in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64", "svm.windows-amd64"]}),
         visibility = ["//visibility:public"],
     )
     py_binary(
@@ -635,5 +638,5 @@ def svm_native_unittest(name, tests, deps, build_args = [], default_group = Fals
             data = [":native-image.root", ":%s.inputs" % name, Label("//graal:svm_native_unittest_legacy.json")],
             size = size,
             tags = target_tags,
-            target_compatible_with = select({":" + s: [] for s in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64"]} | {"//conditions:default": ["@platforms//:incompatible"]}),
+            target_compatible_with = select({":" + s: [] for s in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64", "svm.windows-amd64"]} | {"//conditions:default": ["@platforms//:incompatible"]}),
         )
