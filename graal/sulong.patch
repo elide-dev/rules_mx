@@ -2,7 +2,7 @@ diff --git a/sulong/BUILD.bazel b/sulong/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sulong/BUILD.bazel
-@@ -0,0 +1,6641 @@
+@@ -0,0 +1,6643 @@
 +load("@rules_mx//graal:layout.bzl", "mx_os_layout")
 +load("@rules_mx//graal:sulong_fixture_check.bzl", "sulong_fixture_check")
 +load("@rules_mx//mx:bitcode.bzl", "mx_bitcode_suite")
@@ -733,6 +733,7 @@ new file mode 100644
 +        "//sulong/tests/com.oracle.truffle.llvm.tests.internal/src/com/oracle/truffle/llvm/tests/internal/types:com.oracle.truffle.llvm.tests.internal.srcs",
 +        "//sulong/tests/com.oracle.truffle.llvm.tests.internal/src/com/oracle/truffle/llvm/tests/internal/types/floating:com.oracle.truffle.llvm.tests.internal.srcs",
 +    ],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -1521,6 +1522,7 @@ new file mode 100644
 +    name = "com.oracle.truffle.llvm.tests.llirtestgen",
 +    testonly = True,
 +    srcs = ["//sulong/tests/com.oracle.truffle.llvm.tests.llirtestgen/src/com/oracle/truffle/llvm/tests/llirtestgen:com.oracle.truffle.llvm.tests.llirtestgen.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -9287,13 +9289,14 @@ diff --git a/sulong/projects/com.oracle.truffle.llvm.tools/src/com/oracle/truffl
 new file mode 100644
 --- /dev/null
 +++ b/sulong/projects/com.oracle.truffle.llvm.tools/src/com/oracle/truffle/llvm/tools/BUILD.bazel
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,26 @@
 +load("@rules_java//java:defs.bzl", "java_binary")
 +load("@rules_mx//mx:java.bzl", "elide_java_library")
 +
 +elide_java_library(
 +    name = "tools",
 +    srcs = ["ExtractBitcode.java"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
