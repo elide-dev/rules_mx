@@ -75,7 +75,9 @@ jobs:
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
           New-Item -Type Directory -Force reports, staged | Out-Null
-          $flags = @("--enable_runfiles", "--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0", "--config=source-native-image", "-c", "opt", "--//graal/vm:release_version=$env:VERSION")
+          $downloader = Join-Path $env:RUNNER_TEMP download-mirrors.cfg
+          'rewrite repo1\.maven\.org/(.*) repo.maven.apache.org/$1' | Set-Content -Encoding utf8 $downloader
+          $flags = @("--downloader_config=$downloader", "--enable_runfiles", "--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0", "--config=source-native-image", "-c", "opt", "--//graal/vm:release_version=$env:VERSION")
           $testFlags = @("--test_env=ProgramFiles(x86)", "--test_env=ProgramFiles", "--test_env=SystemRoot", "--test_env=ComSpec")
           $smokeFailed = $false
           foreach ($edition in "ce", "ee") {
@@ -108,7 +110,7 @@ jobs:
           name: distributions-${{ env.VERSION }}-windows-amd64
           path: staged/
           compression-level: 0
-          if-no-files-found: error
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:

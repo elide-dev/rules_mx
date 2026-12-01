@@ -4,6 +4,9 @@ build --features=-macos_minimum_os
 build --host_features=-macos_minimum_os
 common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+# Embed MSVC debug info in each object instead of sharing the default vc140.pdb.
+build:windows --copt=/Z7
+build:windows --host_copt=/Z7
 # JVM-only workspaces do not consume a host Android SDK.
 common --repo_env=ANDROID_HOME=
 
