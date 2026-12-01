@@ -9,6 +9,7 @@ JUNIT_SUPPORT helper. Each group becomes one `svmjunit` image, which then runs i
 classes with `--run-explicit`.
 """
 
+import base64
 import json
 import os
 from pathlib import Path
@@ -16,56 +17,8 @@ import shlex
 import subprocess
 import sys
 
-# The test features, providers and exports that mx_substratevm adds when the native unit
-# tests include the SubstrateVM test suite (_native_unittest_features and
-# _compute_native_unittest_args).
-SVM_TEST_FEATURES = (
-    "com.oracle.svm.test.junit.nativeimage.ImageInfoTest$TestFeature",
-    "com.oracle.svm.test.junit.nativeimage.services.ServiceLoaderTest$TestFeature",
-    "com.oracle.svm.test.junit.nativeimage.services.SecurityServiceTest$TestFeature",
-    "com.oracle.svm.test.junit.nativeimage.ReflectionRegistrationTest$TestFeature",
-    "com.oracle.svm.test.junit.nativeimage.foreign.ForeignTests$TestFeature",
-    "com.oracle.svm.test.junit.nativeimage.BootstrapMethodTest$TestFeature",
-)
-SVM_TEST_OPTIONS = (
-    "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk=ALL-UNNAMED",
-    "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.libjvm=ALL-UNNAMED",
-    "--add-exports=org.graalvm.nativeimage.builder/com.oracle.svm.core.properties=ALL-UNNAMED",
-    "--add-opens=org.graalvm.nativeimage.builder/com.oracle.svm.core.jdk=ALL-UNNAMED",
-    "-H:AdditionalSecurityProviders=com.oracle.svm.test.junit.nativeimage.services.SecurityServiceTest$NoOpProvider,sun.security.pkcs11.SunPKCS11",
-    "-H:AdditionalSecurityServiceTypes=com.oracle.svm.test.junit.nativeimage.services.SecurityServiceTest$JCACompliantNoOpService",
-)
-# IMAGE_ASSERTION_FLAGS, which the mx gate uses for its native unit tests.
-IMAGE_ASSERTIONS = ("-H:+VerifyGraalGraphs", "-H:+VerifyPhases")
-
-
 def experimental(options):
     return ["-H:+UnlockExperimentalVMOptions", *options, "-H:-UnlockExperimentalVMOptions"]
-
-
-def write_services(root, service, implementations):
-    directory = root / "META-INF/native-image-resource-test" / service
-    directory.mkdir(parents=True, exist_ok=True)
-    for name in implementations:
-        (directory / name).write_text(name + "\n")
-
-
-def resource_entries(work):
-    """The extra classpath entries that _compute_native_unittest_args creates."""
-    entry = work / "cpEntryDir"
-    for index in range(4):
-        conditional = entry / "resourcesFromDir" / f"cond-resource{index}.txt"
-        simple = entry / "simpleDir" / f"simple-resource{index}.txt"
-        for path, text in ((conditional, "Conditional file"), (simple, "Simple file")):
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(f"{text}{index}\n")
-    first = work / "micronautStyleServicesA"
-    second = work / "micronautStyleServicesB"
-    write_services(first, "com.oracle.svm.test.ServiceA", ["com.oracle.svm.test.impl.ServiceAImpl1", "com.oracle.svm.test.impl.ServiceAImplShared"])
-    write_services(first, "com.oracle.svm.test.ServiceB", ["com.oracle.svm.test.impl.ServiceBImpl"])
-    write_services(second, "com.oracle.svm.test.ServiceA", ["com.oracle.svm.test.impl.ServiceAImpl2", "com.oracle.svm.test.impl.ServiceAImplShared"])
-    write_services(second, "com.oracle.svm.test.ServiceC", ["com.oracle.svm.test.impl.ServiceCImpl"])
-    return [entry, first, second]
 
 
 def split_arguments(args):
@@ -121,16 +74,30 @@ def main(launcher, manifest_path, *args):
         if skipped:
             print("Skipping classes with custom @NativeImageBuildArgs: " + " ".join(skipped), flush=True)
         groups = [group for group in groups if not group["buildArgs"]]
-    entries = resource_entries(work)
+    config = manifest.get("suite_config")
+    if config is None:
+        # Frozen snapshot for overlays produced before the suite exported its harness.
+        config = json.loads(Path(__file__).with_name("svm_native_unittest_legacy.json").read_text())
+    entries = []
+    for index, files in enumerate(config["resources"]):
+        root = work / f"resource-classpath-{index}"
+        root.mkdir()
+        for name, content in files.items():
+            relative = Path(name)
+            if relative.is_absolute() or ".." in relative.parts:
+                raise ValueError(f"Invalid fixture path {name}")
+            path = root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(base64.b64decode(content, validate=True))
+        entries.append(root)
+    classpath = os.pathsep.join(map(str, entries))
+    suite_args = [classpath if option == "{resource_classpath}" else option for option in config["arguments"]]
     build_args = [
         "-ea",
         "-esa",
         "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
         "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
-        "--features=" + ",".join(SVM_TEST_FEATURES),
-        *experimental(["-cp", os.pathsep.join(map(str, entries))]),
-        *experimental(SVM_TEST_OPTIONS),
-        *experimental(IMAGE_ASSERTIONS),
+        *suite_args,
         *extra_build_args,
     ]
     failures = []
