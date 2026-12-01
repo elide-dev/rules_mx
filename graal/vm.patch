@@ -1730,7 +1730,7 @@ new file mode 100644
 +        "//web-image:SVM_WASM_JIMFS": "lib/svm/tools/svm-wasm/builder/svm-wasm-jimfs.src.zip"
 +    },
 +    archive_imports = {
-+        "//substratevm:NATIVE_IMAGE_LICENSE_GRAALVM_SUPPORT": "LICENSE_NATIVEIMAGE.txt=\n=lib/svm/",
++        "//substratevm:NATIVE_IMAGE_LICENSE_GRAALVM_SUPPORT": "LICENSE_NATIVEIMAGE.txt=LICENSE_NATIVEIMAGE.txt\n=lib/svm/",
 +        "//substratevm:SVM_GRAALVM_SUPPORT": "=lib/svm/",
 +        "//substratevm:SVM_STATIC_LIBRARIES_SUPPORT": "=lib/",
 +        "//substratevm:SVM_TRUFFLE_RUNTIME_GRAALVM_SUPPORT": "=lib/svm/macros/truffle-svm/",

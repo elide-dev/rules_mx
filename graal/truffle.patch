@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9380 @@
+@@ -0,0 +1,9452 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
@@ -8503,6 +8503,7 @@ new file mode 100644
 +    contents = [":org.graalvm.polybench.micro"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.polybench.micro/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -8523,6 +8524,7 @@ new file mode 100644
 +        "Main-Class": "org.graalvm.polybench.PolyBenchLauncher",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.polybench/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//sdk:LAUNCHER_COMMON",
@@ -8535,6 +8537,7 @@ new file mode 100644
 +    contents = [":org.graalvm.polybench.instruments"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.polybench.instruments/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TRUFFLE_API"],
@@ -8554,6 +8557,7 @@ new file mode 100644
 +    module_name = "org.graalvm.shadowed.antlr4",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.shadowed.org.antlr.v4.runtime/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -8655,6 +8659,29 @@ new file mode 100644
 +    },
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "com.oracle.truffle.api.bytecode/src/",
++        "com.oracle.truffle.api.debug/src/",
++        "com.oracle.truffle.api.dsl/src/",
++        "com.oracle.truffle.api.exception/src/",
++        "com.oracle.truffle.api.impl.asm/src/",
++        "com.oracle.truffle.api.instrumentation/src/",
++        "com.oracle.truffle.api.interop/src/",
++        "com.oracle.truffle.api.jdk21/src/",
++        "com.oracle.truffle.api.jdk9/src/",
++        "com.oracle.truffle.api.library/src/",
++        "com.oracle.truffle.api.object/src/",
++        "com.oracle.truffle.api.profiles/src/",
++        "com.oracle.truffle.api.staticobject/src/",
++        "com.oracle.truffle.api.strings/src/",
++        "com.oracle.truffle.api.utilities/src/",
++        "com.oracle.truffle.api/src/",
++        "com.oracle.truffle.host/src/",
++        "com.oracle.truffle.object/src/",
++        "com.oracle.truffle.polyglot.jdk22/src/",
++        "com.oracle.truffle.polyglot/src/",
++        "com.oracle.truffle.sandbox/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -8696,6 +8723,7 @@ new file mode 100644
 +    module_name = "org.graalvm.truffle.compiler",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.compiler/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -8714,6 +8742,7 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.dsl.processor/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -8745,6 +8774,7 @@ new file mode 100644
 +    module_name = "org.graalvm.shadowed.icu4j",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.shadowed.com.ibm.icu/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":TRUFFLE_XZ",
@@ -8779,6 +8809,7 @@ new file mode 100644
 +    module_name = "org.graalvm.shadowed.jcodings",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.shadowed.org.jcodings/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TRUFFLE_API"],
@@ -8798,6 +8829,7 @@ new file mode 100644
 +    module_name = "org.graalvm.shadowed.org.json",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.shadowed.org.json/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -8823,6 +8855,7 @@ new file mode 100644
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.truffle.benchmark/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -8851,6 +8884,7 @@ new file mode 100644
 +    module_name = "com.oracle.trufflemodtest",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.api.modularized.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -8870,6 +8904,7 @@ new file mode 100644
 +    module_name = "com.oracle.trufflemodtestseparate",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.api.modularized.test.separate.module.test/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -8902,6 +8937,11 @@ new file mode 100644
 +    module_name = "com.oracle.truffle.truffle_nfi",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "com.oracle.truffle.nfi.api/src/",
++        "com.oracle.truffle.nfi.backend.spi/src/",
++        "com.oracle.truffle.nfi/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TRUFFLE_API"],
@@ -8931,6 +8971,7 @@ new file mode 100644
 +    module_name = "com.oracle.truffle.truffle_nfi_libffi",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.nfi.backend.libffi/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TRUFFLE_NFI"],
@@ -8958,6 +8999,10 @@ new file mode 100644
 +    },
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "com.oracle.truffle.nfi.backend.panama.jdk22/src/",
++        "com.oracle.truffle.nfi.backend.panama/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TRUFFLE_NFI"],
@@ -8969,6 +9014,7 @@ new file mode 100644
 +    contents = [":com.oracle.truffle.nfi.test"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.nfi.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9037,6 +9083,7 @@ new file mode 100644
 +    module_name = "org.graalvm.truffle.runtime",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.runtime/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9067,6 +9114,7 @@ new file mode 100644
 +    module_name = "org.graalvm.sl",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.sl/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9092,6 +9140,7 @@ new file mode 100644
 +    module_name = "org.graalvm.sl_launcher",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.sl.launcher/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//sdk:POLYGLOT"],
 +)
@@ -9108,6 +9157,7 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.sl.tck/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9123,6 +9173,7 @@ new file mode 100644
 +    contents = [":com.oracle.truffle.sl.test"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.sl.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9139,6 +9190,7 @@ new file mode 100644
 +    contents = [":com.oracle.truffle.st"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.st/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9153,6 +9205,7 @@ new file mode 100644
 +    contents = [":com.oracle.truffle.st.test"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.st.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9174,6 +9227,7 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.tck/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9194,6 +9248,7 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.tck.common/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//sdk:POLYGLOT_TCK"],
 +)
@@ -9210,6 +9265,7 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.tck.instrumentation/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9231,6 +9287,7 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.tck.tests/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9247,6 +9304,7 @@ new file mode 100644
 +    contents = [":com.oracle.truffle.tck.tests.language"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.tck.tests.language/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TRUFFLE_API"],
@@ -9272,6 +9330,19 @@ new file mode 100644
 +        ":com.oracle.truffle.api.test.jdk22": "22",
 +    },
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "com.oracle.truffle.api.bytecode.test/src/",
++        "com.oracle.truffle.api.debug.test/src/",
++        "com.oracle.truffle.api.dsl.test/src/",
++        "com.oracle.truffle.api.instrumentation.test/src/",
++        "com.oracle.truffle.api.library.test/src/",
++        "com.oracle.truffle.api.object.test/src/",
++        "com.oracle.truffle.api.staticobject.test/src/",
++        "com.oracle.truffle.api.strings.test/src/",
++        "com.oracle.truffle.api.test.jdk22/src/",
++        "com.oracle.truffle.api.test/src/",
++        "com.oracle.truffle.sandbox.test/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -9309,6 +9380,7 @@ new file mode 100644
 +    module_name = "org.graalvm.shadowed.xz",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.shadowed.org.tukaani.xz/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +

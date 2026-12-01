@@ -219,8 +219,6 @@ def _install_image_group(tree, image, kinds, mount):
 
 
 def main():
-    if len(sys.argv) == 2 and sys.argv[1].startswith("--args-json="):
-        sys.argv[1:] = json.loads(Path(sys.argv[1].removeprefix("--args-json=")).read_text(encoding="utf-8"))
     if len(sys.argv) == 2 and sys.argv[1].startswith("--args-file="):
         sys.argv[1:] = Path(sys.argv[1].removeprefix("--args-file=")).read_text().splitlines()
     if sys.argv[1] == "--materialize-install-links":
