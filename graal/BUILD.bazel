@@ -803,6 +803,7 @@ py_binary(
 exports_files([
     "source_native_image.py.tpl",
     "svm_native_unittest.py",
+    "svm_native_unittest_legacy.json",
 ])
 
 py_binary(

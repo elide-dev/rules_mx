@@ -2002,12 +2002,13 @@ def svm_native_unittests(directory):
         for test in project.get("tests", [])
         if test not in SVM_NATIVE_UNITTEST_IGNORED
     )
+    config = json.dumps(graph["svm_unittest_config"], sort_keys=True) if graph.get("svm_unittest_config") else ""
     return (
         'load("@rules_mx//graal:svm.bzl", "svm_native_unittest")\n'
         # The image build uses every core; cpu:4 keeps other tests from competing with it.
         # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
         # executors lack, so the test runs on the host even under the rbe profile.
-        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
+        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, suite_config = {json.dumps(config)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
     )
 
 
@@ -2815,7 +2816,7 @@ def prepare_suite(suite, stage, peers=()):
             ),
         ]
     if suite == "substratevm":
-        export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml"]
+        export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml", "--svm-unittest-config"]
     with (directory / "mx-graph.json").open("w") as graph:
         subprocess.run(
             [
