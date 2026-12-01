@@ -17,6 +17,12 @@ on:
       - "mx/native_image.bzl"
       - "graal/vm/BUILD.bazel"
   workflow_dispatch:
+    inputs:
+      version:
+        description: Elide release version
+        type: string
+        default: 25.6.0-elide.6
+        required: true
 
 permissions:
   contents: read
@@ -24,6 +30,8 @@ permissions:
 jobs:
   layout:
     runs-on: windows-2022
+    env:
+      VERSION: ${{ inputs.version || '25.6.0-elide.6' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
@@ -61,9 +69,9 @@ jobs:
         shell: pwsh
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          & $bazel --output_user_root=C:/b build --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 //graal/vm:release_files
+          & $bazel --output_user_root=C:/b build --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --config=source-native-image -c opt "--//graal/vm:release_version=$env:VERSION" //graal/vm:release_files
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $archive = "bazel-bin/graal/vm/graalvm-ce-25.6.0-elide.0-windows-amd64.zip"
+          $archive = "bazel-bin/graal/vm/graalvm-ce-$env:VERSION-windows-amd64.zip"
           $expected = ((Get-Content "$archive.sha256" -Raw) -split '\s+')[0]
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw "Archive checksum mismatch" }
           python graal/graalvm_release_test.py $archive
@@ -72,5 +80,5 @@ jobs:
         shell: pwsh
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          & $bazel --output_user_root=C:/b test --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 --test_output=errors //graal/vm:ee_release_test
+          & $bazel --output_user_root=C:/b test --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --config=source-native-image -c opt "--//graal/vm:release_version=$env:VERSION" --test_output=errors //graal/vm:ee_release_test
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
