@@ -73,3 +73,36 @@ jobs:
           tools/buildbuddy test --test_output=errors --config=buildbuddy-rbe --config=elide-python --config=elide-processors //mx:export_test //mx:pack_jar_test //graal:truffle_layout_test //graal/nativebridge:launcher_test //graal:launcher_modules_test @graal//truffle:sl.test.Fibonacci @graal//compiler:GR36613Test @graal//sulong:fixture_test @graal//wasm:org.graalvm.wasm.testcases.test.org.graalvm.wasm.testcases.test.CSuite
           tools/buildbuddy test --test_output=errors --config=buildbuddy-rbe --config=source-native-image //graal:source_native_image_action_test @graal//substratevm:com.oracle.svm.with.space.test.com.oracle.svm.with.space.test.NativeImageResourceTest
           tools/buildbuddy test --test_output=errors --config=buildbuddy-rbe --config=native-image-linux //tests/native_image:checkcopy_test //graal/nativebridge:native_isolate_test
+
+  release-arm:
+    if: >-
+      github.event_name != 'pull_request' ||
+      github.event.pull_request.head.repo.full_name == github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: linux-arm64-cipool
+            asset: linux-arm64
+            sha256: b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f
+          - runner: macos-arm64-cipool
+            asset: darwin-arm64
+            sha256: 555d2ff912ccd336d0060bdb5251ef2f62629c6f8fbadb59005a45d5625793ec
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Qualify the optimized release archive
+        shell: bash
+        env:
+          ASSET: ${{ matrix.asset }}
+          SHA256: ${{ matrix.sha256 }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            -o bazelisk "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-${ASSET}"
+          echo "${SHA256}  bazelisk" | shasum -a 256 --check --strict
+          chmod +x bazelisk
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/bazelisk" test -c opt --test_output=errors --config=source-native-image //graal/vm:release_test

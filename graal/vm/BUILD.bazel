@@ -25,6 +25,10 @@ mx_archive_layout(
     format = "tar",
     members = {},
     archive_imports = {"@graal//vm:graalvm": "="},
+    macos_jdk_bundle = select({
+        "//tools/cc:profile_macos_arm64": "@standalone_jdk_archive_darwin_aarch64//file",
+        "//conditions:default": None,
+    }),
     release_platform = select({
         "//tools/cc:profile_linux_amd64": "linux-amd64",
         "//tools/cc:profile_linux_arm64": "linux-aarch64",

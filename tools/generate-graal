@@ -2189,14 +2189,35 @@ GRAALVM_CONFIG = (
 )
 
 
+RELEASE_PLATFORMS = {
+    ("Linux", "x86_64"): ("linux_amd64", "linux", "x86_64"),
+    ("Linux", "aarch64"): ("linux_aarch64", "linux", "aarch64"),
+    ("Darwin", "arm64"): ("darwin_aarch64", "macos", "aarch64"),
+}
+
+
 def graalvm_rules(directory, stage):
-    """Lower mx's final GraalVM layout distribution for GRAALVM_CONFIG."""
-    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
-        # mx computes the GraalVM layout for the host it runs on.
-        current = (ROOT / "graal/vm.patch").read_text()
-        body = [line[1:] for line in current.split("\n@@", 1)[1].splitlines()[1:] if line.startswith("+")]
-        text = "\n".join(body) + "\n"
-        return text[text.index(GRAALVM_MARKER):]
+    """Refresh the host's mx layout and retain layouts resolved on the other hosts."""
+    host = RELEASE_PLATFORMS.get((platform.system(), platform.machine()))
+    layouts = {}
+    for section in (ROOT / "graal/vm.patch").read_text().split("diff --git ")[1:]:
+        path = section.splitlines()[0].split()[1].removeprefix("b/")
+        body = "\n".join(line[1:] for line in section.split("\n@@", 1)[1].splitlines()[1:] if line.startswith("+")) + "\n"
+        if path == "vm/BUILD.bazel":
+            layouts["linux_amd64"] = body[body.index(GRAALVM_MARKER):].split(RELEASE_ALIASES, 1)[0]
+        else:
+            layouts[Path(path).parent.name] = body
+    if host:
+        layouts[host[0]] = resolve_graalvm_rules(directory, stage, host)
+    for name, _, _ in RELEASE_PLATFORMS.values():
+        if name != "linux_amd64":
+            destination = directory / "release" / name / "BUILD.bazel"
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            destination.write_text(layouts[name])
+    return layouts["linux_amd64"] + release_aliases()
+
+
+def resolve_graalvm_rules(directory, stage, host):
     suite = "mx.substratevm-gcs"
     checkout = bazel_source("@labs_openjdk//:BUILD.bazel").parent
     shutil.copytree(checkout / suite, stage.parent / "substratevm-gcs" / suite)
@@ -2217,10 +2238,10 @@ def graalvm_rules(directory, stage):
             "DEBUG_IMAGES": "false",
         },
     )
-    return render_graalvm_rules(json.loads(recipe_path.read_text()))
+    return render_graalvm_rules(json.loads(recipe_path.read_text()), host)
 
 
-def render_graalvm_rules(recipe):
+def render_graalvm_rules(recipe, host):
     """Render the archive layout resolved by mx on the release platform."""
 
     def label(qualified):
@@ -2230,7 +2251,8 @@ def render_graalvm_rules(recipe):
     def target(name):
         return ":" + name.replace("/", "_")
 
-    linux = ["@platforms//os:linux", "@platforms//cpu:x86_64"]
+    platform_name, os_name, cpu = host
+    constraints = ["@platforms//os:" + os_name, "@platforms//cpu:" + cpu]
 
     def rule(kind, **attrs):
         lines = [kind + "("]
@@ -2258,17 +2280,19 @@ def render_graalvm_rules(recipe):
             provenance="//:mx-source.json",
             suites=[s for s in jimage["suites"] if s != "substratevm-gcs"],
             suite_provenance={"@rules_mx//labs_openjdk:source.json": "substratevm-gcs"},
-            platform="linux_amd64",
-            target_compatible_with=linux,
+            platform=platform_name,
+            target_compatible_with=constraints,
         ),
         rule(
             "filegroup",
             name=jimage["name"] + ".home",
             srcs=[":" + jimage["name"]],
             output_group="home",
-            target_compatible_with=linux,
+            target_compatible_with=constraints,
         ),
     ]
+    if platform_name != "linux_amd64":
+        rules.insert(1, 'load("@rules_mx//graal:layout.bzl", "mx_archive_layout")')
     for name, image in sorted(recipe["images"].items()):
         jars = {q for key in ("classpath", "modulepath") for q in image.get(key, [])}
         flags = []
@@ -2299,7 +2323,7 @@ def render_graalvm_rules(recipe):
             rules.append(rule(
                 "mx_native_image_library",
                 name=name,
-                output=image["output"].removeprefix("lib").removesuffix(".so"),
+                output=image["output"].removeprefix("lib").removesuffix(".so").removesuffix(".dylib"),
                 image_args=flags,
                 **paths,
                 visibility=["//visibility:public"],
@@ -2321,7 +2345,7 @@ def render_graalvm_rules(recipe):
             jimage=":" + jimage["name"],
             jmod=jmod["jmod"],
             libraries=[":" + n for n in jmod["libraries"]],
-            target_compatible_with=linux,
+            target_compatible_with=constraints,
         ))
     members, imports, literals, links, executables = {}, {}, {}, {}, []
     sources = {}
@@ -2357,7 +2381,7 @@ def render_graalvm_rules(recipe):
         literals=literals,
         executable_literals=sorted(executables),
         links=links,
-        target_compatible_with=linux,
+        target_compatible_with=constraints,
         visibility=["//visibility:public"],
     ))
     rules.append(rule(
@@ -2367,12 +2391,32 @@ def render_graalvm_rules(recipe):
         members={},
         archive_imports={":" + name: "="},
         release_prefix=recipe["base_dir"],
-        target_compatible_with=linux,
+        target_compatible_with=constraints,
         visibility=["//visibility:public"],
     ))
-    rules.append(f'alias(name = "graalvm", actual = ":{name}", visibility = ["//visibility:public"])')
-    rules.append(f'alias(name = "graalvm_archive", actual = ":{name}_ARCHIVE", visibility = ["//visibility:public"])')
+    if platform_name != "linux_amd64":
+        rules.append(f'alias(name = "graalvm", actual = ":{name}", visibility = ["//visibility:public"])')
+        rules.append(f'alias(name = "graalvm_archive", actual = ":{name}_ARCHIVE", visibility = ["//visibility:public"])')
+    else:
+        rules.append(f'alias(name = "graalvm_linux_amd64", actual = ":{name}")')
+        rules.append(f'alias(name = "graalvm_archive_linux_amd64", actual = ":{name}_ARCHIVE")')
     return "\n".join(rules) + "\n"
+
+
+RELEASE_ALIASES = "# Select the release layout resolved by mx on the target host."
+
+
+def release_aliases():
+    lines = [RELEASE_ALIASES]
+    for name, os_name, cpu in RELEASE_PLATFORMS.values():
+        lines.append(f'config_setting(name = "release.{name}", constraint_values = ["@platforms//os:{os_name}", "@platforms//cpu:{cpu}"])')
+    for target in ("graalvm", "graalvm_archive"):
+        choices = {
+            ":release." + name: (":" + target + "_linux_amd64" if name == "linux_amd64" else "//vm/release/" + name + ":" + target)
+            for name, _, _ in RELEASE_PLATFORMS.values()
+        }
+        lines.append(f'alias(name = "{target}", actual = select({json.dumps(choices)}), visibility = ["//visibility:public"])')
+    return "\n".join(lines) + "\n"
 
 
 GRAALVM_MARKER = "# Final GraalVM layout distribution of GRAALVM_CONFIG, lowered from mx bazel-graalvm."

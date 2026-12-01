@@ -209,6 +209,10 @@ def _layout_impl(ctx):
     if release_prefix:
         args.add("--archive-prefix")
         args.add(release_prefix)
+    if ctx.file.macos_jdk_bundle:
+        args.add("--macos-jdk-bundle")
+        args.add(ctx.file.macos_jdk_bundle)
+        args.add(ctx.attr.release_version[BuildSettingInfo].value)
     if links:
         args.add("--links")
         args.add(json.encode(links))
@@ -236,7 +240,7 @@ def _layout_impl(ctx):
     ctx.actions.run(
         executable = ctx.executable._pack,
         arguments = [args],
-        inputs = ctx.files.build_inputs + entries.values() + [h.bundle for h in homes] + [bundle for bundle, _ in tar_trees] + [image for image, _, _ in image_groups],
+        inputs = ctx.files.build_inputs + ctx.files.macos_jdk_bundle + entries.values() + [h.bundle for h in homes] + [bundle for bundle, _ in tar_trees] + [image for image, _, _ in image_groups],
         outputs = [output],
         mnemonic = "MxReleaseArchive" if release_prefix else "MxArchiveLayout",
     )
@@ -283,6 +287,7 @@ mx_archive_layout = rule(
         "format": attr.string(mandatory = True, values = ["dir", "jar", "tar"]),
         "target_prefix": attr.string(),
         "release_prefix": attr.string(),
+        "macos_jdk_bundle": attr.label(allow_single_file = [".gz"]),
         "release_version": attr.label(providers = [BuildSettingInfo]),
         "release_platform": attr.string(),
         "use_param_file": attr.bool(),

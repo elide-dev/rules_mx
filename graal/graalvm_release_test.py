@@ -1,6 +1,7 @@
 """Unpack the GraalVM release archive and check it as the Elide release smoke tests do."""
 
 import os
+import platform
 from pathlib import Path
 import subprocess
 import sys
@@ -40,8 +41,10 @@ def main(archive):
         with zipfile.ZipFile(home / "lib/svm/builder/objectfile.src.zip") as sources:
             check(any(path.endswith("/ObjectFile.java") for path in sources.namelist()), "Missing ObjectFile source")
 
+        system = {"Linux": "linux", "Darwin": "darwin"}[platform.system()]
+        arch = {"x86_64": "amd64", "aarch64": "aarch64", "arm64": "aarch64"}[platform.machine()]
         for suffix in ("clibraries", "builder/clibraries"):
-            libraries = home / "lib/svm" / suffix / "linux-amd64"
+            libraries = home / "lib/svm" / suffix / f"{system}-{arch}"
             check((libraries / "include/shenandoahGCStructs.h").is_file(), f"Missing Shenandoah header in {libraries}")
             for collector in ("shenandoahgc", "g1gc"):
                 check((libraries / f"lib{collector}-cr.a").is_file(), f"Missing {collector} archive in {libraries}")
@@ -97,7 +100,8 @@ def main(archive):
         run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
             "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
             "Layered", "layered", cwd=work)
-        runtime_env = dict(os.environ, LD_LIBRARY_PATH=str(work))
+        library_path = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+        runtime_env = {**os.environ, library_path: str(work)}
         check(run(work / "layered", cwd=work, env=runtime_env).strip() == "base-middle", "Unexpected layered executable output")
         print(version.strip())
         print(native.strip())

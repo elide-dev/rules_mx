@@ -33,11 +33,16 @@ def main(
     (target_lib,) = native - header_members
     assert target_lib.startswith("bin/") and target_lib.endswith("/" + library), native
     target = target_lib.removeprefix("bin/").rsplit("/", 1)[0]
-    assert members(libffi) == {
-        target + "/libffi.a",
-        target + "/include/ffi.h",
-        target + "/include/ffitarget.h",
+    libffi_targets = [target]
+    if target == "linux-amd64/glibc":
+        libffi_targets.append("linux-amd64/musl")
+    expected = {
+        f"{platform}/{entry}"
+        for platform in libffi_targets
+        for entry in ("libffi.a", "include/ffi.h", "include/ffitarget.h")
     }
+    actual = members(libffi)
+    assert actual == expected, (actual, expected)
     extension = Path(library).suffix
     assert members(attach) == {"libtruffleattach" + extension}
     assert members(pmh) == {"nfi-native/libmicrobench" + extension}
