@@ -2,7 +2,7 @@ diff --git a/espresso-compiler-stub/BUILD.bazel b/espresso-compiler-stub/BUILD.b
 new file mode 100644
 --- /dev/null
 +++ b/espresso-compiler-stub/BUILD.bazel
-@@ -0,0 +1,203 @@
+@@ -0,0 +1,205 @@
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_jvmci_library")
 +load("@rules_mx//mx:project_files.bzl", "mx_source_archive")
 +
@@ -133,6 +133,7 @@ new file mode 100644
 +    ],
 +    module_name = "jdk.graal.compiler.espresso",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.graal/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//compiler:GRAAL",
@@ -179,6 +180,7 @@ new file mode 100644
 +    ],
 +    module_name = "jdk.graal.compiler.espresso.vmaccess",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.vmaccess/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":ESPRESSO_GRAAL",

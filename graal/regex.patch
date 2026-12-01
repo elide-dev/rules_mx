@@ -2,7 +2,7 @@ diff --git a/regex/BUILD.bazel b/regex/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/regex/BUILD.bazel
-@@ -0,0 +1,427 @@
+@@ -0,0 +1,430 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_processed_java", "mx_test_class")
@@ -357,6 +357,7 @@ new file mode 100644
 +    },
 +    module_name = "com.oracle.truffle.regex",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.regex/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -378,6 +379,7 @@ new file mode 100644
 +    jni_services = True,
 +    module_name = "com.oracle.truffle.regex.test.dummylang",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.regex.test.dummylang/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":TREGEX"],
@@ -404,6 +406,7 @@ new file mode 100644
 +    manifest = {
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
++    source_prefixes = ["com.oracle.truffle.regex.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [

@@ -2,7 +2,7 @@ diff --git a/web-image/BUILD.bazel b/web-image/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/web-image/BUILD.bazel
-@@ -0,0 +1,1102 @@
+@@ -0,0 +1,1112 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_test_class")
@@ -824,6 +824,10 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.extraimage.builder",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.svm.hosted.webimage/src/",
++        "com.oracle.svm.webimage/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_WASM_JIMFS",
@@ -890,6 +894,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.extraimage.closurecompiler",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.hosted.webimage.closurecompiler/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_WASM",
@@ -919,6 +924,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.extraimage.driver",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.webimage.driver/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//substratevm:SVM_DRIVER"],
 +)
@@ -973,6 +979,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.extraimage.librarysupport",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.webimage.thirdparty/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":SVM_WASM"],
 +)
@@ -994,6 +1001,7 @@ new file mode 100644
 +        ":com.oracle.svm.webimage.jtt",
 +    ],
 +    graal_services = True,
++    source_prefixes = ["com.oracle.svm.webimage.jtt/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":JUNIT-JUPITER-API",
@@ -1009,6 +1017,7 @@ new file mode 100644
 +    contents = [":com.oracle.svm.hosted.webimage.test"],
 +    graal_services = True,
 +    jni_services = True,
++    source_prefixes = ["com.oracle.svm.hosted.webimage.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1045,6 +1054,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.webimage.tools",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.webimage.tools/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":SVM_WASM"],
 +)

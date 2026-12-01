@@ -3,11 +3,11 @@ new file mode 100644
 --- /dev/null
 +++ b/sulong/BUILD.bazel
 @@ -0,0 +1,6643 @@
-+load("@rules_mx//mx:layout.bzl", "mx_os_layout")
 +load("@rules_mx//graal:sulong_fixture_check.bzl", "sulong_fixture_check")
 +load("@rules_mx//mx:bitcode.bzl", "mx_bitcode_suite")
 +load("@rules_mx//mx:cmake_project.bzl", "mx_cmake_project")
 +load("@rules_mx//mx:graph.bzl", "mx_distribution_alias", "mx_exported_tar", "mx_jar_dist", "mx_pom_dist", "mx_processed_java", "mx_project", "mx_release_archive", "mx_test_class", "mx_whole_java")
++load("@rules_mx//mx:layout.bzl", "mx_os_layout")
 +load("@rules_mx//mx:native_image.bzl", "mx_bootstrap_launchers", "mx_native_image_executable", "mx_native_image_library", "mx_toolchain_tool_layout")
 +load("@rules_mx//mx:native_project.bzl", "mx_native_shared_project")
 +load("@rules_mx//mx:project_files.bzl", "mx_project_files")
