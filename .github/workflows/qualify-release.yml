@@ -1,0 +1,106 @@
+name: Qualify Bazel release
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Elide release version
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  ce:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux-amd64, runner: linux-amd64-cipool, asset: linux-amd64, digest: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8}
+          - {platform: linux-aarch64, runner: linux-arm64-cipool, asset: linux-arm64, digest: b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f}
+          - {platform: macos-aarch64, runner: macos-arm64-cipool, asset: darwin-arm64, digest: 555d2ff912ccd336d0060bdb5251ef2f62629c6f8fbadb59005a45d5625793ec}
+    runs-on: ${{ matrix.runner }}
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      VERSION: ${{ inputs.version }}
+      ASSET: ${{ matrix.asset }}
+      DIGEST: ${{ matrix.digest }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Install Bazelisk
+        run: |
+          mkdir -p "$RUNNER_TEMP/qualify-bin"
+          cd "$RUNNER_TEMP/qualify-bin"
+          curl -fsSL --retry 5 "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-$ASSET" -o bazelisk
+          echo "$DIGEST  bazelisk" | shasum -a 256 -c
+          chmod +x bazelisk
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Build and digest the versioned CE archive
+        run: |
+          mkdir -p reports
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-elide\.[0-9]+$ ]]
+          failed=()
+          bazelisk build -c opt --config=source-native-image "--//graal/vm:release_version=$VERSION" --build_event_json_file=archive.bep //graal/vm:release_files || failed=(--command-failed)
+          archive="bazel-bin/graal/vm/graalvm-ce-$VERSION-$PLATFORM.tar.gz"
+          artifact=()
+          if [[ ${#failed[@]} == 0 ]]; then artifact=(--artifact "$archive"); fi
+          tools/release-report record --events archive.bep "${failed[@]}" "${artifact[@]}" --platform "$PLATFORM" --gate ce-archive --revision "$GITHUB_SHA" --output reports/archive.json
+          test "${#failed[@]}" -eq 0
+      - name: Run CE smoke tests
+        run: |
+          failed=()
+          bazelisk test -c opt --config=source-native-image --build_event_json_file=smoke.bep //graal/vm:release_test || failed=(--command-failed)
+          tools/release-report record --events smoke.bep "${failed[@]}" --platform "$PLATFORM" --gate ce-smoke --revision "$GITHUB_SHA" --output reports/smoke.json
+          test "${#failed[@]}" -eq 0
+      - name: Qualify versioned EE archive
+        if: always() && hashFiles('reports/archive.json') != ''
+        run: |
+          failed=()
+          bazelisk test -c opt --config=source-native-image "--//graal/vm:release_version=$VERSION" --build_event_json_file=ee.bep //graal/vm:ee_release_test || failed=(--command-failed)
+          tools/release-report record --events ee.bep "${failed[@]}" --platform "$PLATFORM" --gate ee-smoke --revision "$GITHUB_SHA" --output reports/ee-smoke.json
+          test "${#failed[@]}" -eq 0
+          bazelisk build -c opt --config=source-native-image "--//graal/vm:release_version=$VERSION" --build_event_json_file=ee-archive.bep //graal/vm:ee_release_files
+          tools/release-report record --events ee-archive.bep --artifact "bazel-bin/graal/vm/graalvm-ee-$VERSION-$PLATFORM.tar.gz" --platform "$PLATFORM" --gate ee-archive --revision "$GITHUB_SHA" --output reports/ee-archive.json
+      - name: Record JVM coverage and JMH measurements
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          tools/check-coverage --build_event_json_file=coverage.bep
+          tools/release-report record --events coverage.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate coverage --artifact bazel-out/_coverage/_coverage_report.dat --output reports/coverage.json
+          cp bazel-out/_coverage/_coverage_report.dat reports/jvm.lcov
+          MX_BENCHMARK_RESULTS="$PWD/reports/truffle-jmh.json" bazelisk run --config=labsjdk --build_event_json_file=benchmark.bep //graal/truffle:benchmark
+          tools/release-report record --events benchmark.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate benchmark --artifact reports/truffle-jmh.json --output reports/benchmark.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-${{ matrix.platform }}
+          path: reports/
+          if-no-files-found: warn
+
+  aggregate:
+    needs: ce
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: qualification-*
+          path: reports
+      - name: Aggregate release evidence
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          shopt -s nullglob
+          expected=(--expect linux-amd64/coverage --expect linux-amd64/benchmark)
+          for platform in linux-amd64 linux-aarch64 macos-aarch64 windows-amd64; do
+            for gate in ce-archive ce-smoke ee-archive ee-smoke; do expected+=(--expect "$platform/$gate"); done
+          done
+          source=$(jq -r '.commit["commit.rev"]' graal/source.json)
+          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,coverage,benchmark}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-qualification-${{ inputs.version }}
+          path: qualification.json
+          if-no-files-found: error

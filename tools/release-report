@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""Record a Bazel gate or combine gate reports for one release revision."""
+
+import argparse
+from collections import Counter
+import hashlib
+import json
+from pathlib import Path
+
+
+def artifact(path):
+    with path.open("rb") as stream:
+        hasher = hashlib.sha256()
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            hasher.update(block)
+        digest = hasher.hexdigest()
+    return {"name": path.name, "size_bytes": path.stat().st_size, "sha256": digest}
+
+
+def record(args):
+    tests = {}
+    expanded = set()
+    finish = None
+    skipped = set()
+    for line in args.events.open():
+        event = json.loads(line)
+        ident = event["id"]
+        if "testSummary" in ident:
+            key = ident["testSummary"]
+            tests[(key["label"], key.get("configuration", {}).get("id"))] = event["testSummary"]["overallStatus"]
+        if "targetConfigured" in ident and "testSize" in event.get("configured", {}):
+            expanded.add(ident["targetConfigured"]["label"])
+        if event.get("aborted", {}).get("reason") == "SKIPPED":
+            skipped.add(ident.get("targetCompleted", {}).get("label"))
+        if "finished" in event:
+            finish = event["finished"]["exitCode"].get("code", 0)
+    outcomes = Counter(tests.values())
+    pending = expanded - {label for label, _ in tests}
+    if finish is None:
+        status = "unqualified"
+    elif args.command_failed or finish != 0 or any(key != "PASSED" for key in outcomes):
+        status = "failed"
+    elif pending - skipped:
+        status = "unqualified"
+    elif skipped:
+        status = "skipped"
+    elif tests or args.artifact:
+        status = "passed"
+    else:
+        status = "unqualified"
+    return {"revision": args.revision, "platform": args.platform, "gate": args.gate, "status": status,
+            "bazel_exit_code": finish, "test_counts": outcomes, "unreported_tests": sorted(pending),
+            "artifacts": [artifact(path) for path in args.artifact]}
+
+
+def aggregate(args):
+    reports = {}
+    for path in args.records:
+        item = json.loads(path.read_text())
+        key = item["platform"] + "/" + item["gate"]
+        if item["revision"] != args.revision or key in reports or key not in args.expect:
+            raise ValueError(f"Unexpected qualification record in {path}")
+        reports[key] = item
+    for key in args.expect:
+        platform, gate = key.split("/", 1)
+        reports.setdefault(key, {"platform": platform, "gate": gate, "status": "unqualified"})
+    return {"revision": args.revision, "version": args.version, "graal_revision": args.graal_revision,
+            "qualified": all(r["status"] == "passed" for r in reports.values()),
+            "gates": [reports[k] for k in sorted(reports)]}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    rec = commands.add_parser("record")
+    rec.add_argument("--command-failed", action="store_true", help="A post-build assertion failed")
+    rec.add_argument("--events", type=Path, required=True)
+    rec.add_argument("--platform", required=True)
+    rec.add_argument("--gate", required=True)
+    rec.add_argument("--artifact", action="append", type=Path, default=[])
+    agg = commands.add_parser("aggregate")
+    agg.add_argument("--version", required=True)
+    agg.add_argument("--graal-revision", required=True)
+    agg.add_argument("--expect", action="append", required=True, metavar="PLATFORM/GATE")
+    agg.add_argument("records", type=Path, nargs="*")
+    for command in (rec, agg):
+        command.add_argument("--revision", required=True)
+        command.add_argument("--output", type=Path, required=True)
+    args = parser.parse_args()
+    result = record(args) if args.command == "record" else aggregate(args)
+    args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
+
+
+if __name__ == "__main__":
+    main()
