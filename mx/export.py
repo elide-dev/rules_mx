@@ -2452,7 +2452,7 @@ def _release_archive(dist, pending):
             "dereference": "never",
         }
         or not root.endswith("/")
-        or dist.remoteExtension() != "tar.gz"
+        or dist.remoteExtension() not in ("tar.gz", "zip")
     ):
         raise _UnsupportedLowering(
             f"{dist.name}: unsupported standalone archive recipe"
