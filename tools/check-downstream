@@ -7,6 +7,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import hashlib
 import json
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -42,6 +43,8 @@ def main():
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--strip-prefix", required=True)
     parser.add_argument("--platform", required=True)
+    parser.add_argument("--current-revision", action="store_true",
+                        help="Install rules_mx from an archive of the current Git commit")
     parser.add_argument("--buildbuddy", action="store_true")
     parser.add_argument("--work-dir", type=Path, help="Reuse a qualification directory across runs")
     parser.add_argument("--test-events", type=Path, help="Retain the consumer Bazel test events")
@@ -51,13 +54,39 @@ def main():
         qualify(args, url)
 
 
+def rules_module(args, scratch):
+    if not args.current_revision:
+        return (
+            "0.1.0",
+            "https://github.com/elide-dev/rules_mx/archive/refs/tags/v0.1.0.tar.gz",
+            "2ec8e377680a9df35878f4217fa5039b102222f8a4b79995a3b7ba2e25bcf16d",
+            "rules_mx-0.1.0",
+        )
+    prefix = "rules_mx-candidate"
+    archive = scratch / (prefix + ".tar.gz")
+    subprocess.run(["git", "archive", "--format=tar.gz", f"--prefix={prefix}/",
+                    f"--output={archive.resolve()}", "HEAD"], cwd=ROOT, check=True)
+    manifest = subprocess.check_output(["git", "show", "HEAD:MODULE.bazel"], cwd=ROOT, text=True)
+    version = re.search(r'^    version = "([^"]+)",  # x-release-please-version$', manifest, re.MULTILINE)
+    if not version:
+        raise SystemExit("Cannot determine the candidate version from MODULE.bazel")
+    with archive.open("rb") as stream:
+        digest = hashlib.file_digest(stream, "sha256").hexdigest()
+    return version.group(1), archive.resolve().as_uri(), digest, prefix
+
+
 def qualify(args, url):
     module = (FIXTURE / "MODULE.bazel.in").read_text()
     for key, value in (("PLATFORM", args.platform), ("ARCHIVE_URL", url),
                        ("ARCHIVE_PREFIX", args.strip_prefix), ("ARCHIVE_SHA", args.sha256)):
         module = module.replace(key, json.dumps(value))
     with (nullcontext(args.work_dir) if args.work_dir else tempfile.TemporaryDirectory()) as scratch:
-        producer, consumer = (Path(scratch) / name for name in ("producer", "consumer"))
+        scratch = Path(scratch)
+        scratch.mkdir(parents=True, exist_ok=True)
+        for key, value in zip(("RULES_MX_VERSION", "RULES_MX_URL", "RULES_MX_SHA", "RULES_MX_PREFIX"),
+                              rules_module(args, scratch), strict=True):
+            module = module.replace(key, json.dumps(value))
+        producer, consumer = (scratch / name for name in ("producer", "consumer"))
         for workspace in [producer, consumer]:
             workspace.mkdir(parents=True, exist_ok=True)
             (workspace / "MODULE.bazel").write_text(module)
