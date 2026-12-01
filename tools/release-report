@@ -53,6 +53,28 @@ def record(args):
             "artifacts": [artifact(path) for path in args.artifact]}
 
 
+def verify_download(args):
+    verified = []
+    seen = set()
+    for path in args.records:
+        record = json.loads(path.read_text())
+        if (record["revision"], record["platform"], record["status"]) != (args.revision, args.platform, "passed"):
+            raise ValueError(f"Unqualified archive record in {path}")
+        [expected] = record["artifacts"]
+        name = expected["name"]
+        if name != Path(name).name or name in seen:
+            raise ValueError(f"Invalid or duplicate artifact name {name!r}")
+        seen.add(name)
+        local = args.directory / name
+        if artifact(local) != expected:
+            raise ValueError(f"Downloaded bytes differ for {name}")
+        if local.with_name(name + ".sha256").read_text().split() != [expected["sha256"], name]:
+            raise ValueError(f"Invalid checksum sidecar for {name}")
+        verified.append(expected)
+    return {"revision": args.revision, "platform": args.platform, "gate": "stage-download",
+            "status": "passed", "artifacts": verified}
+
+
 def aggregate(args):
     reports = {}
     for path in args.records:
@@ -83,11 +105,15 @@ def main():
     agg.add_argument("--graal-revision", required=True)
     agg.add_argument("--expect", action="append", required=True, metavar="PLATFORM/GATE")
     agg.add_argument("records", type=Path, nargs="*")
-    for command in (rec, agg):
+    verify = commands.add_parser("verify-download")
+    verify.add_argument("--directory", required=True, type=Path)
+    verify.add_argument("--platform", required=True)
+    verify.add_argument("records", type=Path, nargs="+")
+    for command in (rec, agg, verify):
         command.add_argument("--revision", required=True)
         command.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    result = record(args) if args.command == "record" else aggregate(args)
+    result = {"record": record, "aggregate": aggregate, "verify-download": verify_download}[args.command](args)
     args.output.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n")
 
 

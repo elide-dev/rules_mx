@@ -76,6 +76,23 @@ jobs:
           fi
           tools/release-report record --events llvm.bep "${failed[@]}" "${artifact[@]}" --platform "$PLATFORM" --gate llvm-backend --revision "$GITHUB_SHA" --output reports/llvm-backend.json
           test "${#failed[@]}" -eq 0
+      - name: Stage qualified archives and checksums
+        id: stage
+        run: |
+          directory=$(mktemp -d)
+          echo "directory=$directory" >> "$GITHUB_OUTPUT"
+          products=(ce ee)
+          if [[ "$PLATFORM" == linux-amd64 ]]; then products+=(llvm-backend); fi
+          for product in "${products[@]}"; do
+            archive="graalvm-$product-$VERSION-$PLATFORM.tar.gz"
+            cp "bazel-bin/graal/vm/$archive" "bazel-bin/graal/vm/$archive.sha256" "$directory/"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions-${{ inputs.version }}-${{ matrix.platform }}
+          path: ${{ steps.stage.outputs.directory }}
+          compression-level: 0
+          if-no-files-found: error
       - name: Record mx project and distribution inventory
         if: matrix.platform == 'linux-amd64'
         run: tools/graal-coverage --json reports/mx-graph.json
@@ -100,8 +117,39 @@ jobs:
           path: reports/
           if-no-files-found: warn
 
-  aggregate:
+  verify-download:
     needs: ce
+    if: always()
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        platform: [linux-amd64, linux-aarch64, macos-aarch64]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/download-artifact@v4
+        with:
+          name: distributions-${{ inputs.version }}-${{ matrix.platform }}
+          path: staged
+      - uses: actions/download-artifact@v4
+        with:
+          name: qualification-${{ matrix.platform }}
+          path: reports
+      - name: Compare downloaded archives with native build records
+        env:
+          PLATFORM: ${{ matrix.platform }}
+        run: |
+          records=(reports/archive.json reports/ee-archive.json)
+          if [[ "$PLATFORM" == linux-amd64 ]]; then records+=(reports/llvm-backend.json); fi
+          tools/release-report verify-download --revision "$GITHUB_SHA" --platform "$PLATFORM" --directory staged --output stage-download.json "${records[@]}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qualification-download-${{ matrix.platform }}
+          path: stage-download.json
+          if-no-files-found: error
+
+  aggregate:
+    needs: [ce, verify-download]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -117,10 +165,10 @@ jobs:
           shopt -s nullglob
           expected=(--expect linux-amd64/llvm-backend --expect linux-amd64/coverage --expect linux-amd64/benchmark)
           for platform in linux-amd64 linux-aarch64 macos-aarch64 windows-amd64; do
-            for gate in ce-archive ce-smoke ee-archive ee-smoke; do expected+=(--expect "$platform/$gate"); done
+            for gate in ce-archive ce-smoke ee-archive ee-smoke stage-download; do expected+=(--expect "$platform/$gate"); done
           done
           source=$(jq -r '.commit["commit.rev"]' graal/source.json)
-          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,llvm-backend,coverage,benchmark}.json
+          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,llvm-backend,coverage,benchmark,stage-download}.json
       - uses: actions/upload-artifact@v4
         with:
           name: release-qualification-${{ inputs.version }}
