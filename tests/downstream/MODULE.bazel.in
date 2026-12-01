@@ -1,0 +1,47 @@
+module(name = "downstream")
+
+bazel_dep(name = "rules_mx", version = "0.1.0")
+archive_override(
+    module_name = "rules_mx",
+    sha256 = "2ec8e377680a9df35878f4217fa5039b102222f8a4b79995a3b7ba2e25bcf16d",
+    strip_prefix = "rules_mx-0.1.0",
+    urls = ["https://github.com/elide-dev/rules_mx/archive/refs/tags/v0.1.0.tar.gz"],
+)
+register_toolchains("@rules_mx//tools/cc:all")
+bazel_dep(name = "platforms", version = "1.0.0")
+bazel_dep(name = "rules_java", version = "9.9.0")
+bazel_dep(name = "rules_python", version = "1.9.2")
+bazel_dep(name = "rules_elide", version = "0.6.1")
+archive_override(
+    module_name = "rules_elide",
+    integrity = "sha256-4w2paW+YXvFjTJyUi4spSBIJ7vdXFET3EH4ODYiCsQ8=",
+    strip_prefix = "rules_elide-187793167c918beb554db84294bea4eff3f559f8",
+    urls = ["https://github.com/elide-dev/rules_elide/archive/187793167c918beb554db84294bea4eff3f559f8.tar.gz"],
+)
+bazel_dep(name = "rules_graalvm", version = "0.12.0")
+archive_override(
+    module_name = "rules_graalvm",
+    integrity = "sha256-PMlbz+QTyF1dpZdpMeMp5rHC+Udux9uPXMJ+tbkhf9U=",
+    strip_prefix = "rules_graalvm-76b8d38b633ed8322039bee25b7352c6cfe2dcaf",
+    urls = ["https://github.com/sgammon/rules_graalvm/archive/76b8d38b633ed8322039bee25b7352c6cfe2dcaf.tar.gz"],
+)
+
+elide = use_extension("@rules_elide//elide:extensions.bzl", "elide")
+elide.install(version = "1.6.3")
+use_repo(elide, "elide_toolchains")
+inject_repo(elide, "rules_graalvm")
+register_toolchains("@elide_toolchains//:all")
+
+gvm = use_extension("@rules_graalvm//:extensions.bzl", "graalvm")
+gvm.graalvm(
+    name = "qualified_ce",
+    distribution = "ce",
+    java_version = "25",
+    version = "25",
+    platforms = [PLATFORM],
+    url_per_platform = {PLATFORM: ARCHIVE_URL},
+    sha256_per_platform = {PLATFORM: ARCHIVE_SHA},
+    strip_prefix_per_platform = {PLATFORM: ARCHIVE_PREFIX},
+)
+use_repo(gvm, "qualified_ce_toolchains")
+register_toolchains("@qualified_ce_toolchains//:all")

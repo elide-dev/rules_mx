@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Transfer only a NIL bundle and its Java API jars between two external Bazel workspaces."""
+
+import argparse
+from contextlib import nullcontext
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+FIXTURE = ROOT / "tests/downstream"
+SOURCES = ROOT / "tests/native_image/layers"
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive-url", required=True)
+    parser.add_argument("--sha256", required=True)
+    parser.add_argument("--strip-prefix", required=True)
+    parser.add_argument("--platform", required=True)
+    parser.add_argument("--buildbuddy", action="store_true")
+    parser.add_argument("--work-dir", type=Path, help="Reuse a qualification directory across runs")
+    args = parser.parse_args()
+    module = (FIXTURE / "MODULE.bazel.in").read_text()
+    for key, value in (("PLATFORM", args.platform), ("ARCHIVE_URL", args.archive_url),
+                       ("ARCHIVE_PREFIX", args.strip_prefix), ("ARCHIVE_SHA", args.sha256)):
+        module = module.replace(key, json.dumps(value))
+    with (nullcontext(args.work_dir) if args.work_dir else tempfile.TemporaryDirectory()) as scratch:
+        producer, consumer = (Path(scratch) / name for name in ("producer", "consumer"))
+        for workspace in [producer, consumer]:
+            workspace.mkdir(parents=True, exist_ok=True)
+            (workspace / "MODULE.bazel").write_text(module)
+            shutil.copyfile(ROOT / ".bazelversion", workspace / ".bazelversion")
+            shutil.copyfile(FIXTURE / (workspace.name + ".BUILD"), workspace / "BUILD.bazel")
+            if args.buildbuddy:
+                settings = [line.replace("//tools:", "@rules_mx//tools:") for line in (ROOT / ".bazelrc").read_text().splitlines()
+                            if line.startswith(("build:rbe ", "build:buildbuddy ", "build:buildbuddy-rbe "))]
+                (workspace / ".bazelrc").write_text("\n".join(settings) + "\n")
+        def run(workspace, command, *flags):
+            bazel = ROOT / "tools/buildbuddy" if args.buildbuddy else "bazelisk"
+            options = ["--config=buildbuddy-rbe", "--remote_download_outputs=toplevel"] if args.buildbuddy else []
+            subprocess.run([bazel, command, *options, "--repo_env=ANDROID_HOME=", "--java_runtime_version=remotejdk_21",
+                            "--tool_java_runtime_version=remotejdk_21", *flags], cwd=workspace, check=True)
+
+        for source in ("Base.java", "Middle.java"):
+            shutil.copyfile(SOURCES / source, producer / source)
+        run(producer, "build", "//:base", "//:middle", "//:bundle")
+        for name in ("libbase.jar", "libmiddle.jar", "libmiddle.nil"):
+            [file] = (producer / "bazel-bin").rglob(name)
+            shutil.copyfile(file, consumer / name)
+        shutil.copyfile(SOURCES / "Main.java", consumer / "Main.java")
+        shutil.copyfile(SOURCES / "roundtrip_test.py", consumer / "roundtrip_test.py")
+        run(consumer, "test", "--test_output=errors", "//:jvm_test", "//:layer_test")
+        run(consumer, "coverage", "--combined_report=lcov", "--instrumentation_filter=//", "//:jvm_test")
+        coverage = (consumer / "bazel-out/_coverage/_coverage_report.dat").read_text()
+        if "SF:Main.java\n" not in coverage or "DA:7,1" not in coverage:
+            raise ValueError("The downstream main method has no executed line in the combined report")
+
+
+if __name__ == "__main__":
+    main()
