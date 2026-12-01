@@ -241,9 +241,6 @@ def svm_native_projects(projects):
         native.config_setting(name = setting, constraint_values = [os, "@platforms//cpu:" + cpu])
         platform[":" + setting] = name
 
-    # Only the Windows libjvm replacement uses this setting. rules_mx pins no Windows Labs
-    # JDK, so the fallbacks for Windows need one registered as //tools:labs_runtime.
-    native.config_setting(name = "svm.windows-amd64", constraint_values = [windows, "@platforms//cpu:x86_64"])
     svm_jvm_fallbacks(
         name = "svm-jvmfuncs-fallback-builder",
         implementation = select({

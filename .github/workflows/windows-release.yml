@@ -64,3 +64,9 @@ jobs:
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw "Archive checksum mismatch" }
           python graal/graalvm_release_test.py $archive
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Qualify the versioned Windows EE archive
+        shell: pwsh
+        run: |
+          $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
+          & $bazel --output_user_root=C:/b test --enable_runfiles --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 --test_output=errors //graal/vm:ee_release_test
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

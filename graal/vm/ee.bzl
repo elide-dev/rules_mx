@@ -19,7 +19,7 @@ def _ee_release_impl(ctx):
         executable = ctx.executable._packer,
         inputs = [home],
         outputs = [archive],
-        arguments = ["--archive-install-tree", archive.path, archive.basename.removesuffix(".tar.gz"), home.path],
+        arguments = ["--archive-install-tree", archive.path, archive.basename.removesuffix(".tar.gz").removesuffix(".zip"), home.path],
         mnemonic = "MxEnterpriseArchive",
     )
     ctx.actions.run(

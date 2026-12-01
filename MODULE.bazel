@@ -290,6 +290,14 @@ oracle_ee_file(
     urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_macos-aarch64_bin.tar.gz"],
 )
 
+oracle_ee_file(
+    name = "graal_ee_base_windows_amd64",
+    dev_dependency = True,
+    downloaded_file_path = "oracle-ee.zip",
+    sha256 = "3a6b61e6b5c11feecac82f9b34ba51e2faad1fee29d16beb645f45cb600762e2",
+    urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_windows-x64_bin.zip"],
+)
+
 zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")
 zstd_sources(name = "graal_zstd", dev_dependency = True)
 

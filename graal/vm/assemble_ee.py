@@ -6,12 +6,17 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+import zipfile
 from tempfile import TemporaryDirectory
 
 
 def unpack(archive, directory):
     directory.mkdir()
-    subprocess.run(["tar", "-xzf", archive, "-C", directory], check=True)
+    if archive.suffix == ".zip":
+        with zipfile.ZipFile(archive) as bundle:
+            bundle.extractall(directory)
+    else:
+        subprocess.run(["tar", "-xzf", archive, "-C", directory], check=True)
     [root] = directory.iterdir()
     home = root / "Contents/Home" if (root / "Contents/Home").is_dir() else root
     return root, home
@@ -47,7 +52,10 @@ def assemble(ce_archive, base_archive, helper_file, output, work):
 
     tools_dir = work / "graal/ci/elide"
     tools_dir.parent.mkdir(parents=True)
-    tools_dir.symlink_to(helper_file.parent)
+    if os.name == "nt":
+        shutil.copytree(helper_file.parent, tools_dir)
+    else:
+        tools_dir.symlink_to(helper_file.parent)
     release.install_blocked_certs(str(work / "graal"), str(ee))
     flags = release.read_driver_flags(ee)
     replaced, enterprise = release.overlay_jars(ce, ee)

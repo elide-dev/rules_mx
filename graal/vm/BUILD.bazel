@@ -50,6 +50,7 @@ py_binary(
 ee_release(
     name = "ee_release_files",
     base = select({
+        "//tools:exec_windows_amd64": "@graal_ee_base_windows_amd64//file",
         "//tools/cc:profile_linux_amd64": "@graal_ee_base_linux_amd64//file",
         "//tools/cc:profile_linux_arm64": "@graal_ee_base_linux_arm64//file",
         "//tools/cc:profile_macos_arm64": "@graal_ee_base_macos_arm64//file",
