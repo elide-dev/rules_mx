@@ -10,10 +10,14 @@ import tempfile
 import zipfile
 
 
-def run(*command, cwd=None):
-    result = subprocess.run([str(arg) for arg in command], cwd=cwd, capture_output=True, text=True)
+def run(*command, cwd=None, env=None):
+    result = subprocess.run([str(arg) for arg in command], cwd=cwd, env=env, capture_output=True, text=True)
     output = result.stdout + result.stderr
     if result.returncode:
+        if cwd and Path(command[0]).name == "native-image":
+            reports = sorted(Path(cwd).glob("svm_err*.md"), key=lambda path: path.stat().st_mtime)
+            if reports:
+                output += "\n" + reports[-1].read_text()
         raise SystemExit(f"{' '.join(map(str, command))} failed ({result.returncode}):\n{output}")
     return output
 
@@ -76,6 +80,29 @@ def main(archive):
         run(home / "bin/native-image", "-cp", ".", "Hello", "hello", cwd=work)
         native = run(work / "hello")
         check("Hello from Substrate VM" in native, f"Unexpected native output:\n{native}")
+        # Exercise layer creation, extension and runtime linking with the shipped tools.
+        for package, text in [("base", '"base"'), ("middle", 'base.Value.text() + "-middle"')]:
+            source = work / package / "Value.java"
+            source.parent.mkdir()
+            source.write_text(f"package {package}; public class Value {{ public static String text() {{ return {text}; }} }}")
+            run(home / "bin/javac", "-cp", ".", str(source), cwd=work)
+            run(home / "bin/jar", "cf", package + ".jar", package + "/Value.class", cwd=work)
+        native_image = home / "bin/native-image"
+        run(native_image, "-cp", "base.jar", "-H:+UnlockExperimentalVMOptions",
+            "-H:LayerCreate=libbase.nil,package=base", "-H:Name=libbase", "-H:-UnlockExperimentalVMOptions", cwd=work)
+        jars = os.pathsep.join(["base.jar", "middle.jar"])
+        run(native_image, "-cp", jars, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libbase.nil",
+            "-H:LayerCreate=libmiddle.nil,package=middle", "-H:Name=libmiddle", "-H:-UnlockExperimentalVMOptions", cwd=work)
+        (work / "Layered.java").write_text(
+            "public class Layered { public static void main(String[] args) { System.out.println(middle.Value.text()); } }"
+        )
+        run(home / "bin/javac", "-cp", jars, "-d", "app", "Layered.java", cwd=work)
+        run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
+            "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
+            "Layered", "layered", cwd=work)
+        library_path = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
+        runtime_env = {**os.environ, library_path: str(work)}
+        check(run(work / "layered", cwd=work, env=runtime_env).strip() == "base-middle", "Unexpected layered executable output")
         print(version.strip())
         print(native.strip())
 

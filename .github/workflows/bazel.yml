@@ -41,6 +41,7 @@ jobs:
       - name: Test pull request
         if: github.event_name == 'pull_request'
         run: |
+          bazelisk test -c opt --test_output=errors --config=source-native-image //graal/vm:release_test //tests/native_image/layers:roundtrip_test
           tools/check-graph
           bazelisk test --test_output=errors --config=apidocs //graal/apidocs:apidocs_test
           bazelisk test --test_output=errors --config=source-native-image //graal:source_native_image_llvm_test
@@ -58,6 +59,7 @@ jobs:
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
         run: |
+          tools/buildbuddy test -c opt --test_output=errors --config=buildbuddy-rbe --config=source-native-image //graal/vm:release_test //tests/native_image/layers:roundtrip_test
           tools/check-graph --config=buildbuddy-rbe
           tools/buildbuddy test --test_output=errors --config=buildbuddy-rbe --config=apidocs //graal/apidocs:apidocs_test
           tools/check-graal-dev --config=buildbuddy-rbe

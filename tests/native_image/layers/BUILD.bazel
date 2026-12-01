@@ -1,0 +1,90 @@
+load("@rules_graalvm//graalvm:defs.bzl", "native_image_layer_import")
+load("@rules_java//java:defs.bzl", "java_library")
+load("@rules_python//python:py_test.bzl", "py_test")
+load("//mx:native_image.bzl", "mx_native_image_executable", "mx_native_image_layer")
+
+java_library(
+    name = "base_classes",
+    srcs = ["Base.java"],
+)
+
+java_library(
+    name = "middle_classes",
+    srcs = ["Middle.java"],
+    deps = [":base_classes"],
+)
+
+java_library(
+    name = "app_classes",
+    srcs = ["Main.java"],
+    deps = [":middle_classes"],
+)
+
+mx_native_image_layer(
+    name = "libbase",
+    classpath = [":base_classes"],
+    directives = ["package=base"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "bundle",
+    srcs = [":libbase"],
+    output_group = "layer_bundle",
+    tags = ["manual"],
+)
+
+native_image_layer_import(
+    name = "imported",
+    src = ":bundle",
+    classpath = [":base_classes"],
+    tags = ["manual"],
+)
+
+mx_native_image_layer(
+    name = "libmiddle",
+    classpath = [":middle_classes"],
+    directives = ["package=middle"],
+    layers = [":imported"],
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "middle_bundle",
+    srcs = [":libmiddle"],
+    output_group = "layer_bundle",
+    tags = ["manual"],
+)
+
+native_image_layer_import(
+    name = "imported_middle",
+    src = ":middle_bundle",
+    classpath = [
+        ":base_classes",
+        ":middle_classes",
+    ],
+    embedded_libraries = select({
+        "@platforms//os:macos": ["libbase.dylib"],
+        "@platforms//os:windows": ["libbase.dll"],
+        "//conditions:default": ["libbase.so"],
+    }),
+    tags = ["manual"],
+)
+
+mx_native_image_executable(
+    name = "app",
+    classpath = [":app_classes"],
+    image_args = [],
+    layers = [":imported_middle"],
+    main_class = "app.Main",
+    output = "layered",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "roundtrip_test",
+    srcs = ["roundtrip_test.py"],
+    args = ["$(rootpaths :app)"],
+    data = [":app"],
+    tags = ["manual"],
+)
