@@ -74,6 +74,18 @@ jobs:
           tools/buildbuddy test --test_output=errors --config=buildbuddy-rbe --config=source-native-image //graal:source_native_image_action_test @graal//substratevm:com.oracle.svm.with.space.test.com.oracle.svm.with.space.test.NativeImageResourceTest
           tools/buildbuddy test --test_output=errors --config=buildbuddy-rbe --config=native-image-linux //tests/native_image:checkcopy_test //graal/nativebridge:native_isolate_test
 
+      - name: Record Truffle benchmark
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          MX_BENCHMARK_RESULTS: ${{ runner.temp }}/truffle-benchmark.json
+        run: bazelisk run --config=labsjdk //graal/truffle:benchmark
+      - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
+        with:
+          name: truffle-jmh-${{ github.sha }}
+          path: ${{ runner.temp }}/truffle-benchmark.json
+          if-no-files-found: error
+
   release-arm:
     if: >-
       github.event_name != 'pull_request' ||
