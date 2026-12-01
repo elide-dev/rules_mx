@@ -6,6 +6,7 @@ import fnmatch
 from functools import cache
 import json
 import os
+import posixpath
 from xml.etree import ElementTree
 import re
 import shlex
@@ -4865,14 +4866,15 @@ def bazel_graalvm(args):
                 continue
             dep = mx.dependency(source["dependency"], context=dist)
             if dep.isJARDistribution():
+                dest = dest.replace(os.sep, "/")
                 located[dest + dep.default_filename() if dest.endswith("/") else dest] = dep
         return located
 
     stage1_jars = jar_locations(stage1)
 
     def strip(path):
-        path = path.removeprefix("./")
-        base = final.jdk_base + "/"
+        path = path.replace(os.sep, "/").removeprefix("./")
+        base = final.jdk_base.replace(os.sep, "/") + "/"
         if not (path + "/").startswith(base):
             raise _UnsupportedLowering(f"{final.name}: layout path {path} is outside {base}")
         return path[len(base):] if len(path) >= len(base) else ""
@@ -4882,11 +4884,11 @@ def bazel_graalvm(args):
         properties = mx.project(vm.GraalVmNativeProperties.project_name(config, True))
         task = properties.getBuildTask(task_args)
         macro = _java_properties(task.contents())
-        macro_dir = os.path.dirname(task._graalvm_location)
+        macro_dir = posixpath.dirname(task._graalvm_location.replace(os.sep, "/"))
 
         def resolve(arg):
             def jar(match):
-                location = os.path.normpath(os.path.join(macro_dir, match.group(1)))
+                location = posixpath.normpath(posixpath.join(macro_dir, match.group(1)))
                 dep = stage1_jars.get(location)
                 if dep is None:
                     raise _UnsupportedLowering(f"{project.name}: no stage1 artifact at {location}")
