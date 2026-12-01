@@ -40,6 +40,7 @@ exports_files([
     "sl.py.tpl",
     "sl_fixture_test.py",
     "shaded_inputs.json",
+    "graalpython_inputs.json",
     "hsdis.json",
     "libffi.json",
     "zstd.json",

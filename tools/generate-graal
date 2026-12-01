@@ -862,6 +862,12 @@ def maven_pin(lib, suffix="", key="digest"):
     return [path, algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode()]
 
 
+def graalpy_crypto_inputs(directory):
+    suite = runpy.run_path(str(directory / "mx.graalpython/suite.py"))["suite"]
+    names = suite["distributions"]["GRAALPYTHON_BOUNCYCASTLE"]["exclude"]
+    return {name: maven_pin(suite["libraries"][name]) for name in names}
+
+
 def mx_library_rules(directory, roots):
     libraries = runpy.run_path(str(directory.parent / "mx-suite.py"))["suite"][
         "libraries"
@@ -2575,8 +2581,24 @@ def prepare_suite(suite, stage, peers=()):
             "com.oracle.graal.python.shell",
             "com.oracle.graal.python.resources",
         )
+        archives = ("GRAALPYTHON", "GRAALPYTHON-LAUNCHER", "GRAALPYTHON_RESOURCES", "GRAALPYTHON_TCK", "GRAALPYTHON_BOUNCYCASTLE")
+        resources = {
+            "com.oracle.graal.python.frozen": "frozen_modules",
+            "GRAALPYTHON_VERSIONS_MAIN": "py_version",
+            "GRAALPYTHON_VERSIONS_RES": "py_platform_versions",
+            "GRAALPYTHON_NI_RESOURCES": "py_resource_ni",
+            "GRAALPYTHON_LIBPYTHON_RESOURCES": "py_resource_libpython",
+            "GRAALPYTHON_LIBGRAALPY_RESOURCES": "py_resource_libgraalpy",
+            "GRAALPYTHON_INCLUDE_RESOURCES": "py_resource_headers",
+            "GRAALPYTHON_NATIVE_RESOURCES": "py_native_resources",
+        }
         export_options = [
-            *roots,
+            *roots, *archives,
+            *(arg for name in graalpy_crypto_inputs(directory) for arg in ("--java-dep", f"graalpython:{name}=:{name}")),
+            *(arg for dist in archives for arg in ("--archive-dist", dist)),
+            *(arg for key, target in resources.items() for arg in ("--java-dep", f"graalpython:{key}=:{target}")),
+            "--java-dep", "mx:JUNIT=@rules_mx//graal:junit",
+            "--java-dep", "mx:HAMCREST=@rules_mx//graal:hamcrest",
             *(
                 arg for name, _ in processors(directory, "graalpython/com.oracle.graal.python.processor")
                 for arg in ("--processor-plugin", f"graalpython:GRAALPYTHON_PROCESSOR=:py_processor.{name}")
@@ -2591,7 +2613,6 @@ def prepare_suite(suite, stage, peers=()):
             "--java-dep", "truffle:TRUFFLE_ICU4J=//truffle:TRUFFLE_ICU4J",
             "--java-dep", "truffle:TRUFFLE_XZ=//truffle:TRUFFLE_XZ",
             "--java-dep", "sdk:JLINE3=//sdk:JLINE3",
-            "--java-dep", "graalpython:GRAALPYTHON=:com.oracle.graal.python",
             "--checked-in-generated-sources", "com.oracle.graal.python.pegparser",
             "--project-release", "com.oracle.graal.python=25",
             # mx javac and the Truffle generators do not run Error Prone.
@@ -2881,6 +2902,11 @@ def prepare_suite(suite, stage, peers=()):
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_mx//graal:graalpy.bzl", "graalpy_frozen_modules", "graalpy_jvm_standalone", "graalpy_resources")\n'
             'load("@rules_python//python:py_test.bzl", "py_test")\n'
+            + 'load("@rules_java//java:java_import.bzl", "java_import")\n'
+            + "".join(
+                f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:graalpython_{name}.jar"])\n'
+                for name in graalpy_crypto_inputs(directory)
+            )
             + "".join(
                 f'java_plugin(name = "py_processor.{name}", processor_class = {json.dumps(processor)}, '
                 'generates_api = True, deps = [":com.oracle.graal.python.processor"])\n'
@@ -3506,6 +3532,10 @@ def main():
             args.check,
             "Shaded dependency pins differ. Regenerate with tools/generate-graal.",
         )
+        if "graalpython" in peers:
+            crypto = {f"graalpython_{key}.jar": value for key, value in graalpy_crypto_inputs(peers["graalpython"]).items()}
+            emit(output / "graalpython_inputs.json", json.dumps(crypto, indent=2, sort_keys=True) + "\n",
+                 args.check, "Regenerate the GraalPy Maven inputs with tools/generate-graal --peer")
         for suite, peer in peers.items():
             shutil.copytree(
                 peer,

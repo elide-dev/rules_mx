@@ -853,8 +853,9 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
     truffle = ("mx_truffle", "TruffleArchiveParticipant")
     graal = ("mx_compiler", "GraalArchiveParticipant")
     jmh = ("mx._impl.mx", "JMHArchiveParticipant")
+    charset_filter = ("mx_graalpython", "CharsetFilteringPariticpant")
     if (
-        participants - {bridge, truffle, graal, jmh}
+        participants - {bridge, truffle, graal, jmh, charset_filter}
         or (
             type(dist).__name__ != "JARDistribution"
             and (type(dist).__module__, type(dist).__name__)
@@ -866,7 +867,7 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
             d not in dist.deps
             or ("static " + getattr(d, "moduleInfo", {}).get("name", ""))
             not in getattr(dist, "moduleInfo", {}).get("requires", [])
-            for d in dist.optionalDependencies
+            for d in dist.optionalDependencies if d not in dist.excludedLibs
         )
         or dist.manifestEntries
         # mx passes javaProperties on the command line of a JVM that uses the
@@ -927,6 +928,8 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
         "jmh_metadata": jmh in participants,
         "release": release,
     }
+    if charset_filter in participants:
+        result["exclude_services"] = ["java.nio.charset.spi.CharsetProvider"]
     if any(
         type(p).__name__ == "GraalArchiveParticipant" and p.isTest
         for p in dist.archiveparticipants
