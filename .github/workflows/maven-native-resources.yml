@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - {platform: linux-aarch64, runner: ubuntu-24.04-arm, asset: linux-arm64, digest: b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f}
+          - {platform: linux-amd64, runner: ubuntu-24.04, asset: linux-amd64, digest: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8}
     runs-on: ${{ matrix.runner }}
     env:
       VERSION: ${{ inputs.version || '25.6.0-elide.6' }}
