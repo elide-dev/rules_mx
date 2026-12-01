@@ -2,7 +2,7 @@ diff --git a/sdk/BUILD.bazel b/sdk/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sdk/BUILD.bazel
-@@ -0,0 +1,1237 @@
+@@ -0,0 +1,1242 @@
 +load("@rules_mx//graal:nativebridge.bzl", "nativebridge_launcher")
 +load("@rules_mx//graal:sdk_llvm.bzl", "sdk_llvm_distributions", "sdk_toolchain_descriptors")
 +load("@rules_mx//graal:toolchain_test.bzl", "sdk_toolchain_test")
@@ -224,6 +224,7 @@ new file mode 100644
 +    name = "org.graalvm.collections.test",
 +    testonly = True,
 +    srcs = ["//sdk/src/org.graalvm.collections.test/src/org/graalvm/collections/test:org.graalvm.collections.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -331,6 +332,7 @@ new file mode 100644
 +    name = "org.graalvm.home.test",
 +    testonly = True,
 +    srcs = ["//sdk/src/org.graalvm.home.test/src/org/graalvm/home/test:org.graalvm.home.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -391,6 +393,7 @@ new file mode 100644
 +    name = "org.graalvm.launcher.test",
 +    testonly = True,
 +    srcs = ["//sdk/src/org.graalvm.launcher.test/src/org/graalvm/launcher/test:org.graalvm.launcher.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -558,6 +561,7 @@ new file mode 100644
 +    name = "org.graalvm.nativeimage.test",
 +    testonly = True,
 +    srcs = ["//sdk/src/org.graalvm.nativeimage.test/src/org/graalvm/nativeimage/test:org.graalvm.nativeimage.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -732,6 +736,7 @@ new file mode 100644
 +    name = "org.graalvm.word.test",
 +    testonly = True,
 +    srcs = ["//sdk/src/org.graalvm.word.test/src/org/graalvm/word/test:org.graalvm.word.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
