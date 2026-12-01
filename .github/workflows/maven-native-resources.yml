@@ -20,6 +20,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: maven-resources-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   collect:
     strategy:
@@ -52,7 +56,7 @@ jobs:
           file=bazelisk
           if [[ "$RUNNER_OS" == Windows ]]; then file=bazelisk.exe; fi
           curl -fsSL --retry 5 "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-$ASSET" -o "$file"
-          echo "$DIGEST  $file" | shasum -a 256 -c
+          python -c 'import hashlib, sys; sys.exit(hashlib.file_digest(open(sys.argv[1], "rb"), "sha256").hexdigest() != sys.argv[2])' "$file" "$DIGEST"
           chmod +x "$file"
           echo "$RUNNER_TEMP/maven-bazel" >> "$GITHUB_PATH"
       - name: Configure Windows runfiles
