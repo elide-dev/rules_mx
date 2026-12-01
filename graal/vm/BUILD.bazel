@@ -1,7 +1,8 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("//graal:developer_targets.bzl", "graal_component")
-
 load("//graal:layout.bzl", "mx_archive_layout")
+load(":ee.bzl", "ee_release")
 
 graal_component(
     artifacts = {
@@ -22,19 +23,36 @@ string_flag(
 
 mx_archive_layout(
     name = "release_files",
-    format = "tar",
-    members = {},
     archive_imports = {"@graal//vm:graalvm": "="},
+    format = "tar",
     macos_jdk_bundle = select({
         "//tools/cc:profile_macos_arm64": "@standalone_jdk_archive_darwin_aarch64//file",
         "//conditions:default": None,
     }),
+    members = {},
     release_platform = select({
         "//tools/cc:profile_linux_amd64": "linux-amd64",
         "//tools/cc:profile_linux_arm64": "linux-aarch64",
         "//tools/cc:profile_macos_arm64": "macos-aarch64",
     }),
     release_version = ":release_version",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "assemble_ee",
+    srcs = ["assemble_ee.py"],
+)
+
+ee_release(
+    name = "ee_release_files",
+    base = select({
+        "//tools/cc:profile_linux_amd64": "@graal_ee_base_linux_amd64//file",
+        "//tools/cc:profile_linux_arm64": "@graal_ee_base_linux_arm64//file",
+        "//tools/cc:profile_macos_arm64": "@graal_ee_base_macos_arm64//file",
+    }),
+    ce = ":release_files",
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
