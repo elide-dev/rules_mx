@@ -1,7 +1,9 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_test.bzl", "py_test")
 load("//graal:developer_targets.bzl", "graal_component")
-
 load("//graal:layout.bzl", "mx_archive_layout")
+load(":ee.bzl", "ee_release")
 
 graal_component(
     artifacts = {
@@ -22,13 +24,13 @@ string_flag(
 
 mx_archive_layout(
     name = "release_files",
-    format = "tar",
-    members = {},
     archive_imports = {"@graal//vm:graalvm": "="},
+    format = "tar",
     macos_jdk_bundle = select({
         "//tools/cc:profile_macos_arm64": "@standalone_jdk_archive_darwin_aarch64//file",
         "//conditions:default": None,
     }),
+    members = {},
     release_platform = select({
         "//tools/cc:profile_linux_amd64": "linux-amd64",
         "//tools/cc:profile_linux_arm64": "linux-aarch64",
@@ -37,4 +39,53 @@ mx_archive_layout(
     release_version = ":release_version",
     tags = ["manual"],
     visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "assemble_ee",
+    srcs = ["assemble_ee.py"],
+)
+
+ee_release(
+    name = "ee_release_files",
+    base = select({
+        "//tools/cc:profile_linux_amd64": "@graal_ee_base_linux_amd64//file",
+        "//tools/cc:profile_linux_arm64": "@graal_ee_base_linux_arm64//file",
+        "//tools/cc:profile_macos_arm64": "@graal_ee_base_macos_arm64//file",
+    }),
+    ce = ":release_files",
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "ee_archive",
+    srcs = [":ee_release_files"],
+    output_group = "archive",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "ee_checksum",
+    srcs = [":ee_release_files"],
+    output_group = "checksum",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "ee_release_test",
+    size = "enormous",
+    srcs = ["ee_release_test.py"],
+    args = [
+        "$(rootpath @graal_release_tools//:ci/elide/smoke-ee.sh)",
+        "$(rootpath :ee_archive)",
+        "$(rootpath :ee_checksum)",
+    ],
+    data = [
+        ":ee_archive",
+        ":ee_checksum",
+        "@graal_release_tools//:ci/elide/smoke-ee.sh",
+        "@graal_release_tools//:smoke_inputs",
+    ],
+    tags = ["manual"],
 )

@@ -238,11 +238,55 @@ libffi(
 release_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 release_archive(
     name = "graal_release_tools",
-    build_file_content = 'exports_files(["install-blocked-certs.py", "blocked.certs"])',
+    build_file_content = """exports_files([
+    "ci/elide/build-ee.py",
+    "ci/elide/LinkCheck.java",
+    "ci/elide/install-blocked-certs.py",
+    "ci/elide/blocked.certs",
+    "ci/elide/smoke-ee.sh",
+])
+filegroup(
+    name = "smoke_inputs",
+    srcs = [
+        "ci/elide/check-blocked-certs.sh",
+        "ci/elide/CheckBlockedCerts.java",
+        "ci/elide/check-shenandoah-metaspace.sh",
+        "substratevm/src/native-image-tests/shenandoah/RuntimeMetaspaceProbe.java",
+        "substratevm/src/native-image-tests/shenandoah/RuntimeLoadedPayload.java",
+    ],
+    visibility = ["//visibility:public"],
+)
+""",
     sha256 = "0932e9e7731fc775c2b2851758dbe95905ef310eb94be6cfad02488b17e99681",
-    strip_prefix = "graal-cdf1f5e282582953af584bc620463da961a37ac9/ci/elide",
+    strip_prefix = "graal-cdf1f5e282582953af584bc620463da961a37ac9",
     type = "tar.gz",
     urls = ["https://codeload.github.com/elide-dev/graal/tar.gz/cdf1f5e282582953af584bc620463da961a37ac9"],
+)
+
+oracle_ee_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
+
+oracle_ee_file(
+    name = "graal_ee_base_linux_amd64",
+    dev_dependency = True,
+    downloaded_file_path = "oracle-ee.tar.gz",
+    sha256 = "1c9bc97274fe9f95d26fc64cd1c5fc7e10ffbe06e6d5b66e84014742bf1031aa",
+    urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_linux-x64_bin.tar.gz"],
+)
+
+oracle_ee_file(
+    name = "graal_ee_base_linux_arm64",
+    dev_dependency = True,
+    downloaded_file_path = "oracle-ee.tar.gz",
+    sha256 = "2e04b42405b2ddafe80dd6accb0a67fab57288248893ec6a6ca1b33b975e7a88",
+    urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_linux-aarch64_bin.tar.gz"],
+)
+
+oracle_ee_file(
+    name = "graal_ee_base_macos_arm64",
+    dev_dependency = True,
+    downloaded_file_path = "oracle-ee.tar.gz",
+    sha256 = "8a325a1456a5b0bdd29ffe4764556c6a23fc4eb754a9d0b8371a3f2220a8cd55",
+    urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_macos-aarch64_bin.tar.gz"],
 )
 
 zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")

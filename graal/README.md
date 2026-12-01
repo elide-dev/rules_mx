@@ -335,3 +335,15 @@ Javadoc runs once per reference, in unnamed-module `-sourcepath` mode, over the 
 The `version` and `source_ref` build settings name the release. The version becomes the library version and the canonical base URL, `https://static.elideusercontent.com/graalvm/javadoc/<sdk|truffle>/<version>/`. elide-dev/graal's API reference workflow builds both references for each release tag and publishes them there.
 
 The doclet cannot yet represent some Truffle comments, so the Truffle reference reports these as warnings and leaves the affected parts out: 86 external `{@snippet file=...}` examples, one `{@link}` to a type parameter and one malformed `@see`. Source links are off: the doclet's `{path}` is relative to the package root, not to the project directory in the Graal tree.
+
+
+### Enterprise release archive
+
+Build the EE archive and SHA-256 sidecar with the same release version as CE.
+
+```sh
+bazel build -c opt --config=source-native-image \
+  --//graal/vm:release_version=25.6.0-elide.0 //graal/vm:ee_release_files
+```
+
+The target uses the pinned Oracle 25i6 EA.03 base for the target platform. It checks the GraalVM and JVMCI versions, relinks the fork's open modules with the enterprise modules, merges the native libraries and matching headers, checks enterprise linkage, and rebuilds the Native Image launcher.
