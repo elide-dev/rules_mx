@@ -2,7 +2,7 @@ diff --git a/espresso-shared/BUILD.bazel b/espresso-shared/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/espresso-shared/BUILD.bazel
-@@ -0,0 +1,112 @@
+@@ -0,0 +1,116 @@
 +load("@rules_mx//graal:espresso.bzl", "espresso_svm")
 +load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_whole_java")
 +
@@ -108,6 +108,10 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.espresso.shared",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.truffle.espresso.classfile/src/",
++        "com.oracle.truffle.espresso.shared/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [

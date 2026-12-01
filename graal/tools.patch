@@ -2,7 +2,7 @@ diff --git a/tools/BUILD.bazel b/tools/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/tools/BUILD.bazel
-@@ -0,0 +1,1581 @@
+@@ -0,0 +1,1601 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:visualvm.bzl", "visualvm_support")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_pom_dist", "mx_processed_java", "mx_project", "mx_shaded_java", "mx_test_class")
@@ -1146,6 +1146,10 @@ new file mode 100644
 +    },
 +    module_name = "com.oracle.truffle.tools.chromeinspector",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.truffle.tools.chromeinspector/src/",
++        "com.oracle.truffle.tools.utils.java_websocket/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1160,6 +1164,7 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.chromeinspector.test"],
 +    jni_services = True,
++    source_prefixes = ["com.oracle.truffle.tools.chromeinspector.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1204,6 +1209,7 @@ new file mode 100644
 +    },
 +    module_name = "com.oracle.truffle.tools.dap",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.tools.dap/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1228,6 +1234,7 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.dap.test"],
 +    jni_services = True,
++    source_prefixes = ["com.oracle.truffle.tools.dap.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1273,6 +1280,10 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.tools.insight",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.truffle.tools.agentscript/src/",
++        "org.graalvm.tools.insight/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = ["//truffle:TRUFFLE_API"],
@@ -1298,6 +1309,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.tools.insight.heap",
 +    release = 21,
++    source_prefixes = ["org.graalvm.tools.insight.heap/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1322,6 +1334,7 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":org.graalvm.tools.insight.test"],
 +    jni_services = True,
++    source_prefixes = ["org.graalvm.tools.insight.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1366,6 +1379,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.tools.lsp",
 +    release = 21,
++    source_prefixes = ["org.graalvm.tools.lsp/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1393,6 +1407,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.tools.api.lsp",
 +    release = 21,
++    source_prefixes = ["org.graalvm.tools.api.lsp/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = ["//truffle:TRUFFLE_API"],
@@ -1414,6 +1429,7 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":org.graalvm.tools.lsp.test"],
 +    jni_services = True,
++    source_prefixes = ["org.graalvm.tools.lsp.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1455,6 +1471,7 @@ new file mode 100644
 +    },
 +    module_name = "com.oracle.truffle.tools.coverage",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.tools.coverage/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1468,6 +1485,7 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.coverage.test"],
 +    jni_services = True,
++    source_prefixes = ["com.oracle.truffle.tools.coverage.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1499,6 +1517,7 @@ new file mode 100644
 +    },
 +    module_name = "com.oracle.truffle.tools.profiler",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.tools.profiler/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -1512,6 +1531,7 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.profiler.test"],
 +    jni_services = True,
++    source_prefixes = ["com.oracle.truffle.tools.profiler.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
