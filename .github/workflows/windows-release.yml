@@ -9,6 +9,8 @@ on:
       - "graal/vm.patch"
       - "tools/generate-graal"
       - "tools/BUILD.bazel"
+      - "tools/cc/**"
+      - "graal/truffle.patch"
       - "MODULE.bazel"
       - "graal/svm.bzl"
       - "graal/static_symbols.py"
