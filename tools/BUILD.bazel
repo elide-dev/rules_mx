@@ -1,3 +1,4 @@
+load("@bazel_skylib//lib:selects.bzl", "selects")
 load("@rules_elide//elide/java:toolchain.bzl", "elide_java_toolchain")
 load("@rules_elide//elide/python:toolchain.bzl", "register_elide_python_toolchain")
 load("@rules_java//toolchains:default_java_toolchain.bzl", "default_java_toolchain")
@@ -61,8 +62,22 @@ platform(
         "@platforms//os:macos",
         "@platforms//cpu:aarch64",
     ],
-    "windows_amd64": ["@platforms//os:windows", "@platforms//cpu:x86_64"],
+    "windows_amd64": [
+        "@platforms//os:windows",
+        "@platforms//cpu:x86_64",
+    ],
 }.items()]
+
+# The Elide JavaBuilder launcher uses Bash. Native Windows workers invoke the
+# stock JavaBuilder JAR directly with the configured JDK.
+selects.config_setting_group(
+    name = "processor_java_platform",
+    match_any = [
+        ":exec_linux_amd64",
+        ":exec_linux_arm64",
+        ":exec_macos_arm64",
+    ],
+)
 
 elide_java_toolchain(
     name = "processor_java",
@@ -78,6 +93,7 @@ elide_java_toolchain(
         "-g",
         "-parameters",
     ],
+    target_settings = [":processor_java_platform"],
 )
 
 # JVMCI packages are internal to the Labs JDK and absent from ct.sym.
