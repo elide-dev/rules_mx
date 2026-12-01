@@ -3,7 +3,7 @@
 load("@rules_elide//elide:defs.bzl", "elide_apidocs", "elide_jar")
 load("//mx:graph.bzl", "mx_resource_layout")
 
-def mx_maven_doc(name, distribution, packages, version):
+def mx_maven_doc(name, distribution, packages, version, opts):
     if packages == None:
         # mx publishes an explicit notice for distributions declaring noMavenJavadoc.
         mx_resource_layout(name = name, literals = {"index.html": "<html><body>No Javadoc</body></html>"})
@@ -14,6 +14,7 @@ def mx_maven_doc(name, distribution, packages, version):
         java_runtime = "@rules_mx//tools:labs_runtime",
         doclet = "@elide_doclet//:doclet",
         packages = packages,
+        javadoc_opts = opts,
         include_subpackages = False,
         version = version,
         module_name = distribution.split(":")[-1],

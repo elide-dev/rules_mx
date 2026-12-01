@@ -48,11 +48,12 @@ def bazel_maven(args):
                     if getattr(dist, "noMavenJavadoc", False):
                         documentation[qualified] = None
                     else:
-                        from mx._impl.mx import _find_packages
-                        packages = sorted({pkg for project in dist.archived_deps() if project.isJavaProject()
+                        from mx._impl.mx import _find_packages, _get_javadoc_module_args
+                        projects = [project for project in dist.archived_deps() if project.isJavaProject()]
+                        packages = sorted({pkg for project in projects
                                            for pkg in _find_packages(project, onlyPublic=dist.javadocType == "api")})
                         if packages:
-                            documentation[qualified] = packages
+                            documentation[qualified] = packages, _get_javadoc_module_args(projects, mx.get_jdk())
                 artifacts.append({
                     "suite": suite.name,
                     "distribution": dist.name,
@@ -82,9 +83,9 @@ def bazel_maven(args):
                 if dist not in documentation:
                     continue
                 name = dist.replace(":", "_") + "_javadoc"
-                packages = documentation[dist]
-                definitions += "mx_maven_doc(name = {}, distribution = {}, packages = {}, version = {})\n".format(
-                    json.dumps(name), json.dumps(label), repr(packages), json.dumps(options.version))
+                packages, opts = documentation[dist] or (None, [])
+                definitions += "mx_maven_doc(name = {}, distribution = {}, packages = {}, version = {}, opts = {})\n".format(
+                    json.dumps(name), json.dumps(label), repr(packages), json.dumps(options.version), json.dumps(opts))
                 docs[":" + name] = dist
             mapping = ",\n    javadocs = " + json.dumps(docs, indent=4, sort_keys=True)
         options.build_file.write_text(
