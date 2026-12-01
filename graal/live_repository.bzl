@@ -2,7 +2,8 @@
 
 def _live_repository_impl(ctx):
     checkout_parent = ctx.getenv("RULES_MX_CHECKOUTS") or str(ctx.workspace_root.dirname)
-    if not checkout_parent.startswith("/"):
+    checkout_parent = checkout_parent.replace("\\", "/")
+    if not checkout_parent.startswith("/") and checkout_parent[1:3] != ":/":
         checkout_parent = str(ctx.workspace_root) + "/" + checkout_parent
     python = ctx.which("python3")
     bazel = ctx.which("bazel") or ctx.which("bazelisk")

@@ -171,6 +171,8 @@ def _native_extensions(
         cext_results):
     # Match the deployment target built into the registered Elide C/C++ driver.
     platform_config = {"CMAKE_OSX_DEPLOYMENT_TARGET": "12.0"} if os == "darwin" else {}
+    windows = os == "windows"
+    ext_suffix = "." + soabi + (".pyd" if windows else ".so")
     sysconfig = "_sysconfigdata_" + abiflags + "_" + os + "_" + multiarch + ".py"
     config = "pyconfig_" + profile
     _cmake_files(
@@ -182,25 +184,26 @@ def _native_extensions(
             "GRAALPY_VERSION_NUM": graal_version_hex,
             "GRAALPY_SYSCONFIGDATA_NAME": sysconfig.removesuffix(".py"),
             "GRAALPY_SYSCONFIG_ABIFLAGS": abiflags,
-            "GRAALPY_SYSCONFIG_EXT_SUFFIX": "." + soabi + ".so",
+            "GRAALPY_SYSCONFIG_EXT_SUFFIX": ext_suffix,
             "GRAALPY_SYSCONFIG_GIL_DISABLED": "0",
             "GRAALPY_SYSCONFIG_MULTIARCH": multiarch,
             "GRAALPY_SYSCONFIG_SOABI": soabi,
             "GRAALPY_SYSCONFIG_VERSION": python_version,
         },
-        ["pyconfig.h", sysconfig],
+        ["pyconfig.h"] if windows else ["pyconfig.h", sysconfig],
         ["all"],
         compatible,
     )
     header = config + "/pyconfig.h"
     mx_cmake_output(name = header, project = ":" + config, member = "pyconfig.h")
     sysconfig_target = config + "/" + sysconfig
-    mx_cmake_output(name = sysconfig_target, project = ":" + config, member = sysconfig)
+    if not windows:
+        mx_cmake_output(name = sysconfig_target, project = ":" + config, member = sysconfig)
     include = config + "_include"
     mx_archive_layout(name = include, format = "dir", members = {":" + header: "pyconfig.h"})
 
     ffi = "py_ffi_" + profile
-    libc = "default" if os == "darwin" else "glibc"
+    libc = "glibc" if os == "linux" else "default"
     mx_archive_layout(
         name = ffi,
         format = "dir",
@@ -208,9 +211,10 @@ def _native_extensions(
         archive_imports = {"//truffle:LIBFFI_DIST": os + "-" + arch + "/" + libc + "/*="},
     )
     cext = "py_cext_" + profile
+    libpython = ("python-native" if windows else "libpython-native") + extension
     outputs = [
-        path.replace("<lib:python-native>", "libpython-native" + extension).replace("<graalpy_ext>", "." + soabi + ".so")
-        for path in cext_results
+        path.replace("<lib:python-native>", libpython).replace("<graalpy_ext>", ext_suffix)
+        for path in cext_results["windows" if windows else "<others>"]
     ]
     cext_config = dict(platform_config)
     data = [":py_capi_headers", ":" + include, ":" + ffi]
@@ -228,7 +232,7 @@ def _native_extensions(
             "PYCONFIG_INCLUDE_DIR": "$$EXT_BUILD_ROOT$$/$(execpath :%s)" % include,
             "LIBFFI_DIST": "$$EXT_BUILD_ROOT$$/$(execpath :%s)" % ffi,
             "GRAALPY_PARENT_DIR": "$$EXT_BUILD_ROOT$$",
-            "GRAALPY_EXT": "." + soabi + ".so",
+            "GRAALPY_EXT": ext_suffix,
         },
         outputs,
         ["install"],
@@ -287,13 +291,15 @@ def graalpy_resources(
         ("linux_amd64", "linux", "amd64", "x86_64", ".so"),
         ("linux_arm64", "linux", "aarch64", "aarch64", ".so"),
         ("macos_arm64", "darwin", "aarch64", "aarch64", ".dylib"),
+        ("windows_amd64", "windows", "amd64", "x86_64", ".dll"),
     ]:
-        condition = Label("//tools/cc:profile_" + profile)
+        windows = os == "windows"
+        condition = Label("//tools:exec_windows_amd64") if windows else Label("//tools/cc:profile_" + profile)
         compatible = select({condition: [], "//conditions:default": ["@platforms//:incompatible"]})
         platform = os + "/" + arch
-        multiarch = machine + "-" + os
+        multiarch = machine + "-" + ("win32" if windows else os)
         soabi = abi + abiflags + "-native-" + multiarch
-        version_contents = "\n".join([version, abiflags, soabi, "." + soabi + ".so", multiarch, ""])
+        version_contents = "\n".join([version, abiflags, soabi, "." + soabi + (".pyd" if windows else ".so"), multiarch, ""])
         binary = "py_zsupport/" + profile + "/libzsupport" + extension
         cc_binary(
             name = binary,
@@ -304,7 +310,8 @@ def graalpy_resources(
             linkstatic = True,
             target_compatible_with = compatible,
         )
-        posix = "py_posix/" + profile + "/libposix" + extension
+        lib_prefix = "" if windows else "lib"
+        posix = "py_posix/" + profile + "/" + lib_prefix + "posix" + extension
         cc_binary(
             name = posix,
             srcs = posix_srcs,
@@ -319,7 +326,7 @@ def graalpy_resources(
             _RESOURCE_ROOT + platform + "/graalpy_versions": version_contents,
         })
         libs = "py_native_" + profile
-        native_home = "lib/graalpy" + graal_version + "/"
+        native_home = "lib-graalpython/" if windows else "lib/graalpy" + graal_version + "/"
         native_root = _RESOURCE_ROOT + platform + "/"
         extensions, pyconfig, sysconfig_file, sysconfig = _native_extensions(
             profile = profile,
@@ -337,18 +344,41 @@ def graalpy_resources(
             cext_srcs = cext_srcs,
             cext_results = cext_results,
         )
-        config_files = {
-            pyconfig: "include/python" + python_version + abiflags + "/pyconfig.h",
-            sysconfig_file: "lib/python" + python_version + "/" + sysconfig,
-        }
-        native_files = {target: native_home + path for target, path in extensions.items()} | config_files | {
-            ":" + binary: native_home + "libzsupport" + extension,
-            ":" + posix: native_home + "libposix" + extension,
-        }
+        if windows:
+            config_files = {pyconfig: "include/pyconfig.h"}
+        else:
+            config_files = {
+                pyconfig: "include/python" + python_version + abiflags + "/pyconfig.h",
+                sysconfig_file: "lib/python" + python_version + "/" + sysconfig,
+            }
+        native_files = {target: native_home + path for target, path in extensions.items()} | config_files
+        native_files[":" + posix] = native_home + lib_prefix + "posix" + extension
+        if windows:
+            for target, path in extensions.items():
+                if path == "python-native.lib":
+                    native_files[target] = "libs/python" + python_version.replace(".", "") + ".lib"
+        else:
+            native_files[":" + binary] = native_home + "libzsupport" + extension
+        if os in ("darwin", "windows"):
+            project = "python-venvlauncher" if windows else "python-macos-launcher"
+            launcher = "py_venv/" + profile + ("/venvlauncher.exe" if windows else "/graalpy")
+            cc_binary(
+                name = launcher,
+                srcs = native.glob(["graalpython/" + project + "/src/*.c"]),
+                target_compatible_with = compatible,
+            )
+            if windows:
+                native_files[":" + launcher] = "Lib/venv/scripts/nt/venvlauncher.exe"
+                native.alias(name = "py_venvwlauncher", actual = ":" + launcher)
+                native_files[":py_venvwlauncher"] = "Lib/venv/scripts/nt/venvwlauncher.exe"
+            else:
+                native_files[":" + launcher] = "lib/python" + python_version + "/venv/scripts/macos/graalpy"
         for codec, config in compression.items():
+            if windows and codec != "bz2":
+                continue
             tree = Label("@graalpy_" + codec + "_src//:tree")
             project = "py_" + codec + "_" + profile
-            member = "bin/lib" + codec + "support" + extension
+            member = "bin/" + lib_prefix + codec + "support" + extension
             _cmake_files(
                 project,
                 native.glob(["graalpython/python-lib" + codec + "/**"]),

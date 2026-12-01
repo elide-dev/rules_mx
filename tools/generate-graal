@@ -2876,7 +2876,7 @@ def prepare_suite(suite, stage, peers=()):
         posix = projects["python-libposix"]
         posix_platforms = {
             system: posix["os_arch"].get(system, posix["os_arch"]["<others>"])["<others>"]
-            for system in ("linux", "darwin")
+            for system in ("linux", "darwin", "windows")
         }
         posix_copts = {
             system: posix["cflags"] + platform.get("cflags", [])
@@ -2898,7 +2898,7 @@ def prepare_suite(suite, stage, peers=()):
             for key in ("community_license_file", "community_3rd_party_license_file")
         }
         cext = "graalpython/com.oracle.graal.python.cext"
-        cext_results = projects["com.oracle.graal.python.cext"]["os_arch"]["<others>"]["<others>"]["results"]
+        cext_results = {system: variant["<others>"]["results"] for system, variant in projects["com.oracle.graal.python.cext"]["os_arch"].items()}
         (directory / "BUILD.bazel").write_text(
             'load("@rules_mx//mx:maven.bzl", "mx_maven_native_bundle")\n'
             'load("@rules_java//java:java_binary.bzl", "java_binary")\n'

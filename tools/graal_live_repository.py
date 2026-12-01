@@ -189,7 +189,7 @@ def generate(repo, bazel, output_base, patches):
         work = Path(work)
         generated = work / "generated"
         subprocess.run(
-            [ROOT / "tools/generate-graal", graal, "--output", generated, *peer_flags],
+            [sys.executable, ROOT / "tools/generate-graal", graal, "--output", generated, *peer_flags],
             check=True,
             cwd=ROOT,
             env={
