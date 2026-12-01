@@ -3,9 +3,11 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import tempfile
 
@@ -17,6 +19,9 @@ POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
 </project>"""
 
 
+ROOT = Path(__file__).resolve().parents[1]
+
+
 def digest(file):
     with file.open("rb") as stream:
         return hashlib.file_digest(stream, "sha256").digest()
@@ -26,6 +31,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     parser.add_argument("--version", required=True)
+    parser.add_argument("--native-resources", action="store_true",
+                        help="Exercise the resolved platform's GraalPy compression, POSIX, ctypes and SQLite resources")
+    parser.add_argument("--report", type=Path, help="Write the verified coordinates, binary digests and executed checks as JSON")
     args = parser.parse_args()
     repo = args.repository.resolve(strict=True)
     if not re.fullmatch(r"[0-9A-Za-z._-]+", args.version):
@@ -42,13 +50,14 @@ def main():
                         "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath",
                         "-Dmdep.outputFile=classpath"], cwd=work, check=True)
         jars = [Path(item) for item in (work / "classpath").read_text().strip().split(os.pathsep)]
-        verified = []
+        verified = {}
         for jar in jars:
             rel = jar.relative_to(cache)
             if rel.parts[:2] == ("org", "graalvm"):
-                if rel.parts[-2] != args.version or digest(jar) != digest(repo / rel):
+                downloaded = digest(jar)
+                if rel.parts[-2] != args.version or downloaded != digest(repo / rel):
                     raise ValueError(f"Resolved a different release binary: {rel}")
-                verified.append(jar.name)
+                verified[jar.name] = downloaded.hex()
         for artifact in ("polyglot", "js-scriptengine", "js-language", "python-language", "python-resources"):
             if f"{artifact}-{args.version}.jar" not in verified:
                 raise ValueError(f"Missing resolved binary {artifact}")
@@ -62,7 +71,17 @@ class Consumer {
     }
 }
 """)
-        subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join(map(str, jars)), consumer], cwd=work, check=True)
+        java = ["java", "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join(map(str, jars))]
+        subprocess.run([*java, consumer], cwd=work, check=True)
+        checks = ["graaljs"]
+        if args.native_resources:
+            fetch = runpy.run_path(str(ROOT / "tools/generate-graal"))["bazel_source"]
+            probe = fetch("@graal_release_tools//:ci/elide/SanitizerNativeResourcesProbe.java")
+            subprocess.run([*java, probe], cwd=work, check=True)
+            checks.append("graalpy-native-resources")
+        if args.report:
+            args.report.write_text(json.dumps({"version": args.version, "checks": checks, "sha256": verified},
+                                              indent=2, sort_keys=True) + "\n")
         print(f"Verified {len(verified)} staged GraalVM binaries and executed GraalJS")
 
 

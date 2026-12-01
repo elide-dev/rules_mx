@@ -109,6 +109,13 @@ jobs:
           path: ${{ steps.stage.outputs.directory }}
           compression-level: 0
           if-no-files-found: error
+      - name: Collect the platform Maven native resources
+        run: tools/build-graal-maven --collect-natives --version "$VERSION" --output "maven-natives/$PLATFORM.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maven-natives-${{ matrix.platform }}
+          path: maven-natives/
+          if-no-files-found: error
       - name: Record mx project and distribution inventory
         if: matrix.platform == 'linux-amd64'
         run: tools/graal-coverage --json reports/mx-graph.json

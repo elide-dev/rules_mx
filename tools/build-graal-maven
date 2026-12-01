@@ -21,11 +21,15 @@ SVM = (
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
-    parser.add_argument("--output", type=Path, required=True, help="A new local Maven repository directory")
+    parser.add_argument("--output", type=Path, required=True, help="A new output Maven repository or platform ZIP")
     parser.add_argument("--buildbuddy", action="store_true")
     parser.add_argument("--native-bundle", metavar="PLATFORM=ZIP", action="append", default=[],
                         help="Merge one Bazel maven_native_resources.zip from each release platform")
+    parser.add_argument("--collect-natives", action="store_true",
+                        help="Build the target platform's native resource ZIP for a merged Maven release")
     args = parser.parse_args()
+    if args.collect_natives and args.native_bundle:
+        parser.error("Collect and merge native bundles in separate invocations")
     bundles = {}
     for spec in args.native_bundle:
         platform, sep, path = spec.partition("=")
@@ -49,6 +53,17 @@ def main():
             source, _ = fetch(json.loads((ROOT / "graal" / lock).read_text()), download)
             source.rename(work / name)
             (work / name / ".mx_vcs_root").touch()
+        build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
+        if args.collect_natives:
+            subprocess.run([*build, "--config=dev", f"--repo_env=RULES_MX_CHECKOUTS={work}",
+                            "--//graal/vm:release_version=" + args.version, "--remote_download_outputs=toplevel",
+                            "@graal//graalpython:maven_native_resources"], cwd=ROOT, check=True)
+            [archive] = (ROOT / "bazel-bin/external").glob("*/graalpython/maven_native_resources.zip")
+            with tempfile.TemporaryDirectory(dir=output.parent) as staging:
+                staged = Path(staging) / "resources.zip"
+                shutil.copyfile(archive, staged)
+                staged.rename(output)
+            return
         # Keep the temporary BUILD file outside the checkout directory watched by live mode.
         with tempfile.TemporaryDirectory(prefix="maven_stage_", dir=ROOT) as package_dir:
             package = Path(package_dir)
@@ -73,7 +88,6 @@ def main():
                     file.write('\nload("@rules_mx//mx:maven.bzl", "mx_maven_merge_natives")\n')
                     file.write(f'mx_maven_merge_natives(name = "{target}", repository = ":repository", '
                                f'version = {json.dumps(args.version)}, inputs = {json.dumps(mapping)})\n')
-            build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
             subprocess.run([*build, "--config=dev", "--remote_download_outputs=toplevel",
                             f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:{target}"], cwd=ROOT, check=True)
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
