@@ -52,6 +52,20 @@ jobs:
           name: mx-jvm-lcov
           path: bazel-out/_coverage/_coverage_report.dat
           if-no-files-found: error
+      - name: Measure native line coverage
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            tools/check-coverage --native
+          else
+            tools/check-coverage --native --config=buildbuddy-rbe
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mx-native-lcov
+          path: bazel-out/_coverage/_coverage_report.dat
+          if-no-files-found: error
       - name: Test pull request
         if: github.event_name == 'pull_request'
         run: |
