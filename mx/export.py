@@ -17,7 +17,57 @@ from types import SimpleNamespace
 
 import mx
 from mx._impl.mx import glob_match
-from mx._impl.mx_maven import _genPom
+from mx._impl.mx_maven import _dist_matcher, _genPom
+
+
+@mx.command("mx", "bazel-maven", "--version VERSION [--all-suites] [--only DIST,...]")
+def bazel_maven(args):
+    """Export the same distribution selection and POMs used by mx maven-deploy."""
+    parser = argparse.ArgumentParser(prog="mx bazel-maven")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--all-suites", action="store_true")
+    parser.add_argument("--only", help="Comma-separated distribution globs, as in mx maven-deploy")
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--build-file", type=Path, help="Also write the Bazel staging target next to the manifest")
+    parser.add_argument("--include", action="append", default=[], help="Include additional suite:distribution entries")
+    options = parser.parse_args(args)
+    extra = set(options.include)
+    suites = mx.suites() if options.all_suites else mx.primary_or_specific_suites()
+    only = options.only.split(",") if options.only else None
+    artifacts = []
+    for suite in suites:
+        for dist in suite.dists:
+            qualified = suite.name + ":" + dist.name
+            requested = qualified in extra
+            if requested:
+                extra.remove(qualified)
+            if _dist_matcher(dist, None, False, [dist.name] if requested else only, None, False):
+                artifacts.append({
+                    "suite": suite.name,
+                    "distribution": dist.name,
+                    "group": dist.maven_group_id(),
+                    "artifact": dist.maven_artifact_id(),
+                    "packaging": dist.remoteExtension(),
+                    "pom": _genPom(dist, lambda owner: options.version),
+                })
+    if extra:
+        mx.abort("Missing explicit Maven distributions: " + ", ".join(sorted(extra)))
+    if not artifacts:
+        mx.abort("No Maven distributions selected")
+    artifacts.sort(key=lambda item: (item["group"], item["artifact"]))
+    options.output.write_text(json.dumps({"version": options.version, "artifacts": artifacts}, indent=2) + "\n")
+    if options.build_file:
+        if options.build_file.resolve().parent != options.output.resolve().parent:
+            mx.abort("Write the BUILD file and the manifest in the same package")
+        labels = {
+            "@graal//{suite}:{distribution}".format(**item): "{suite}:{distribution}".format(**item)
+            for item in artifacts if item["packaging"] == "jar"
+        }
+        options.build_file.write_text(
+            'load("@rules_mx//mx:maven.bzl", "mx_maven_repository")\n\n'
+            'mx_maven_repository(\n    name = "repository",\n    manifest = ' + json.dumps(options.output.name) +
+            ',\n    distributions = ' + json.dumps(labels, indent=4, sort_keys=True) + ',\n)\n'
+        )
 
 
 @mx.optional_suite_context
