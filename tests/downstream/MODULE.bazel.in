@@ -1,11 +1,11 @@
 module(name = "downstream")
 
-bazel_dep(name = "rules_mx", version = "0.1.0")
+bazel_dep(name = "rules_mx", version = RULES_MX_VERSION)
 archive_override(
     module_name = "rules_mx",
-    sha256 = "2ec8e377680a9df35878f4217fa5039b102222f8a4b79995a3b7ba2e25bcf16d",
-    strip_prefix = "rules_mx-0.1.0",
-    urls = ["https://github.com/elide-dev/rules_mx/archive/refs/tags/v0.1.0.tar.gz"],
+    sha256 = RULES_MX_SHA,
+    strip_prefix = RULES_MX_PREFIX,
+    urls = [RULES_MX_URL],
 )
 register_toolchains("@rules_mx//tools/cc:all")
 bazel_dep(name = "platforms", version = "1.0.0")
