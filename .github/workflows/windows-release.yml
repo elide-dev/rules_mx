@@ -1,0 +1,49 @@
+name: Windows release layout
+
+on:
+  pull_request:
+    paths:
+      - ".github/workflows/windows-release.yml"
+      - "mx/export.py"
+      - "graal/source.json"
+      - "graal/vm.patch"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  layout:
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Read the Graal source pin
+        id: source
+        shell: pwsh
+        run: |
+          $source = Get-Content graal/source.json -Raw | ConvertFrom-Json
+          "revision=$($source.commit.'commit.rev')" >> $env:GITHUB_OUTPUT
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: elide-dev/graal
+          ref: ${{ steps.source.outputs.revision }}
+          path: upstream
+          persist-credentials: false
+      - name: Resolve the Windows layout with mx
+        env:
+          DEBUG_IMAGES: "false"
+          GENERATE_DEBUGINFO: "false"
+        shell: pwsh
+        run: |
+          $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
+          Invoke-WebRequest https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-windows-amd64.exe -OutFile $bazel
+          if ((Get-FileHash $bazel -Algorithm SHA256).Hash -ne '5d14a31e9d8a363c48ba1900dbd56764d730835232eb0d113cce255856ffe3ef') { throw "Incorrect Bazelisk checksum" }
+          & $bazel --output_user_root=C:/b run --enable_runfiles --config=labsjdk //:mx -- -p "$pwd/upstream/vm" --env ni-ce --dynamicimports=/web-image --components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm --native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent --non-rebuildable-images=lib:jvmcicompiler bazel-graalvm --output "$pwd/windows-layout.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64-mx-layout
+          path: windows-layout.json
+          if-no-files-found: error
