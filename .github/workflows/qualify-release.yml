@@ -37,6 +37,22 @@ jobs:
           echo "$DIGEST  bazelisk" | shasum -a 256 -c
           chmod +x bazelisk
           echo "$PWD" >> "$GITHUB_PATH"
+      - name: Read the pinned Graal revision
+        id: graal
+        if: matrix.platform == 'linux-amd64'
+        run: echo "revision=$(jq -r '.commit["commit.rev"]' graal/source.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.platform == 'linux-amd64'
+        with:
+          repository: elide-dev/graal
+          ref: ${{ steps.graal.outputs.revision }}
+          path: .graal-dev/graal
+          persist-credentials: false
+      - name: Record the upstream mx gate selection
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          mkdir -p reports
+          tools/graal-gate-inventory .graal-dev/graal --output reports/upstream-gates.json
       - name: Build and digest the versioned CE archive
         run: |
           mkdir -p reports
