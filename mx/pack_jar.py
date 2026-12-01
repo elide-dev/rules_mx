@@ -86,6 +86,8 @@ def read_members(inputs, args):
                         services[int(version) if versioned else 0][
                             "jdk.graal.compiler.options.OptionDescriptors"
                         ].add(provider)
+    for service in args.exclude_service:
+        services.get(0, {}).pop(service, None)
     accumulated = defaultdict(set)
     for version, group in sorted(services.items()):
         for service, providers in group.items():
@@ -185,6 +187,7 @@ def main():
     parser.add_argument("--snippets-pattern")
     parser.add_argument("--archived-library", action="append", default=[])
     parser.add_argument("--graal-test-services", action="store_true")
+    parser.add_argument("--exclude-service", action="append", default=[])
     parser.add_argument("--graal-services", action="store_true")
     parser.add_argument("--truffle-services", action="store_true")
     parser.add_argument("--jmh-metadata", action="store_true")

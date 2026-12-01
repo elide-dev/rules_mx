@@ -520,6 +520,15 @@ def svm_launcher(name, builder_libs = {}, component_jars = {}, component_layouts
       llvm_layouts: LLVM backend support directories by target.
     """
     linux = "@platforms//os:linux"
+    if llvm_jars:
+        mx_archive_layout(
+            name = "llvm_backend_release_layout",
+            format = "dir",
+            members = llvm_jars,
+            archive_imports = {label: "=" + directory + "/" for label, directory in llvm_layouts.items()},
+            target_compatible_with = [linux, "@platforms//cpu:x86_64"],
+            visibility = ["//visibility:public"],
+        )
     _native_image_root(
         name = name + ".root",
         out = name + ".py",
@@ -574,6 +583,7 @@ def _svm_unittest_inputs_impl(ctx):
         "classpath": [_runfile(ctx, jar) for jar in classpath],
         "helper_classpath": [_runfile(ctx, jar) for jar in helper],
         "java": _runfile(ctx, java),
+        "suite_config": json.decode(ctx.attr.suite_config) if ctx.attr.suite_config else None,
     }))
     return [DefaultInfo(files = depset([manifest]), runfiles = ctx.runfiles(transitive_files = depset(helper, transitive = [runtime.files])))]
 
@@ -581,18 +591,20 @@ _svm_unittest_inputs = rule(
     implementation = _svm_unittest_inputs_impl,
     attrs = {
         "deps": attr.label_list(providers = [JavaInfo], mandatory = True),
+        "suite_config": attr.string(),
         "provided": attr.label_list(providers = [JavaInfo]),
         "junit_support": attr.label(providers = [JavaInfo], mandatory = True),
         "_jdk": attr.label(default = Label("//tools:labs_runtime")),
     },
 )
 
-def svm_native_unittest(name, tests, deps, build_args = [], default_group = False, tags = [], size = "enormous", generate_class_tests = False, local_classes = []):
+def svm_native_unittest(name, tests, deps, build_args = [], default_group = False, tags = [], size = "enormous", generate_class_tests = False, local_classes = [], suite_config = ""):
     """Run JUnit classes inside a source-built Native Image, as `mx native-unittest` does.
 
     Args:
       name: test name.
       tests: fully qualified test classes; they are grouped by @NativeImageBuildArgs.
+      suite_config: JSON native-unittest flags and resource files exported by the loaded suite.
       deps: Java targets that provide the test classes and their dependencies.
       build_args: additional image builder arguments.
       default_group: only build the classes without custom @NativeImageBuildArgs, as the
@@ -604,6 +616,7 @@ def svm_native_unittest(name, tests, deps, build_args = [], default_group = Fals
     """
     _svm_unittest_inputs(
         name = name + ".inputs",
+        suite_config = suite_config,
         deps = deps,
         provided = [":SVM_DRIVER", "//compiler:GRAAL_MANAGEMENT", ":JUNIT_SUPPORT"] + _BUILDER_JARS + [label for label in _GUEST_JARS if label not in _BUILDER_JARS],
         junit_support = ":JUNIT_SUPPORT",
@@ -620,7 +633,7 @@ def svm_native_unittest(name, tests, deps, build_args = [], default_group = Fals
             srcs = [Label("//graal:svm_native_unittest.py")],
             main = Label("//graal:svm_native_unittest.py"),
             args = ["$(rootpath :native-image.root)", "$(rootpath :%s.inputs)" % name] + (["--default-group"] if defaults else []) + ["--tests"] + selected_tests + (["--build-args"] + build_args if build_args else []),
-            data = [":native-image.root", ":%s.inputs" % name],
+            data = [":native-image.root", ":%s.inputs" % name, Label("//graal:svm_native_unittest_legacy.json")],
             size = size,
             tags = target_tags,
             target_compatible_with = select({":" + s: [] for s in ["svm.darwin-aarch64", "svm.linux-aarch64", "svm.linux-amd64", "svm.windows-amd64"]} | {"//conditions:default": ["@platforms//:incompatible"]}),

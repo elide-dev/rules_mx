@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.0](https://github.com/elide-dev/rules_mx/compare/v0.1.0...v0.2.0) (2026-12-01)
+
+
+### Features
+
+* include per-suite mx graph gaps in release qualification reports ([d54e618](https://github.com/elide-dev/rules_mx/commit/d54e618071871fc9d79b393afa9cac0e4b726d4a))
+* stage versioned Maven repositories from mx metadata and Bazel distributions ([f3539ca](https://github.com/elide-dev/rules_mx/commit/f3539ca86deda41825919516b481af47d4fa3da9))
+
 ## 0.1.0 (2026-12-01)
 
 

@@ -1,0 +1,70 @@
+#!/usr/bin/env python3
+"""Consume staged JS and Python community artifacts with a clean Maven cache."""
+
+import argparse
+import hashlib
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+
+POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
+  <modelVersion>4.0.0</modelVersion>
+  <groupId>example</groupId><artifactId>release-consumer</artifactId><version>1</version>
+  <repositories><repository><id>candidate</id><url>{url}</url></repository></repositories>
+  <dependencies>{dependencies}</dependencies>
+</project>"""
+
+
+def digest(file):
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").digest()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repository", type=Path)
+    parser.add_argument("--version", required=True)
+    args = parser.parse_args()
+    repo = args.repository.resolve(strict=True)
+    if not re.fullmatch(r"[0-9A-Za-z._-]+", args.version):
+        parser.error("Invalid Maven version")
+    coordinates = [("org.graalvm.polyglot", "polyglot", "jar"), ("org.graalvm.js", "js-scriptengine", "jar"),
+                   ("org.graalvm.polyglot", "js-community", "pom"), ("org.graalvm.polyglot", "python-community", "pom")]
+    deps = "".join(f"<dependency><groupId>{g}</groupId><artifactId>{a}</artifactId><version>{args.version}</version><type>{t}</type></dependency>"
+                   for g, a, t in coordinates)
+    with tempfile.TemporaryDirectory() as temp:
+        work = Path(temp)
+        (work / "pom.xml").write_text(POM.format(url=repo.as_uri(), dependencies=deps))
+        cache = work / "local"
+        subprocess.run(["mvn", "-B", "-C", "-ntp", f"-Dmaven.repo.local={cache}",
+                        "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath",
+                        "-Dmdep.outputFile=classpath"], cwd=work, check=True)
+        jars = [Path(item) for item in (work / "classpath").read_text().strip().split(os.pathsep)]
+        verified = []
+        for jar in jars:
+            rel = jar.relative_to(cache)
+            if rel.parts[:2] == ("org", "graalvm"):
+                if rel.parts[-2] != args.version or digest(jar) != digest(repo / rel):
+                    raise ValueError(f"Resolved a different release binary: {rel}")
+                verified.append(jar.name)
+        for artifact in ("polyglot", "js-scriptengine", "js-language", "python-language", "python-resources"):
+            if f"{artifact}-{args.version}.jar" not in verified:
+                raise ValueError(f"Missing resolved binary {artifact}")
+        consumer = work / "Consumer.java"
+        consumer.write_text("""import org.graalvm.polyglot.Context;
+class Consumer {
+    public static void main(String[] args) {
+        try (var context = Context.create("js")) {
+            if (context.eval("js", "6 * 7").asInt() != 42) throw new AssertionError();
+        }
+    }
+}
+""")
+        subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join(map(str, jars)), consumer], cwd=work, check=True)
+        print(f"Verified {len(verified)} staged GraalVM binaries and executed GraalJS")
+
+
+if __name__ == "__main__":
+    main()

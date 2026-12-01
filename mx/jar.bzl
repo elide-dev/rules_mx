@@ -39,6 +39,7 @@ def _jar_impl(ctx):
         args.add_all(lib.files, before_each = "--archived-library")
     if ctx.attr.graal_services:
         args.add("--graal-test-services" if ctx.attr.graal_test_services else "--graal-services")
+    args.add_all(ctx.attr.exclude_services, before_each = "--exclude-service")
     if ctx.attr.truffle_services:
         args.add("--truffle-services")
     if ctx.attr.jmh_metadata:
@@ -126,6 +127,7 @@ _jar_dist = rule(
         "module_name": attr.string(),
         "release": attr.int(),
         "directives": attr.string_list(),
+        "exclude_services": attr.string_list(),
         "jni_services": attr.bool(),
         "jmh_metadata": attr.bool(),
         "truffle_services": attr.bool(),

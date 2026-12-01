@@ -35,7 +35,7 @@ def main(archive, jdwp_script=None):
                 bundle.extractall(temp)
         else:
             with tarfile.open(archive) as bundle:
-                bundle.extractall(temp, filter="tar")
+                bundle.extractall(temp, filter="data")
         [home] = [path for path in temp.iterdir() if path.is_dir()]
         if (home / "Contents/Home").is_dir():
             home = home / "Contents/Home"

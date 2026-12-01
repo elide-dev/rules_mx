@@ -1,0 +1,14 @@
+{
+  "graalpython_BOUNCYCASTLE-PKIX.jar": [
+    "org/bouncycastle/bcpkix-jdk18on/1.85/bcpkix-jdk18on-1.85.jar",
+    "sha512-FCzoFxRfc0jcl/YocurJMSgMV4vGH/TPz/kn1CR6sr8V6Fjt908lSQdMRoXr6N4dgVxCY36s22WzRLdBwr8UFQ=="
+  ],
+  "graalpython_BOUNCYCASTLE-PROVIDER.jar": [
+    "org/bouncycastle/bcprov-jdk18on/1.85/bcprov-jdk18on-1.85.jar",
+    "sha512-M7vLw62COJi9of7IzqJw//pGiIhrHDUa/ZPnE/QdKa/XGq6ZgsvoltUQqpj+zouaZsEyU2YlgB/iwa8oOnbitQ=="
+  ],
+  "graalpython_BOUNCYCASTLE-UTIL.jar": [
+    "org/bouncycastle/bcutil-jdk18on/1.85/bcutil-jdk18on-1.85.jar",
+    "sha512-HPUBFEjfrtfa6lh4B7lROWG9/XtB7lzkJEQlTfo2d/26eP5Rkbyk7PKlHrOIO+WfA3Sv/B764/0XKKZPoJQCfQ=="
+  ]
+}

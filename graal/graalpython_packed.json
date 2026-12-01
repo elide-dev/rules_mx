@@ -1,0 +1,14 @@
+{
+  "graalpy_bz2_src": {
+    "integrity": "sha512-CD9eZ11z8yM8eTDr4gQlpTP+7eqqnYzIaDExKmWBzvvm7Q0I0vqJvoEILypavavKizwIC/lyGKG9WdwRijC58w==",
+    "urls": [
+      "https://lafo.ssw.uni-linz.ac.at/pub/graal-external-deps/graalpython/bzip2-1.0.8.tar.gz"
+    ]
+  },
+  "graalpy_lzma_src": {
+    "integrity": "sha512-vXcWR5W1y/voZPZAIeZ+N/Ocuaupq92JTVP7toV6vgdJI4CJGNHcO7BwYlPnJrK5cEzQw7x0TXDiIMc1b6SZXg==",
+    "urls": [
+      "https://lafo.ssw.uni-linz.ac.at/pub/graal-external-deps/xz-5.8.3.tar.gz"
+    ]
+  }
+}

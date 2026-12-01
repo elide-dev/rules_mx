@@ -863,6 +863,31 @@ def maven_pin(lib, suffix="", key="digest"):
     return [path, algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode()]
 
 
+def graalpy_compression(suite):
+    configs, pins = {}, {}
+    for codec in ("bz2", "lzma"):
+        project = suite["projects"]["python-lib" + codec]
+        dep, = project["buildDependencies"]
+        lib = suite["libraries"][dep]
+        algorithm, digest = lib["digest"].split(":")
+        pins["graalpy_" + codec + "_src"] = {
+            "urls": lib["urls"],
+            "integrity": algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode(),
+        }
+        config = project["cmakeConfig"]
+        configs[codec] = {
+            key: ("{source}" if value == f"<path:{dep}>" else value)
+            for key, value in config.items() if key != "CMAKE_BUILD_TYPE"
+        }
+    return configs, pins
+
+
+def graalpy_crypto_inputs(directory):
+    suite = runpy.run_path(str(directory / "mx.graalpython/suite.py"))["suite"]
+    names = suite["distributions"]["GRAALPYTHON_BOUNCYCASTLE"]["exclude"]
+    return {name: maven_pin(suite["libraries"][name]) for name in names}
+
+
 def mx_library_rules(directory, roots):
     libraries = runpy.run_path(str(directory.parent / "mx-suite.py"))["suite"][
         "libraries"
@@ -1982,12 +2007,13 @@ def svm_native_unittests(directory):
         for test in project.get("tests", [])
         if test not in SVM_NATIVE_UNITTEST_IGNORED
     )
+    config = json.dumps(graph["svm_unittest_config"], sort_keys=True) if graph.get("svm_unittest_config") else ""
     return (
         'load("@rules_mx//graal:svm.bzl", "svm_native_unittest")\n'
         # The image build uses every core; cpu:4 keeps other tests from competing with it.
         # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
         # executors lack, so the test runs on the host even under the rbe profile.
-        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
+        f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, suite_config = {json.dumps(config)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
     )
 
 
@@ -2560,7 +2586,8 @@ def prepare_suite(suite, stage, peers=()):
         return
     if suite == "graal-js":
         export_options = [
-            "GRAALJS", "GRAALJS_LAUNCHER", "com.oracle.truffle.js.factory.processor",
+            "GRAALJS", "GRAALJS_LAUNCHER", "GRAALJS_SCRIPTENGINE", "SDK_JS_TESTS",
+            "com.oracle.truffle.js.factory.processor",
             *(
                 arg for name, _ in processors(directory, "src/com.oracle.truffle.js.factory.processor")
                 for arg in ("--processor-plugin", f"graal-js:TRUFFLE_JS_FACTORY_PROCESSOR=:js_processor.{name}")
@@ -2569,6 +2596,10 @@ def prepare_suite(suite, stage, peers=()):
             "--whole-project", "com.oracle.truffle.js.shell",
             "--archive-dist", "GRAALJS",
             "--archive-dist", "GRAALJS_LAUNCHER",
+            "--archive-dist", "GRAALJS_SCRIPTENGINE",
+            "--archive-dist", "SDK_JS_TESTS",
+            "--java-dep", "mx:JUNIT=@rules_mx//graal:junit",
+            "--java-dep", "mx:HAMCREST=@rules_mx//graal:hamcrest",
             "--javac-only-processor", "truffle:TRUFFLE_DSL_PROCESSOR",
             "--java-dep", "truffle:TRUFFLE_ICU4J=//truffle:TRUFFLE_ICU4J",
             "--java-dep", "sdk:JLINE3=//sdk:JLINE3",
@@ -2580,8 +2611,24 @@ def prepare_suite(suite, stage, peers=()):
             "com.oracle.graal.python.shell",
             "com.oracle.graal.python.resources",
         )
+        archives = ("GRAALPYTHON", "GRAALPYTHON-LAUNCHER", "GRAALPYTHON_RESOURCES", "GRAALPYTHON_TCK", "GRAALPYTHON_BOUNCYCASTLE")
+        resources = {
+            "com.oracle.graal.python.frozen": "frozen_modules",
+            "GRAALPYTHON_VERSIONS_MAIN": "py_version",
+            "GRAALPYTHON_VERSIONS_RES": "py_platform_versions",
+            "GRAALPYTHON_NI_RESOURCES": "py_resource_ni",
+            "GRAALPYTHON_LIBPYTHON_RESOURCES": "py_resource_libpython",
+            "GRAALPYTHON_LIBGRAALPY_RESOURCES": "py_resource_libgraalpy",
+            "GRAALPYTHON_INCLUDE_RESOURCES": "py_resource_headers",
+            "GRAALPYTHON_NATIVE_RESOURCES": "py_native_resources",
+        }
         export_options = [
-            *roots,
+            *roots, *archives,
+            *(arg for name in graalpy_crypto_inputs(directory) for arg in ("--java-dep", f"graalpython:{name}=:{name}")),
+            *(arg for dist in archives for arg in ("--archive-dist", dist)),
+            *(arg for key, target in resources.items() for arg in ("--java-dep", f"graalpython:{key}=:{target}")),
+            "--java-dep", "mx:JUNIT=@rules_mx//graal:junit",
+            "--java-dep", "mx:HAMCREST=@rules_mx//graal:hamcrest",
             *(
                 arg for name, _ in processors(directory, "graalpython/com.oracle.graal.python.processor")
                 for arg in ("--processor-plugin", f"graalpython:GRAALPYTHON_PROCESSOR=:py_processor.{name}")
@@ -2596,7 +2643,6 @@ def prepare_suite(suite, stage, peers=()):
             "--java-dep", "truffle:TRUFFLE_ICU4J=//truffle:TRUFFLE_ICU4J",
             "--java-dep", "truffle:TRUFFLE_XZ=//truffle:TRUFFLE_XZ",
             "--java-dep", "sdk:JLINE3=//sdk:JLINE3",
-            "--java-dep", "graalpython:GRAALPYTHON=:com.oracle.graal.python",
             "--checked-in-generated-sources", "com.oracle.graal.python.pegparser",
             "--project-release", "com.oracle.graal.python=25",
             # mx javac and the Truffle generators do not run Error Prone.
@@ -2780,7 +2826,7 @@ def prepare_suite(suite, stage, peers=()):
             ),
         ]
     if suite == "substratevm":
-        export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml"]
+        export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml", "--svm-unittest-config"]
     with (directory / "mx-graph.json").open("w") as graph:
         subprocess.run(
             [
@@ -2844,6 +2890,12 @@ def prepare_suite(suite, stage, peers=()):
     if suite == "graalpython":
         metadata = runpy.run_path(str(directory / "mx.graalpython/suite.py"))["suite"]
         graph = json.loads((directory / "mx-graph.json").read_text())
+        # The resources project runs in the bootstrap JVM that freezes the modules
+        # included in GRAALPYTHON. Compile it against the unfrozen language classes.
+        for project in graph["projects"]:
+            if project["name"] == "com.oracle.graal.python.resources":
+                project["deps"] = [":com.oracle.graal.python" if dep == ":GRAALPYTHON" else dep for dep in project["deps"]]
+        (directory / "mx-graph.json").write_text(json.dumps(graph))
         values = graph["substitutions"]
         projects = metadata["projects"]
         main_class = projects["graalpy_thin_launcher"]["mainClass"]
@@ -2882,15 +2934,29 @@ def prepare_suite(suite, stage, peers=()):
         cext = "graalpython/com.oracle.graal.python.cext"
         cext_results = projects["com.oracle.graal.python.cext"]["os_arch"]["<others>"]["<others>"]["results"]
         (directory / "BUILD.bazel").write_text(
+            'load("@rules_mx//mx:maven.bzl", "mx_maven_native_bundle")\n'
             'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_mx//graal:graalpy.bzl", "graalpy_frozen_modules", "graalpy_jvm_standalone", "graalpy_resources")\n'
             'load("@rules_python//python:py_test.bzl", "py_test")\n'
+            + 'load("@rules_mx//graal/vm:sanitizer.bzl", "graalpy_sanitizer_releases")\n'
+            + 'load("@rules_java//java:java_import.bzl", "java_import")\n'
+            + "".join(
+                f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:graalpython_{name}.jar"])\n'
+                for name in graalpy_crypto_inputs(directory)
+            )
             + "".join(
                 f'java_plugin(name = "py_processor.{name}", processor_class = {json.dumps(processor)}, '
                 'generates_api = True, deps = [":com.oracle.graal.python.processor"])\n'
                 for name, processor in processors(directory, "graalpython/com.oracle.graal.python.processor")
             )
+            + 'graalpy_sanitizer_releases()\n'
+            + 'mx_maven_native_bundle(name = "maven_native_resources", platform = select({'
+            + ', '.join(f'"@rules_mx//tools/cc:profile_{profile}": "{platform}"' for profile, platform in (
+                ("linux_amd64", "linux-amd64"), ("linux_arm64", "linux-aarch64"),
+                ("macos_arm64", "macos-aarch64"),
+            )) + ', "@platforms//os:windows": "windows-amd64"}), inputs = {"//truffle:TRUFFLE_API": "truffle-api", "//truffle:TRUFFLE_NFI_LIBFFI": "truffle-nfi-libffi", '
+            + '":GRAALPYTHON_RESOURCES": "python-resources"}, tags = ["manual"], visibility = ["//visibility:public"])\n'
             + "PY_RESOURCES = graalpy_resources(\n"
             + "".join(f"    {name} = {json.dumps(value)},\n" for name, value in values.items())
             + f"    libraries = {json.dumps(libraries)},\n"
@@ -2898,6 +2964,7 @@ def prepare_suite(suite, stage, peers=()):
             + '    zsupport_srcs = glob(["graalpython/python-libzsupport/src/**/*.c"]),\n'
             + f'    zsupport_copts = {json.dumps(projects["python-libzsupport"]["cflags"])},\n'
             + '    posix_srcs = glob(["graalpython/python-libposix/src/**/*"]),\n'
+            + f"    compression = {json.dumps(graalpy_compression(metadata)[0])},\n"
             + f"    posix_copts = {json.dumps(posix_copts)},\n"
             + f"    posix_linkopts = {json.dumps(posix_linkopts)},\n"
             + '    pyconfig_srcs = glob(["graalpython/graalpy-pyconfig/**/*"]),\n'
@@ -3511,6 +3578,13 @@ def main():
             args.check,
             "Shaded dependency pins differ. Regenerate with tools/generate-graal.",
         )
+        if "graalpython" in peers:
+            py_suite = runpy.run_path(str(peers["graalpython"] / "mx.graalpython/suite.py"))["suite"]
+            emit(output / "graalpython_packed.json", json.dumps(graalpy_compression(py_suite)[1], indent=2, sort_keys=True) + "\n",
+                 args.check, "Regenerate the GraalPy source pins with tools/generate-graal --peer")
+            crypto = {f"graalpython_{key}.jar": value for key, value in graalpy_crypto_inputs(peers["graalpython"]).items()}
+            emit(output / "graalpython_inputs.json", json.dumps(crypto, indent=2, sort_keys=True) + "\n",
+                 args.check, "Regenerate the GraalPy Maven inputs with tools/generate-graal --peer")
         for suite, peer in peers.items():
             shutil.copytree(
                 peer,

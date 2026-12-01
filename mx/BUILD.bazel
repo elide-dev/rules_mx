@@ -119,3 +119,16 @@ py_binary(
     main = "install_overlay.py",
     visibility = ["//visibility:public"],
 )
+
+py_binary(
+    name = "stage_maven",
+    srcs = ["stage_maven.py"],
+    visibility = ["//visibility:public"],
+)
+
+py_binary(
+    name = "maven_natives",
+    srcs = ["maven_natives.py", "stage_maven.py"],
+    main = "maven_natives.py",
+    imports = ["."],
+)

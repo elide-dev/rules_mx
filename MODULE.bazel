@@ -1,6 +1,6 @@
 module(
     name = "rules_mx",
-    version = "0.1.0",  # x-release-please-version
+    version = "0.2.0",  # x-release-please-version
     bazel_compatibility = [">=9.3.3"],
 )
 
@@ -19,6 +19,7 @@ archive_override(
 )
 
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
+
 bazel_dep(name = "zlib", version = "1.3.2.bcr.3", dev_dependency = True)
 
 foreign_tools = use_extension("@rules_foreign_cc//foreign_cc:extensions.bzl", "tools", dev_dependency = True)
@@ -88,7 +89,7 @@ go_sdk = use_extension("@rules_go//go:extensions.bzl", "go_sdk", dev_dependency 
 go_sdk.download(version = "1.25.6")
 
 llvm = use_extension("//tools/cc:extensions.bzl", "llvm")
-use_repo(llvm, "elide_toolchain_darwin_arm64", "elide_toolchain_linux_amd64", "elide_toolchain_linux_amd64_musl", "elide_toolchain_linux_arm64")
+use_repo(llvm, "elide_toolchain_darwin_arm64", "elide_toolchain_linux_amd64", "elide_toolchain_linux_amd64_asan", "elide_toolchain_linux_amd64_msan", "elide_toolchain_linux_amd64_musl", "elide_toolchain_linux_amd64_tsan", "elide_toolchain_linux_arm64")
 
 register_toolchains(
     "//tools/cc:all",
@@ -195,7 +196,7 @@ netbeans = use_extension("//graal:netbeans_maven.bzl", "netbeans_maven", dev_dep
 use_repo(netbeans, "netbeans_maven_distribution", "netbeans_maven_repository")
 
 packed_sources = use_extension("//graal:packed_sources.bzl", "packed_sources", dev_dependency = True)
-use_repo(packed_sources, "graal_sdk_llvm_org_src", "graal_sulong_gcc_source_parsertorture", "graal_sulong_nwcc_suite")
+use_repo(packed_sources, "graalpy_bz2_src", "graalpy_lzma_src", "graal_sdk_llvm_org_src", "graal_sulong_gcc_source_parsertorture", "graal_sulong_nwcc_suite")
 
 shaded_inputs = use_extension("//graal:shaded_inputs.bzl", "shaded_inputs", dev_dependency = True)
 use_repo(shaded_inputs, "graal_shaded_inputs")
@@ -224,6 +225,7 @@ hsdis(
 )
 
 bazel_dep(name = "bazel_skylib", version = "1.9.2")
+
 bazel_dep(name = "rules_license", version = "1.0.0", dev_dependency = True)
 
 libffi = use_repo_rule("//graal:libffi.bzl", "graal_libffi")
@@ -236,15 +238,24 @@ libffi(
 
 # The release scripts live on the fork's release branches alongside the CE and EE packagers.
 release_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+
 release_archive(
     name = "graal_release_tools",
     build_file_content = """exports_files([
     "ci/elide/build-ee.py",
+    "ci/elide/sanitizer-natives.py",
+    "ci/elide/check-sanitizer-natives.sh",
+    "ci/elide/sanitizer-probe.c",
+    "ci/elide/check-sanitizer-resources.py",
+    "ci/elide/SanitizerNativeResourcesProbe.java",
     "ci/elide/LinkCheck.java",
     "ci/elide/install-blocked-certs.py",
     "ci/elide/blocked.certs",
     "ci/elide/smoke-ee.sh",
     "ci/elide/check-jdwp.sh",
+    "ci/elide/check-maven-closure.py",
+    "ci/elide/natives.py",
+    "ci/elide/check-llvm-backend.sh",
 ])
 filegroup(
     name = "smoke_inputs",
@@ -299,7 +310,11 @@ oracle_ee_file(
 )
 
 zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")
-zstd_sources(name = "graal_zstd", dev_dependency = True)
+
+zstd_sources(
+    name = "graal_zstd",
+    dev_dependency = True,
+)
 
 # elide-dev/labs-openjdk's substratevm-gcs suite: the HotSpot GC libraries for SubstrateVM.
 # tools/generate-suite labs_openjdk regenerates the overlay; see labs_openjdk/README.md.

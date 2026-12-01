@@ -25,6 +25,22 @@ exports_files(["BUILD.bazel"] + glob(["**/*.c", "**/*.cpp", "**/*.cc", "**/*.C",
 filegroup(name = "headers", srcs = glob(["**/*.h", "**/*.hpp", "**/*.inc", "**/*.def"], allow_empty = True))
 """),
         )
+    for name, pin in json.decode(ctx.read(Label("//graal:graalpython_packed.json"))).items():
+        http_archive(
+            name = name,
+            urls = pin["urls"],
+            integrity = pin["integrity"],
+            build_file_content = """
+load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
+mx_archive_layout(
+    name = "tree",
+    format = "dir",
+    members = {path: path for path in glob(["*/**"])},
+    use_param_file = True,
+    visibility = ["//visibility:public"],
+)
+""",
+        )
     return ctx.extension_metadata(reproducible = True)
 
 packed_sources = module_extension(implementation = _packed_sources)

@@ -12,6 +12,7 @@ _index = repository_rule(implementation = _index_impl, attrs = {"labels": attr.s
 
 def _shaded_inputs_impl(ctx):
     pins = json.decode(ctx.read(Label("//graal:shaded_inputs.json")))
+    pins.update(json.decode(ctx.read(Label("//graal:graalpython_inputs.json"))))
     labels = {}
     for filename, (path, integrity) in pins.items():
         repo = "graal_jar_" + filename

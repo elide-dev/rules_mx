@@ -1,6 +1,7 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
+load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load(":defs.bzl", "graal_apidocs")
+load(":defs.bzl", "graal_api_release_archives", "graal_apidocs")
 
 # Build and test with --config=apidocs, which selects Labs JDK 25:
 #   bazelisk test --config=apidocs //graal/apidocs:apidocs_test
@@ -154,4 +155,16 @@ py_test(
         ":truffle_site",
     ],
     tags = ["manual"],
+)
+
+py_binary(
+    name = "compress_release",
+    srcs = ["compress_release.py"],
+)
+
+graal_api_release_archives(
+    name = "release_archives",
+    references = {":sdk_archive": "sdk", ":truffle_archive": "truffle"},
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
 )

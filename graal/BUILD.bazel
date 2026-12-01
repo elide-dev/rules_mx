@@ -40,6 +40,8 @@ exports_files([
     "sl.py.tpl",
     "sl_fixture_test.py",
     "shaded_inputs.json",
+    "graalpython_inputs.json",
+    "graalpython_packed.json",
     "hsdis.json",
     "libffi.json",
     "zstd.json",
@@ -145,6 +147,19 @@ java_test(
 
 # Unpacks the GraalVM release archive, then runs its JVM, libgraal, the tracing agent and
 # Native Image. Native Image links the test executable with the host C toolchain.
+config_setting(
+    name = "unversioned_ce",
+    flag_values = {"//graal/vm:release_version": ""},
+)
+
+alias(
+    name = "ce_archive_under_test",
+    actual = select({
+        ":unversioned_ce": "@graal//vm:graalvm_archive",
+        "//conditions:default": "//graal/vm:ce_archive",
+    }),
+)
+
 py_test(
     name = "versioned_ce_release_test",
     size = "enormous",
@@ -159,8 +174,8 @@ py_test(
     name = "graalvm_release_test",
     size = "large",
     srcs = ["graalvm_release_test.py"],
-    args = ["$(rootpath @graal//vm:graalvm_archive)"],
-    data = ["@graal//vm:graalvm_archive"],
+    args = ["$(rootpath :ce_archive_under_test)"],
+    data = [":ce_archive_under_test"],
     main = "graalvm_release_test.py",
     tags = ["manual"],
     target_compatible_with = select({
@@ -176,11 +191,11 @@ py_test(
     size = "large",
     srcs = ["graalvm_release_test.py"],
     args = [
-        "$(rootpath @graal//vm:graalvm_archive)",
+        "$(rootpath :ce_archive_under_test)",
         "$(rootpath @graal_release_tools//:ci/elide/check-jdwp.sh)",
     ],
     data = [
-        "@graal//vm:graalvm_archive",
+        ":ce_archive_under_test",
         "@graal_release_tools//:ci/elide/check-jdwp.sh",
     ],
     main = "graalvm_release_test.py",
@@ -798,6 +813,7 @@ py_binary(
 exports_files([
     "source_native_image.py.tpl",
     "svm_native_unittest.py",
+    "svm_native_unittest_legacy.json",
 ])
 
 py_binary(

@@ -1,0 +1,73 @@
+#!/usr/bin/env python3
+"""Build, exercise and stage the release's Linux AMD64 sanitizer archives and gate reports."""
+
+import argparse
+import json
+from pathlib import Path
+import runpy
+import shutil
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def qualify(args, checkouts):
+    args.output.mkdir(parents=True, exist_ok=True)
+    args.reports.mkdir(parents=True, exist_ok=True)
+    failed = []
+    for mode in ("asan", "msan", "tsan"):
+        platform = "//tools/cc:linux_amd64_" + mode
+        target = "@graal//graalpython:sanitizer_" + mode
+        runner = [ROOT / "tools/buildbuddy", "test", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "test"]
+        events = args.reports / (mode + ".bep")
+        result = subprocess.run([*runner, "--config=dev", "--repo_env=RULES_MX_CHECKOUTS=" + str(checkouts),
+                                 "--platforms=" + platform, "--extra_execution_platforms=//tools:linux_x86_64," + platform,
+                                 "--//graal/vm:release_version=" + args.version, "--remote_download_outputs=toplevel",
+                                 "--build_event_json_file=" + str(events), "--test_output=errors", target, target + "_test"], cwd=ROOT)
+        artifact = []
+        if result.returncode == 0:
+            filename = f"graalvm-natives-{args.version}-linux-amd64-sanitizer-{mode}.tar.xz"
+            [archive] = (ROOT / "bazel-bin/external").glob("*/graalpython/" + filename)
+            shutil.copyfile(archive, args.output / filename)
+            shutil.copyfile(archive.with_name(filename + ".sha256"), args.output / (filename + ".sha256"))
+            subprocess.run(["sha256sum", "--check", filename + ".sha256"], cwd=args.output, check=True)
+            artifact = ["--artifact", args.output / filename]
+        if events.exists():
+            subprocess.run([ROOT / "tools/release-report", "record", "--events", events, "--platform", "linux-amd64",
+                            "--revision", args.revision, "--gate", mode, "--output", args.reports / (mode + ".json"),
+                            *artifact, *(["--command-failed"] if result.returncode else [])], check=True)
+            events.unlink()
+        if result.returncode:
+            failed.append(mode)
+    if failed:
+        raise SystemExit("Failed sanitizer gates: " + ", ".join(failed))
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--revision", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--reports", type=Path, required=True)
+    parser.add_argument("--checkouts", type=Path, help="Use existing pinned Graal and GraalPy checkouts")
+    parser.add_argument("--buildbuddy", action="store_true")
+    args = parser.parse_args()
+    args.output, args.reports = args.output.resolve(), args.reports.resolve()
+    if args.checkouts:
+        qualify(args, args.checkouts.resolve(strict=True))
+        return
+    fetch = runpy.run_path(str(ROOT / "tools/generate-graal"))["fetch_source"]
+    with tempfile.TemporaryDirectory(prefix="mx-sanitizer-", dir=ROOT.parent) as temp:
+        work = Path(temp)
+        for name, manifest in (("graal", "source.json"), ("graalpython", "graalpython_source.json")):
+            download = work / ("download-" + name)
+            download.mkdir()
+            source, _ = fetch(json.loads((ROOT / "graal" / manifest).read_text()), download)
+            source.rename(work / name)
+            (work / name / ".mx_vcs_root").touch()
+        qualify(args, work)
+
+
+if __name__ == "__main__":
+    main()

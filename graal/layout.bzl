@@ -86,7 +86,7 @@ def _layout_impl(ctx):
         components = version.split("-elide.")
         if len(components) != 2 or len(components[0].split(".")) != 3 or not all([part.isdigit() for part in components[0].split(".") + [components[1]]]):
             fail("Set --//graal/vm:release_version to the Elide release version, e.g. 25.6.0-elide.1")
-        release_prefix = "graalvm-ce-%s-%s" % (version, ctx.attr.release_platform)
+        release_prefix = "%s-%s-%s" % (ctx.attr.release_product, version, ctx.attr.release_platform)
     if release_prefix:
         output = ctx.actions.declare_file(release_prefix + (".zip" if ctx.attr.format == "zip" else ".tar.gz"))
     else:
@@ -212,7 +212,7 @@ def _layout_impl(ctx):
     args.add(output.path)
     if directory:
         args.add("--directory")
-    if release_prefix:
+    if release_prefix and ctx.attr.wrap_release:
         args.add("--archive-prefix")
         args.add(release_prefix)
     if ctx.file.macos_jdk_bundle:
@@ -271,6 +271,7 @@ def _layout_impl(ctx):
         files.append(file_list)
     return [
         DefaultInfo(files = depset(files)),
+        OutputGroupInfo(archive = depset([output]), checksum = depset(files[1:2]) if ctx.attr.release_version else depset()),
         MxArchiveLayoutInfo(archive = None if directory else output, entries = entries, links = links, jdk_homes = homes, resource_jar = resource_jar, modes = modes, tar_trees = tar_trees, image_groups = image_groups),
     ] + release_groups + ([JavaInfo(output_jar = resource_jar, compile_jar = None)] if resource_jar else [])
 
@@ -298,6 +299,8 @@ mx_archive_layout = rule(
         "macos_jdk_bundle": attr.label(allow_single_file = [".gz"]),
         "release_version": attr.label(providers = [BuildSettingInfo]),
         "release_platform": attr.string(),
+        "release_product": attr.string(default = "graalvm-ce"),
+        "wrap_release": attr.bool(default = True),
         "use_param_file": attr.bool(),
         "_pack": attr.label(default = Label("//mx:pack_layout"), executable = True, cfg = "exec"),
     },

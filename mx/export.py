@@ -17,7 +17,57 @@ from types import SimpleNamespace
 
 import mx
 from mx._impl.mx import glob_match
-from mx._impl.mx_maven import _genPom
+from mx._impl.mx_maven import _dist_matcher, _genPom
+
+
+@mx.command("mx", "bazel-maven", "--version VERSION [--all-suites] [--only DIST,...]")
+def bazel_maven(args):
+    """Export the same distribution selection and POMs used by mx maven-deploy."""
+    parser = argparse.ArgumentParser(prog="mx bazel-maven")
+    parser.add_argument("--version", required=True)
+    parser.add_argument("--all-suites", action="store_true")
+    parser.add_argument("--only", help="Comma-separated distribution globs, as in mx maven-deploy")
+    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--build-file", type=Path, help="Also write the Bazel staging target next to the manifest")
+    parser.add_argument("--include", action="append", default=[], help="Include additional suite:distribution entries")
+    options = parser.parse_args(args)
+    extra = set(options.include)
+    suites = mx.suites() if options.all_suites else mx.primary_or_specific_suites()
+    only = options.only.split(",") if options.only else None
+    artifacts = []
+    for suite in suites:
+        for dist in suite.dists:
+            qualified = suite.name + ":" + dist.name
+            requested = qualified in extra
+            if requested:
+                extra.remove(qualified)
+            if _dist_matcher(dist, None, False, [dist.name] if requested else only, None, False):
+                artifacts.append({
+                    "suite": suite.name,
+                    "distribution": dist.name,
+                    "group": dist.maven_group_id(),
+                    "artifact": dist.maven_artifact_id(),
+                    "packaging": dist.remoteExtension(),
+                    "pom": _genPom(dist, lambda owner: options.version),
+                })
+    if extra:
+        mx.abort("Missing explicit Maven distributions: " + ", ".join(sorted(extra)))
+    if not artifacts:
+        mx.abort("No Maven distributions selected")
+    artifacts.sort(key=lambda item: (item["group"], item["artifact"]))
+    options.output.write_text(json.dumps({"version": options.version, "artifacts": artifacts}, indent=2) + "\n")
+    if options.build_file:
+        if options.build_file.resolve().parent != options.output.resolve().parent:
+            mx.abort("Write the BUILD file and the manifest in the same package")
+        labels = {
+            "@graal//{suite}:{distribution}".format(**item): "{suite}:{distribution}".format(**item)
+            for item in artifacts if item["packaging"] == "jar"
+        }
+        options.build_file.write_text(
+            'load("@rules_mx//mx:maven.bzl", "mx_maven_repository")\n\n'
+            'mx_maven_repository(\n    name = "repository",\n    manifest = ' + json.dumps(options.output.name) +
+            ',\n    distributions = ' + json.dumps(labels, indent=4, sort_keys=True) + ',\n)\n'
+        )
 
 
 @mx.optional_suite_context
@@ -803,8 +853,9 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
     truffle = ("mx_truffle", "TruffleArchiveParticipant")
     graal = ("mx_compiler", "GraalArchiveParticipant")
     jmh = ("mx._impl.mx", "JMHArchiveParticipant")
+    charset_filter = ("mx_graalpython", "CharsetFilteringPariticpant")
     if (
-        participants - {bridge, truffle, graal, jmh}
+        participants - {bridge, truffle, graal, jmh, charset_filter}
         or (
             type(dist).__name__ != "JARDistribution"
             and (type(dist).__module__, type(dist).__name__)
@@ -816,7 +867,7 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
             d not in dist.deps
             or ("static " + getattr(d, "moduleInfo", {}).get("name", ""))
             not in getattr(dist, "moduleInfo", {}).get("requires", [])
-            for d in dist.optionalDependencies
+            for d in dist.optionalDependencies if d not in dist.excludedLibs
         )
         or dist.manifestEntries
         # mx passes javaProperties on the command line of a JVM that uses the
@@ -877,6 +928,8 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
         "jmh_metadata": jmh in participants,
         "release": release,
     }
+    if charset_filter in participants:
+        result["exclude_services"] = ["java.nio.charset.spi.CharsetProvider"]
     if any(
         type(p).__name__ == "GraalArchiveParticipant" and p.isTest
         for p in dist.archiveparticipants
@@ -1339,6 +1392,27 @@ def _thin_launcher_recipe(project):
             for src in sources
         ],
         "platform_copts": supported,
+    }
+
+
+def _svm_unittest_config():
+    import mx_substratevm as svm
+
+    # Older fork revisions exposed the feature and fixture assembly inside the runner.
+    if not hasattr(svm, "_svm_unittest_feature_args") or not hasattr(svm, "_native_unittest_resource_args"):
+        return None
+    options = list(svm._native_unittest_resource_args())
+    index = options.index("-cp") + 1
+    dirs = [Path(p) for p in options[index].split(os.pathsep)]
+    options[index] = "{resource_classpath}"
+    import base64
+    return {
+        "arguments": [*svm._svm_unittest_feature_args(), *options, *svm.IMAGE_ASSERTION_FLAGS],
+        "resources": [
+            {p.relative_to(root).as_posix(): base64.b64encode(p.read_bytes()).decode("ascii")
+             for p in sorted(root.rglob("*")) if p.is_file()}
+            for root in dirs
+        ],
     }
 
 
@@ -3747,6 +3821,8 @@ def bazel_buildfile(args):
         metavar="LABEL",
         help="bind the release file from mx STANDALONE_JAVA_HOME",
     )
+    parser.add_argument("--svm-unittest-config", action="store_true",
+                        help="Export the native-unittest builder flags and classpath fixtures from the loaded SubstrateVM suite")
     parser.add_argument(
         "--svm-macro",
         action="append",
@@ -3838,6 +3914,8 @@ def bazel_buildfile(args):
                     name: mx_subst.path_substitutions.substitute(template)
                     for name, template in options.substitution
                 }
+            if options.svm_unittest_config:
+                result["svm_unittest_config"] = _svm_unittest_config()
             if options.svm_macro:
                 result["svm_components"] = _svm_macro_components(options.svm_macro)
             if options.partial:
