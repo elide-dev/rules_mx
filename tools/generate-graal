@@ -2347,7 +2347,10 @@ def render_graalvm_rules(recipe, host):
         elif "jmod" in entry:
             members.setdefault(target(entry["jmod"]), []).append(path)
         elif "extract" in entry:
-            imports.setdefault(label(entry["extract"]), []).append(entry.get("member", "") + "=" + path)
+            member = entry.get("member", "")
+            if member and not path:
+                path = member.rsplit("/", 1)[-1]
+            imports.setdefault(label(entry["extract"]), []).append(member + "=" + path)
         elif "link" in entry:
             links[path] = entry["link"]
         elif "literal" in entry:
