@@ -254,6 +254,7 @@ release_archive(
     "ci/elide/smoke-ee.sh",
     "ci/elide/check-jdwp.sh",
     "ci/elide/check-maven-closure.py",
+    "ci/elide/natives.py",
     "ci/elide/check-llvm-backend.sh",
 ])
 filegroup(

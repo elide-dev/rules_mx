@@ -2923,6 +2923,7 @@ def prepare_suite(suite, stage, peers=()):
         cext = "graalpython/com.oracle.graal.python.cext"
         cext_results = projects["com.oracle.graal.python.cext"]["os_arch"]["<others>"]["<others>"]["results"]
         (directory / "BUILD.bazel").write_text(
+            'load("@rules_mx//mx:maven.bzl", "mx_maven_native_bundle")\n'
             'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_mx//graal:graalpy.bzl", "graalpy_frozen_modules", "graalpy_jvm_standalone", "graalpy_resources")\n'
@@ -2939,6 +2940,12 @@ def prepare_suite(suite, stage, peers=()):
                 for name, processor in processors(directory, "graalpython/com.oracle.graal.python.processor")
             )
             + 'graalpy_sanitizer_releases()\n'
+            + 'mx_maven_native_bundle(name = "maven_native_resources", platform = select({'
+            + ', '.join(f'"@rules_mx//tools/cc:profile_{profile}": "{platform}"' for profile, platform in (
+                ("linux_amd64", "linux-amd64"), ("linux_arm64", "linux-aarch64"),
+                ("macos_arm64", "macos-aarch64"),
+            )) + ', "@platforms//os:windows": "windows-amd64"}), inputs = {"//truffle:TRUFFLE_API": "truffle-api", "//truffle:TRUFFLE_NFI_LIBFFI": "truffle-nfi-libffi", '
+            + '":GRAALPYTHON_RESOURCES": "python-resources"}, tags = ["manual"], visibility = ["//visibility:public"])\n'
             + "PY_RESOURCES = graalpy_resources(\n"
             + "".join(f"    {name} = {json.dumps(value)},\n" for name, value in values.items())
             + f"    libraries = {json.dumps(libraries)},\n"
