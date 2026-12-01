@@ -161,16 +161,6 @@ alias(
 )
 
 py_test(
-    name = "versioned_ce_release_test",
-    size = "enormous",
-    srcs = ["graalvm_release_test.py"],
-    args = ["$(rootpath //graal/vm:ce_archive)"],
-    data = ["//graal/vm:ce_archive"],
-    main = "graalvm_release_test.py",
-    tags = ["manual"],
-)
-
-py_test(
     name = "graalvm_release_test",
     size = "large",
     srcs = ["graalvm_release_test.py"],
@@ -179,6 +169,7 @@ py_test(
     main = "graalvm_release_test.py",
     tags = ["manual"],
     target_compatible_with = select({
+        "//tools:exec_windows_amd64": [],
         "//tools/cc:profile_linux_amd64": [],
         "//tools/cc:profile_linux_arm64": [],
         "//tools/cc:profile_macos_arm64": [],

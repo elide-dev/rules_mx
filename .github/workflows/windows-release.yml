@@ -79,7 +79,7 @@ jobs:
           foreach ($edition in "ce", "ee") {
             $archive = "graalvm-$edition-$env:VERSION-windows-amd64.zip"
             $build = if ($edition -eq "ce") { "//graal/vm:release_files" } else { "//graal/vm:ee_release_files" }
-            $test = if ($edition -eq "ce") { "//graal:versioned_ce_release_test" } else { "//graal/vm:ee_release_test" }
+            $test = if ($edition -eq "ce") { "//graal:graalvm_release_test" } else { "//graal/vm:ee_release_test" }
             $record = if ($edition -eq "ce") { "archive" } else { "ee-archive" }
             $smoke = if ($edition -eq "ce") { "smoke" } else { "ee-smoke" }
             & $bazel --output_user_root=C:/b build @flags "--build_event_json_file=archive.bep" $build
