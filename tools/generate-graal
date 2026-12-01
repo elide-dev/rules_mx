@@ -1575,7 +1575,10 @@ def truffle_distribution_layouts(directory, suite):
                 )
         options = ""
         if any("{target}" in dest for _, dest in entries):
-            options += f", target_prefix = select({json.dumps(prefixes)})"
+            target_prefixes = prefixes
+            if name == "LIBFFI_DIST":
+                target_prefixes = prefixes | {"@rules_mx//tools/cc:profile_windows_amd64": "windows-amd64/default"}
+            options += f", target_prefix = select({json.dumps(target_prefixes)})"
         if name == "PMH_BENCHMARK_NATIVE":
             options += ", testonly = True"
         if name in (
@@ -1584,7 +1587,11 @@ def truffle_distribution_layouts(directory, suite):
             "TRUFFLE_NFI_NATIVE_GRAALVM_SUPPORT",
             "PMH_BENCHMARK_NATIVE",
         ):
-            options += ', target_compatible_with = select({"@platforms//os:linux": [], "@platforms//os:macos": [], "//conditions:default": ["@platforms//:incompatible"]})'
+            systems = {"@platforms//os:linux": [], "@platforms//os:macos": []}
+            if name == "LIBFFI_DIST":
+                systems["@rules_mx//tools/cc:profile_windows_amd64"] = []
+            systems["//conditions:default"] = ["@platforms//:incompatible"]
+            options += f", target_compatible_with = select({json.dumps(systems)})"
         members = {}
         for label, destination in entries:
             members.setdefault(label, []).append(destination)
