@@ -2,7 +2,7 @@ diff --git a/sdk/BUILD.bazel b/sdk/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sdk/BUILD.bazel
-@@ -0,0 +1,1242 @@
+@@ -0,0 +1,1277 @@
 +load("@rules_mx//graal:nativebridge.bzl", "nativebridge_launcher")
 +load("@rules_mx//graal:sdk_llvm.bzl", "sdk_llvm_distributions", "sdk_toolchain_descriptors")
 +load("@rules_mx//graal:toolchain_test.bzl", "sdk_toolchain_test")
@@ -770,6 +770,7 @@ new file mode 100644
 +    module_name = "org.graalvm.collections",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.collections/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -794,6 +795,7 @@ new file mode 100644
 +    module_name = "org.graalvm.sdk",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.sdk/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":COLLECTIONS",
@@ -836,6 +838,10 @@ new file mode 100644
 +    },
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "org.graalvm.shadowed.org.jline.jdk22/src/",
++        "org.graalvm.shadowed.org.jline/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":NATIVEIMAGE",
@@ -863,6 +869,7 @@ new file mode 100644
 +    module_name = "org.graalvm.jniutils",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.jniutils/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":COLLECTIONS",
@@ -893,6 +900,7 @@ new file mode 100644
 +    module_name = "org.graalvm.launcher",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.launcher/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":COLLECTIONS",
@@ -926,6 +934,7 @@ new file mode 100644
 +    module_name = "org.graalvm.maven.downloader",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.maven.downloader/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":NATIVEIMAGE"],
 +)
@@ -951,6 +960,7 @@ new file mode 100644
 +    module_name = "org.graalvm.nativebridge",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.nativebridge/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":JNIUTILS"],
 +)
@@ -961,6 +971,7 @@ new file mode 100644
 +    contents = [":org.graalvm.nativebridge.benchmark"],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.nativebridge.benchmark/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":NATIVEBRIDGE"],
 +)
@@ -969,6 +980,7 @@ new file mode 100644
 +    name = "NATIVEBRIDGE_PROCESSOR",
 +    contents = [":org.graalvm.nativebridge.processor"],
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.nativebridge.processor/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -987,6 +999,7 @@ new file mode 100644
 +    ],
 +    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.nativebridge.processor.test/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":NATIVEBRIDGE"],
 +)
@@ -1021,6 +1034,10 @@ new file mode 100644
 +    module_name = "org.graalvm.nativeimage",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "com.oracle.svm.core.annotate/src/",
++        "org.graalvm.nativeimage/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [":WORD"],
 +)
@@ -1045,6 +1062,7 @@ new file mode 100644
 +    module_name = "org.graalvm.nativeimage.libgraal",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.nativeimage.libgraal/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":NATIVEIMAGE"],
 +)
@@ -1083,6 +1101,11 @@ new file mode 100644
 +    module_name = "org.graalvm.polyglot",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "org.graalvm.home/src/",
++        "org.graalvm.options/src/",
++        "org.graalvm.polyglot/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":COLLECTIONS",
@@ -1109,6 +1132,7 @@ new file mode 100644
 +    module_name = "org.graalvm.polyglot_tck",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.polyglot.tck/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":COLLECTIONS",
@@ -1120,6 +1144,7 @@ new file mode 100644
 +    name = "RESOURCECOPY",
 +    contents = [":org.graalvm.resourcecopy"],
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.resourcecopy/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":POLYGLOT"],
 +)
@@ -1141,6 +1166,13 @@ new file mode 100644
 +        ":org.graalvm.home.test",
 +    ],
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = [
++        "org.graalvm.collections.test/src/",
++        "org.graalvm.home.test/src/",
++        "org.graalvm.launcher.test/src/",
++        "org.graalvm.nativeimage.test/src/",
++        "org.graalvm.word.test/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":COLLECTIONS",
@@ -1165,6 +1197,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler.vmaccess.guest",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["jdk.graal.compiler.vmaccess.guest/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -1182,6 +1215,7 @@ new file mode 100644
 +    module_name = "org.graalvm.webimage.api",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.webimage.api/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -1202,6 +1236,7 @@ new file mode 100644
 +    module_name = "org.graalvm.word",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["org.graalvm.word/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +

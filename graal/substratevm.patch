@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7458 @@
+@@ -0,0 +1,7528 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -627,11 +627,12 @@ new file mode 100644
 +)
 +
 +svm_test_runner(
-+    name = "svm_hosted_junit",
-+    jar_property = "svm.test.CheckSVMInvariants.jars",
++    name = "svm_pointsto_junit",
++    file_properties = {},
 +    jvm_flags = [
-+        "-XX:-UseJVMCICompiler",
-+        "-Dsvm.invariants.VerifyReflectionUsage.mode=check_exclude_list",
++        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.module=jdk.graal.compiler.vmaccess",
++        "--enable-native-access=org.graalvm.truffle",
 +        "--add-exports=java.base/com.sun.crypto.provider=ALL-UNNAMED",
 +        "--add-exports=java.base/jdk.internal.access.foreign=ALL-UNNAMED",
 +        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
@@ -700,6 +701,104 @@ new file mode 100644
 +        "--add-exports=jdk.jfr/jdk.jfr.internal.tracing=ALL-UNNAMED",
 +        "--add-exports=jdk.jfr/jdk.jfr.internal=ALL-UNNAMED",
 +        "--add-exports=jdk.management/com.sun.management.internal=ALL-UNNAMED",
++        "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
++        "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
++        "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0",
++        "-Drules_mx.junit.openPackages=jdk.internal.vm.ci/*=jdk.graal.compiler,ALL-UNNAMED;org.graalvm.nativeimage/*=ALL-UNNAMED",
++    ],
++    test_classpath = [":STANDALONE_POINTSTO_TESTS"],
++)
++
++svm_test_runner(
++    name = "svm_hosted_junit",
++    file_properties = {"//compiler:hsdis_library_file": "test.jdk.graal.compiler.disassembler.path"},
++    jar_property = "svm.test.CheckSVMInvariants.jars",
++    jvm_flags = [
++        "-Dtruffle.DetailedAssertions=true",
++        "-Djdk.graal.TrackNodeSourcePosition=true",
++        "-esa",
++        "-XX:-UseJVMCICompiler",
++        "-XX:-UseJVMCINativeLibrary",
++        "-XX:TypeProfileWidth=8",
++        "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
++        "-Dpolyglot.engine.DynamicCompilationThresholds=false",
++        "-Dpolyglot.engine.AllowExperimentalOptions=true",
++        "--enable-native-access=ALL-UNNAMED",
++        "-Dpolyglot.ConstantOptionKeyPartialEvaluationLanguage.ConstantOption1=true",
++        "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED",
++        "-Dpolyglot.engine.WarnVirtualThreadSupport=false",
++        "-Dpolyglot.engine.WarnMethodScoping=false",
++        "-Dpolyglot.ConstantOptionsLanguage.ConstantOption1=configuredValue",
++        "--sun-misc-unsafe-memory-access=allow",
++        "-Dpolyglot.engine.WarnInterpreterOnly=false",
++        "-Dpolyglot.engine.AssertProbes=true",
++        "--add-exports=java.base/com.sun.crypto.provider=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.access.foreign=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.event=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi.aarch64.linux=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi.aarch64.macos=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi.aarch64=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi.x64.sysv=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi.x64.windows=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi.x64=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.abi=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign.layout=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.foreign=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.jimage=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.loader=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.logger=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.perf=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.platform=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.reflect=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.util=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.vm.annotation=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.vm.vector=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
++        "--add-exports=java.base/jdk.internal=ALL-UNNAMED",
++        "--add-exports=java.base/sun.invoke.util=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.file=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.ftp=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.http=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.https=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.jar=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.jmod=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.jrt=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www.protocol.mailto=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net.www=ALL-UNNAMED",
++        "--add-exports=java.base/sun.net=ALL-UNNAMED",
++        "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED",
++        "--add-exports=java.base/sun.nio.fs=ALL-UNNAMED",
++        "--add-exports=java.base/sun.reflect.annotation=ALL-UNNAMED",
++        "--add-exports=java.base/sun.reflect.generics.factory=ALL-UNNAMED",
++        "--add-exports=java.base/sun.reflect.generics.reflectiveObjects=ALL-UNNAMED",
++        "--add-exports=java.base/sun.reflect.generics.repository=ALL-UNNAMED",
++        "--add-exports=java.base/sun.reflect.generics.tree=ALL-UNNAMED",
++        "--add-exports=java.base/sun.security.jca=ALL-UNNAMED",
++        "--add-exports=java.base/sun.security.provider=ALL-UNNAMED",
++        "--add-exports=java.base/sun.security.rsa=ALL-UNNAMED",
++        "--add-exports=java.base/sun.security.ssl=ALL-UNNAMED",
++        "--add-exports=java.base/sun.security.util=ALL-UNNAMED",
++        "--add-exports=java.base/sun.security.x509=ALL-UNNAMED",
++        "--add-exports=java.base/sun.text.spi=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util.calendar=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util.cldr=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util.locale.provider=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util.locale=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util.resources=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util.spi=ALL-UNNAMED",
++        "--add-exports=java.base/sun.util=ALL-UNNAMED",
++        "--add-exports=java.management/com.sun.jmx.mbeanserver=ALL-UNNAMED",
++        "--add-exports=java.management/sun.management=ALL-UNNAMED",
++        "--add-exports=jdk.jfr/jdk.jfr.events=ALL-UNNAMED",
++        "--add-exports=jdk.jfr/jdk.jfr.internal.event=ALL-UNNAMED",
++        "--add-exports=jdk.jfr/jdk.jfr.internal.jfc=ALL-UNNAMED",
++        "--add-exports=jdk.jfr/jdk.jfr.internal.settings=ALL-UNNAMED",
++        "--add-exports=jdk.jfr/jdk.jfr.internal.tracing=ALL-UNNAMED",
++        "--add-exports=jdk.jfr/jdk.jfr.internal=ALL-UNNAMED",
++        "--add-exports=jdk.management/com.sun.management.internal=ALL-UNNAMED",
++        "-Dsvm.invariants.VerifyReflectionUsage.mode=check_exclude_list",
 +        "--add-exports=java.base/jdk.internal.access=jdk.graal.compiler.hostvmaccess",
 +        "--add-exports=java.base/jdk.internal.loader=jdk.graal.compiler.hostvmaccess",
 +        "--add-exports=java.base/jdk.internal.misc=jdk.graal.compiler.hostvmaccess",
@@ -721,133 +820,47 @@ new file mode 100644
 +        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=jdk.graal.compiler.hostvmaccess",
 +        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=jdk.graal.compiler.vmaccess",
 +        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.runtime=jdk.graal.compiler.hostvmaccess",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code=ALL-UNNAMED",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.stack=ALL-UNNAMED",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=ALL-UNNAMED",
-+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.core.common.util=ALL-UNNAMED",
-+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.hotspot=ALL-UNNAMED",
-+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
-+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.util.json=ALL-UNNAMED",
++        "-Drules_mx.junit.openPackages=org.graalvm.nativeimage/*=ALL-UNNAMED;org.graalvm.espresso.shared.svm/*=ALL-UNNAMED;jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=jdk.graal.compiler.vmaccess;java.base/jdk.internal.module=jdk.graal.compiler.vmaccess;org.graalvm.truffle/*=ALL-UNNAMED;org.graalvm.truffle.compiler/*=ALL-UNNAMED;org.graalvm.truffle.runtime/*=ALL-UNNAMED;org.graalvm.polyglot/*=ALL-UNNAMED;org.graalvm.sl/*=ALL-UNNAMED;org.graalvm.truffle/*=org.graalvm.sl;org.graalvm.shadowed.jcodings/*=ALL-UNNAMED",
 +    ],
 +    modules = [
 +        "//compiler:VMACCESS",
 +        "//compiler:HOSTVMACCESS",
 +    ],
 +    property_jars = [
-+        ":SVM_PROCESSOR",
-+        ":SVM",
-+        ":SVM_GRAALOS_SUPPORT",
-+        ":SVM_SHARED",
-+        ":SVM_JVMCI_SHARED",
-+        ":SVM_JVMCI_GUEST_STAGING",
-+        ":SVM_GUEST_STAGING",
-+        ":SVM_GUEST",
-+        ":SVM_JVMCI_GUEST",
-+        ":SVM_CAPNPROTO_RUNTIME",
++        ":JUNIT_SUPPORT",
 +        ":JVMTI_AGENT_BASE",
 +        ":LIBRARY_SUPPORT",
-+        ":JUNIT_SUPPORT",
-+        ":OBJECTFILE",
-+        ":TRUFFLE_RUNTIME_SVM",
-+        ":SVM_DRIVER",
-+        ":SVM_AGENT",
-+        ":SVM_DIAGNOSTICS_AGENT",
-+        ":SVM_CONFIGURE",
-+        ":SVM_LIBJVM",
 +        ":NATIVE_IMAGE_BASE",
++        ":OBJECTFILE",
 +        ":POINTSTO",
 +        ":STANDALONE_POINTSTO",
-+        ":SVM_NFI_NONE_JAR",
++        ":SVM",
++        ":SVM_AGENT",
++        ":SVM_CAPNPROTO_RUNTIME",
++        ":SVM_CONFIGURE",
++        ":SVM_DIAGNOSTICS_AGENT",
++        ":SVM_DRIVER",
 +        ":SVM_FOREIGN",
-+        ":SVM_LLVM",
-+        ":SVM_TRUFFLE_TCK",
++        ":SVM_GRAALOS_SUPPORT",
++        ":SVM_GUEST",
++        ":SVM_GUEST_STAGING",
 +        ":SVM_JDWP_SERVER",
++        ":SVM_JVMCI_GUEST",
++        ":SVM_JVMCI_GUEST_STAGING",
++        ":SVM_JVMCI_SHARED",
++        ":SVM_LIBJVM",
++        ":SVM_LLVM",
++        ":SVM_NFI_NONE_JAR",
++        ":SVM_PROCESSOR",
++        ":SVM_SHARED",
++        ":SVM_TRUFFLE_TCK",
++        ":TRUFFLE_RUNTIME_SVM",
 +    ],
 +    root_modules = [
 +        "jdk.graal.compiler.hostvmaccess",
 +        "jdk.graal.compiler.vmaccess",
 +    ],
 +    test_classpath = [":SVM_HOSTED_TESTS"],
-+)
-+
-+svm_test_runner(
-+    name = "svm_pointsto_junit",
-+    jvm_flags = [
-+        "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
-+        "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
-+        "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0",
-+        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
-+        "--add-exports=java.base/com.sun.crypto.provider=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.access.foreign=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.access=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.event=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi.aarch64.linux=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi.aarch64.macos=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi.aarch64=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi.x64.sysv=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi.x64.windows=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi.x64=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.abi=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign.layout=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.foreign=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.jimage=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.loader=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.logger=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.perf=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.platform=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.ref=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.reflect=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.util=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.vm.annotation=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.vm.vector=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal.vm=ALL-UNNAMED",
-+        "--add-exports=java.base/jdk.internal=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.invoke.util=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.file=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.ftp=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.http=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.https=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.jar=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.jmod=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.jrt=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www.protocol.mailto=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net.www=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.net=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.nio.ch=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.nio.fs=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.reflect.annotation=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.reflect.generics.factory=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.reflect.generics.reflectiveObjects=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.reflect.generics.repository=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.reflect.generics.tree=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.security.jca=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.security.provider=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.security.rsa=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.security.ssl=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.security.util=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.security.x509=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.text.spi=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util.calendar=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util.cldr=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util.locale.provider=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util.locale=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util.resources=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util.spi=ALL-UNNAMED",
-+        "--add-exports=java.base/sun.util=ALL-UNNAMED",
-+        "--add-exports=java.management/com.sun.jmx.mbeanserver=ALL-UNNAMED",
-+        "--add-exports=java.management/sun.management=ALL-UNNAMED",
-+        "--add-exports=jdk.jfr/jdk.jfr.events=ALL-UNNAMED",
-+        "--add-exports=jdk.jfr/jdk.jfr.internal.event=ALL-UNNAMED",
-+        "--add-exports=jdk.jfr/jdk.jfr.internal.jfc=ALL-UNNAMED",
-+        "--add-exports=jdk.jfr/jdk.jfr.internal.settings=ALL-UNNAMED",
-+        "--add-exports=jdk.jfr/jdk.jfr.internal.tracing=ALL-UNNAMED",
-+        "--add-exports=jdk.jfr/jdk.jfr.internal=ALL-UNNAMED",
-+        "--add-exports=jdk.management/com.sun.management.internal=ALL-UNNAMED",
-+    ],
-+    test_classpath = [":STANDALONE_POINTSTO_TESTS"],
 +)
 +
 +svm_test_runner(
@@ -1529,51 +1542,31 @@ new file mode 100644
 +
 +mx_test_class(
 +    name = "com.oracle.svm.configure.test.com.oracle.svm.configure.test.conditionalconfig.ConfigurationGenerator",
-+    jvm_flags = [
-+        "--add-modules=jdk.internal.vm.ci",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-+    ],
-+    project = ":com.oracle.svm.configure.test",
++    launcher = ":svm_hosted_junit",
 +    test_class = "com.oracle.svm.configure.test.conditionalconfig.ConfigurationGenerator",
 +)
 +
 +mx_test_class(
 +    name = "com.oracle.svm.configure.test.com.oracle.svm.configure.test.conditionalconfig.ConfigurationVerifier",
-+    jvm_flags = [
-+        "--add-modules=jdk.internal.vm.ci",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-+    ],
-+    project = ":com.oracle.svm.configure.test",
++    launcher = ":svm_hosted_junit",
 +    test_class = "com.oracle.svm.configure.test.conditionalconfig.ConfigurationVerifier",
 +)
 +
 +mx_test_class(
 +    name = "com.oracle.svm.configure.test.com.oracle.svm.configure.test.conditionalconfig.PartialConfigurationGenerator",
-+    jvm_flags = [
-+        "--add-modules=jdk.internal.vm.ci",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-+    ],
-+    project = ":com.oracle.svm.configure.test",
++    launcher = ":svm_hosted_junit",
 +    test_class = "com.oracle.svm.configure.test.conditionalconfig.PartialConfigurationGenerator",
 +)
 +
 +mx_test_class(
 +    name = "com.oracle.svm.configure.test.com.oracle.svm.configure.test.config.ClassPathJarResourceAgentTest",
-+    jvm_flags = [
-+        "--add-modules=jdk.internal.vm.ci",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-+    ],
-+    project = ":com.oracle.svm.configure.test",
++    launcher = ":svm_hosted_junit",
 +    test_class = "com.oracle.svm.configure.test.config.ClassPathJarResourceAgentTest",
 +)
 +
 +mx_test_class(
 +    name = "com.oracle.svm.configure.test.com.oracle.svm.configure.test.config.ClassPathJarResourceAgentVerifierTest",
-+    jvm_flags = [
-+        "--add-modules=jdk.internal.vm.ci",
-+        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-+    ],
-+    project = ":com.oracle.svm.configure.test",
++    launcher = ":svm_hosted_junit",
 +    test_class = "com.oracle.svm.configure.test.config.ClassPathJarResourceAgentVerifierTest",
 +)
 +
@@ -5865,6 +5858,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.nativeimage.junitsupport",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.junit/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM",
@@ -5896,6 +5890,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.nativeimage.agent.jvmtibase",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.jvmtiagentbase/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM",
@@ -5920,6 +5915,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.librarysupport",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.polyglot/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//sdk:NATIVEIMAGE"],
 +)
@@ -5963,6 +5959,11 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.base",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.svm.common/src/",
++        "com.oracle.svm.sdk/src/",
++        "com.oracle.svm.util/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_SHARED",
@@ -6009,6 +6010,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.objectfile",
 +    release = 21,
++    source_prefixes = ["com.oracle.objectfile/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//compiler:GRAAL",
@@ -6069,6 +6071,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.pointsto",
 +    release = 21,
++    source_prefixes = ["com.oracle.graal.pointsto/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":NATIVE_IMAGE_BASE",
@@ -6117,6 +6120,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.pointsto.standalone",
 +    release = 21,
++    source_prefixes = ["com.oracle.graal.pointsto.standalone/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":NATIVE_IMAGE_BASE",
@@ -6142,6 +6146,10 @@ new file mode 100644
 +        "Specification-Vendor": "Oracle Corporation",
 +        "Specification-Version": "25.6.0-dev",
 +    },
++    source_prefixes = [
++        "com.oracle.graal.pointsto.standalone.test.classes/src/",
++        "com.oracle.graal.pointsto.standalone.test/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":STANDALONE_POINTSTO",
@@ -6602,6 +6610,25 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.builder",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.graal.reachability/src/",
++        "com.oracle.svm.core.auximage/src/",
++        "com.oracle.svm.core.g1/src/",
++        "com.oracle.svm.core.genscavenge/src/",
++        "com.oracle.svm.core.graal.aarch64/src/",
++        "com.oracle.svm.core.graal.amd64/src/",
++        "com.oracle.svm.core.graal.riscv64/src/",
++        "com.oracle.svm.core.posix/src/",
++        "com.oracle.svm.core.windows/src/",
++        "com.oracle.svm.core/src/",
++        "com.oracle.svm.graal/src/",
++        "com.oracle.svm.hosted/src/",
++        "com.oracle.svm.interpreter.metadata/src/",
++        "com.oracle.svm.interpreter.ristretto/src/",
++        "com.oracle.svm.interpreter/src/",
++        "com.oracle.svm.jdwp.bridge/src/",
++        "com.oracle.svm.jdwp.resident/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":NATIVE_IMAGE_BASE",
@@ -6653,6 +6680,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.agent.tracing",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.agent/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":JVMTI_AGENT_BASE",
@@ -6673,6 +6701,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.nativeimage.shaded.capnproto",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.shaded.org.capnproto/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -6707,6 +6736,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.configure",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.configure/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":NATIVE_IMAGE_BASE",
@@ -6737,6 +6767,7 @@ new file mode 100644
 +    module_exports = ["java.base/jdk.internal.loader"],
 +    module_name = "org.graalvm.nativeimage.agent.diagnostics",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.diagnosticsagent/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":JVMTI_AGENT_BASE",
@@ -6783,6 +6814,10 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.driver",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.svm.driver.launcher/src/",
++        "com.oracle.svm.driver/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [":SVM"],
 +)
@@ -6857,6 +6892,10 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.foreign",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.svm.core.foreign/src/",
++        "com.oracle.svm.hosted.foreign/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM",
@@ -6868,6 +6907,7 @@ new file mode 100644
 +    name = "SVM_GRAALOS_SUPPORT",
 +    contents = [":com.oracle.svm.graalos"],
 +    graal_services = True,
++    source_prefixes = ["com.oracle.svm.graalos/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":SVM"],
 +)
@@ -6888,6 +6928,7 @@ new file mode 100644
 +    module_exports = ["java.base/jdk.internal.misc"],
 +    module_name = "org.graalvm.nativeimage.guest",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.guest/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_GUEST_STAGING",
@@ -6950,6 +6991,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.guest.staging",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.guest.staging/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_SHARED",
@@ -6973,6 +7015,10 @@ new file mode 100644
 +        "Specification-Vendor": "Oracle Corporation",
 +        "Specification-Version": "25.6.0-dev",
 +    },
++    source_prefixes = [
++        "com.oracle.svm.configure.test/src/",
++        "com.oracle.svm.test.junit.hosted/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -7011,6 +7057,7 @@ new file mode 100644
 +    ],
 +    module_name = "com.oracle.svm.jdwp.server",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.jdwp.server/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM",
@@ -7034,6 +7081,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.nativeimage.jvmci.guest",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.jvmci.guest/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_GUEST",
@@ -7055,6 +7103,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.nativeimage.jvmci.guest.staging",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.jvmci.guest.staging/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_GUEST_STAGING",
@@ -7085,6 +7134,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.jvmci.shared",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.jvmci.shared/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM_SHARED",
@@ -7118,6 +7168,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.libjvm",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.libjvm/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":SVM"],
 +)
@@ -7171,6 +7222,7 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.nativeimage.llvm",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.core.graal.llvm/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":JAVACPP_PLATFORM_SPECIFIC_SHADOWED",
@@ -7204,6 +7256,11 @@ new file mode 100644
 +        "Specification-Vendor": "Oracle Corporation",
 +        "Specification-Version": "25.6.0-dev",
 +    },
++    source_prefixes = [
++        "com.oracle.svm.test.junit.desktop/src/",
++        "com.oracle.svm.test.junit.nativeimage/src/",
++        "com.oracle.svm.test.junit.shared/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":SVM",
@@ -7218,6 +7275,7 @@ new file mode 100644
 +    name = "SVM_NFI_NONE_JAR",
 +    contents = [":com.oracle.svm.truffle.nfi.none"],
 +    graal_services = True,
++    source_prefixes = ["com.oracle.svm.truffle.nfi.none/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -7225,6 +7283,7 @@ new file mode 100644
 +    name = "SVM_PROCESSOR",
 +    contents = [":com.oracle.svm.processor"],
 +    graal_services = True,
++    source_prefixes = ["com.oracle.svm.processor/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//compiler:GRAAL_PROCESSOR"],
 +)
@@ -7255,6 +7314,7 @@ new file mode 100644
 +    module_exports = ["java.base/jdk.internal.module"],
 +    module_name = "org.graalvm.nativeimage.shared",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.shared/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//compiler:GRAAL_OPTIONS",
@@ -7276,6 +7336,7 @@ new file mode 100644
 +        "Specification-Vendor": "Oracle Corporation",
 +        "Specification-Version": "25.6.0-dev",
 +    },
++    source_prefixes = ["com.oracle.svm.with.space.test/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//sdk:NATIVEIMAGE",
@@ -7291,6 +7352,7 @@ new file mode 100644
 +    graal_services = True,
 +    module_name = "org.graalvm.nativeimage.test.api",
 +    release = 21,
++    source_prefixes = ["com.oracle.svm.test.api/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -7299,6 +7361,7 @@ new file mode 100644
 +    contents = [":com.oracle.svm.truffle.tck"],
 +    graal_services = True,
 +    jni_services = True,
++    source_prefixes = ["com.oracle.svm.truffle.tck/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -7329,6 +7392,7 @@ new file mode 100644
 +        "Specification-Vendor": "Oracle Corporation",
 +        "Specification-Version": "25.6.0-dev",
 +    },
++    source_prefixes = ["com.oracle.svm.truffle.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -7412,6 +7476,12 @@ new file mode 100644
 +    ],
 +    module_name = "org.graalvm.truffle.runtime.svm",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.svm.truffle.nfi.posix/src/",
++        "com.oracle.svm.truffle.nfi.windows/src/",
++        "com.oracle.svm.truffle.nfi/src/",
++        "com.oracle.svm.truffle/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
