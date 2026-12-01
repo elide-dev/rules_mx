@@ -117,7 +117,7 @@ jobs:
         run: |
           archive="bazel-bin/graal/vm/graalvm-ce-$VERSION-$PLATFORM.tar.gz"
           digest=$(sha256sum "$archive" | cut -d' ' -f1)
-          tools/check-downstream --archive "$archive" --sha256 "$digest" --strip-prefix "graalvm-ce-$VERSION-$PLATFORM" --platform linux-x64 --test-events downstream.bep --transfer-report reports/transferred.json
+          tools/check-downstream --current-revision --archive "$archive" --sha256 "$digest" --strip-prefix "graalvm-ce-$VERSION-$PLATFORM" --platform linux-x64 --test-events downstream.bep --transfer-report reports/transferred.json
           tools/release-report record --events downstream.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate downstream-nil --artifact reports/transferred.json --output reports/downstream-nil.json
       - name: Record JVM coverage and JMH measurements
         if: matrix.platform == 'linux-amd64'
