@@ -20,7 +20,7 @@ jobs:
     if: >-
       github.event_name != 'pull_request' ||
       github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: linux-amd64-cipool
+    runs-on: ubuntu-24.04
     steps:
       - name: Install Bazelisk
         env:
@@ -122,10 +122,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - runner: linux-arm64-cipool
+          - runner: ubuntu-24.04-arm
             asset: linux-arm64
             sha256: b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f
-          - runner: macos-arm64-cipool
+          - runner: macos-15
             asset: darwin-arm64
             sha256: 555d2ff912ccd336d0060bdb5251ef2f62629c6f8fbadb59005a45d5625793ec
     runs-on: ${{ matrix.runner }}
