@@ -78,7 +78,7 @@ def main():
             [cli] = (ROOT / "bazel-bin/external").glob("*/mx_cli")
             mx = [cli, "-p", str(work / "graal/vm"),
                   "--env", "ni-ce", "--dynamicimports", "/graal-js,/graalpython,/wasm", "bazel-maven",
-                  "--all-suites", "--version", args.version, "--output", str(package / "manifest.json"),
+                  "--all-suites", "--javadoc", "--version", args.version, "--output", str(package / "manifest.json"),
                   "--build-file", str(package / "BUILD.bazel")]
             for dist in SVM:
                 mx.extend(["--include", "substratevm:" + dist])
@@ -95,7 +95,7 @@ def main():
                     file.write('\nload("@rules_mx//mx:maven.bzl", "mx_maven_merge_natives")\n')
                     file.write(f'mx_maven_merge_natives(name = "{target}", repository = ":repository", '
                                f'version = {json.dumps(args.version)}, inputs = {json.dumps(mapping)})\n')
-            subprocess.run([*build, "--config=dev", "--remote_download_outputs=toplevel",
+            subprocess.run([*build, "--keep_going", "--config=dev", "--tool_java_runtime_version=labsjdk_25", "--remote_download_outputs=toplevel",
                             f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:{target}"], cwd=ROOT, check=True)
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
                 staged = Path(staging) / "repository"

@@ -90,12 +90,20 @@ def _jar_impl(ctx):
         for target in ctx.attr.contents + ctx.attr.overlays.keys()
         for source in target[JavaInfo].source_jars
     ])
-    sources = java_common.pack_sources(
+    sources = ctx.actions.declare_file(ctx.label.name + ".src.zip")
+    packed = ctx.actions.declare_file(ctx.label.name + ".unmapped.src.zip") if ctx.attr.source_prefixes else sources
+    java_common.pack_sources(
         ctx.actions,
         java_toolchain = toolchain,
-        output_source_jar = ctx.actions.declare_file(ctx.label.name + ".src.zip"),
+        output_source_jar = packed,
         source_jars = source_jars.to_list(),
     )
+    if ctx.attr.source_prefixes:
+        args = ctx.actions.args()
+        args.add("--input", packed)
+        args.add("--output", sources)
+        args.add_all(ctx.attr.source_prefixes, before_each = "--strip-source-prefix")
+        ctx.actions.run(executable = ctx.executable._packer, arguments = [args], inputs = [packed], outputs = [sources], mnemonic = "MxNormalizeSources")
     direct_exports = ["--add-exports=" + package + "=" + ctx.attr.module_name for package in sorted({p: True for p in ctx.attr.add_exports + ctx.attr.module_exports})] if ctx.attr.module_name else []
     return [
         DefaultInfo(files = depset([jar])),
@@ -132,6 +140,7 @@ _jar_dist = rule(
         "graal_services": attr.bool(),
         "graal_test_services": attr.bool(),
         "snippets_pattern": attr.string(),
+        "source_prefixes": attr.string_list(),
         "archived_libraries": attr.label_list(providers = [JavaInfo]),
         "add_exports": attr.string_list(),
         "module_exports": attr.string_list(),

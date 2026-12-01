@@ -7,7 +7,7 @@ load(":defs.bzl", "graal_api_release_archives", "graal_apidocs")
 #   bazelisk test --config=apidocs //graal/apidocs:apidocs_test
 # The targets are manual so that //... on other JDKs skips them.
 
-exports_files(["doclet.BUILD.bazel"])
+exports_files(["doclet.BUILD.bazel", "jdk/element-list"])
 
 # The release the references describe. Empty in development builds; the elide-dev/graal
 # publish workflow sets both, e.g.

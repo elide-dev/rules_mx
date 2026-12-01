@@ -28,6 +28,7 @@ def bazel_maven(args):
     parser.add_argument("--all-suites", action="store_true")
     parser.add_argument("--only", help="Comma-separated distribution globs, as in mx maven-deploy")
     parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--javadoc", action="store_true", help="Generate Maven Javadoc classifiers from the selected mx packages")
     parser.add_argument("--build-file", type=Path, help="Also write the Bazel staging target next to the manifest")
     parser.add_argument("--include", action="append", default=[], help="Include additional suite:distribution entries")
     options = parser.parse_args(args)
@@ -35,6 +36,7 @@ def bazel_maven(args):
     suites = mx.suites() if options.all_suites else mx.primary_or_specific_suites()
     only = options.only.split(",") if options.only else None
     artifacts = []
+    documentation = {}
     for suite in suites:
         for dist in suite.dists:
             qualified = suite.name + ":" + dist.name
@@ -42,6 +44,16 @@ def bazel_maven(args):
             if requested:
                 extra.remove(qualified)
             if _dist_matcher(dist, None, False, [dist.name] if requested else only, None, False):
+                if options.javadoc and dist.isJARDistribution():
+                    if getattr(dist, "noMavenJavadoc", False):
+                        documentation[qualified] = None
+                    else:
+                        from mx._impl.mx import _find_packages, _get_javadoc_module_args
+                        projects = [project for project in dist.archived_deps() if project.isJavaProject()]
+                        packages = sorted({pkg for project in projects
+                                           for pkg in _find_packages(project, onlyPublic=dist.javadocType == "api")})
+                        if packages:
+                            documentation[qualified] = packages, _get_javadoc_module_args(projects, mx.get_jdk())
                 artifacts.append({
                     "suite": suite.name,
                     "distribution": dist.name,
@@ -63,10 +75,23 @@ def bazel_maven(args):
             "@graal//{suite}:{distribution}".format(**item): "{suite}:{distribution}".format(**item)
             for item in artifacts if item["packaging"] == "jar"
         }
+        extra_load, definitions, mapping = "", "", ""
+        if options.javadoc:
+            extra_load = 'load("@rules_mx//mx:maven_docs.bzl", "mx_maven_doc")\n'
+            docs = {}
+            for label, dist in labels.items():
+                if dist not in documentation:
+                    continue
+                name = dist.replace(":", "_") + "_javadoc"
+                packages, opts = documentation[dist] or (None, [])
+                definitions += "mx_maven_doc(name = {}, distribution = {}, packages = {}, version = {}, opts = {})\n".format(
+                    json.dumps(name), json.dumps(label), repr(packages), json.dumps(options.version), json.dumps(opts))
+                docs[":" + name] = dist
+            mapping = ",\n    javadocs = " + json.dumps(docs, indent=4, sort_keys=True)
         options.build_file.write_text(
             'load("@rules_mx//mx:maven.bzl", "mx_maven_repository")\n\n'
-            'mx_maven_repository(\n    name = "repository",\n    manifest = ' + json.dumps(options.output.name) +
-            ',\n    distributions = ' + json.dumps(labels, indent=4, sort_keys=True) + ',\n)\n'
+            + extra_load + definitions + '\nmx_maven_repository(\n    name = "repository",\n    manifest = ' + json.dumps(options.output.name) +
+            ',\n    distributions = ' + json.dumps(labels, indent=4, sort_keys=True) + mapping + ',\n)\n'
         )
 
 
@@ -928,6 +953,17 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
         "jmh_metadata": jmh in participants,
         "release": release,
     }
+    # JavaBuilder trims up through the first src/ in a package path. Nested
+    # mx project roots can leave a project directory in the distribution sources.
+    prefixes = set()
+    for project in members:
+        if project.isJavaProject():
+            for directory in project.source_dirs():
+                parts = Path(directory).relative_to(project.suite.dir).parts
+                if parts.count("src") > 1:
+                    prefixes.add("/".join(parts[parts.index("src") + 1:]) + "/")
+    if prefixes:
+        result["source_prefixes"] = sorted(prefixes)
     if charset_filter in participants:
         result["exclude_services"] = ["java.nio.charset.spi.CharsetProvider"]
     if any(
