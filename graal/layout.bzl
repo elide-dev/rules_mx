@@ -251,6 +251,7 @@ def _layout_impl(ctx):
         mnemonic = "MxReleaseArchive" if release_prefix else "MxArchiveLayout",
     )
     files = [output]
+    release_groups = []
     if ctx.attr.release_version:
         checksum = ctx.actions.declare_file(output.basename + ".sha256")
         ctx.actions.run(
@@ -261,6 +262,7 @@ def _layout_impl(ctx):
             mnemonic = "MxReleaseChecksum",
         )
         files.append(checksum)
+        release_groups.append(OutputGroupInfo(archive = depset([output]), checksum = depset([checksum])))
     if ctx.attr.file_list:
         if sorted(ctx.attr.file_list) != sorted(entries):
             fail("mx file list differs from archive members for " + str(ctx.label))
@@ -270,7 +272,7 @@ def _layout_impl(ctx):
     return [
         DefaultInfo(files = depset(files)),
         MxArchiveLayoutInfo(archive = None if directory else output, entries = entries, links = links, jdk_homes = homes, resource_jar = resource_jar, modes = modes, tar_trees = tar_trees, image_groups = image_groups),
-    ] + ([JavaInfo(output_jar = resource_jar, compile_jar = None)] if resource_jar else [])
+    ] + release_groups + ([JavaInfo(output_jar = resource_jar, compile_jar = None)] if resource_jar else [])
 
 mx_archive_layout = rule(
     implementation = _layout_impl,

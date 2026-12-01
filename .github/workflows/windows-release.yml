@@ -16,6 +16,11 @@ on:
       - "graal/static_symbols.py"
       - "mx/native_image.bzl"
       - "graal/vm/BUILD.bazel"
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        required: true
   workflow_dispatch:
     inputs:
       version:
@@ -65,20 +70,41 @@ jobs:
           name: windows-amd64-mx-layout
           path: windows-layout.json
           if-no-files-found: error
-      - name: Qualify the Bazel-built Windows JDK
+      - name: Build and qualify the versioned Windows CE and EE archives
         shell: pwsh
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          & $bazel --output_user_root=C:/b build --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --config=source-native-image -c opt "--//graal/vm:release_version=$env:VERSION" //graal/vm:release_files
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $archive = "bazel-bin/graal/vm/graalvm-ce-$env:VERSION-windows-amd64.zip"
-          $expected = ((Get-Content "$archive.sha256" -Raw) -split '\s+')[0]
-          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw "Archive checksum mismatch" }
-          python graal/graalvm_release_test.py $archive
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - name: Qualify the versioned Windows EE archive
-        shell: pwsh
-        run: |
-          $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          & $bazel --output_user_root=C:/b test --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --config=source-native-image -c opt "--//graal/vm:release_version=$env:VERSION" --test_output=errors //graal/vm:ee_release_test
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          New-Item -Type Directory -Force reports, staged | Out-Null
+          $flags = @("--enable_runfiles", "--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0", "--config=source-native-image", "-c", "opt", "--//graal/vm:release_version=$env:VERSION")
+          foreach ($edition in "ce", "ee") {
+            $archive = "graalvm-$edition-$env:VERSION-windows-amd64.zip"
+            $build = if ($edition -eq "ce") { "//graal/vm:release_files" } else { "//graal/vm:ee_release_files" }
+            $test = if ($edition -eq "ce") { "//graal:versioned_ce_release_test" } else { "//graal/vm:ee_release_test" }
+            $record = if ($edition -eq "ce") { "archive" } else { "ee-archive" }
+            $smoke = if ($edition -eq "ce") { "smoke" } else { "ee-smoke" }
+            & $bazel --output_user_root=C:/b build @flags "--build_event_json_file=archive.bep" $build
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $file = "bazel-bin/graal/vm/$archive"
+            $expected = ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
+            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch for $archive" }
+            python tools/release-report record --events archive.bep --revision $env:GITHUB_SHA --platform windows-amd64 --gate "$edition-archive" --artifact $file --output "reports/$record.json"
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            & $bazel --output_user_root=C:/b test @flags "--build_event_json_file=smoke.bep" --test_output=errors $test
+            $failed = $LASTEXITCODE
+            $extra = if ($failed) { @("--command-failed") } else { @() }
+            python tools/release-report record --events smoke.bep --revision $env:GITHUB_SHA --platform windows-amd64 --gate "$edition-smoke" @extra --output "reports/$smoke.json"
+            if ($LASTEXITCODE -or $failed) { exit 1 }
+            Copy-Item $file,"$file.sha256" staged/
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: distributions-${{ env.VERSION }}-windows-amd64
+          path: staged/
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-windows-amd64
+          path: reports/
+          if-no-files-found: warn

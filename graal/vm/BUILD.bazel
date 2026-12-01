@@ -42,6 +42,14 @@ mx_archive_layout(
     visibility = ["//visibility:public"],
 )
 
+filegroup(
+    name = "ce_archive",
+    srcs = [":release_files"],
+    output_group = "archive",
+    tags = ["manual"],
+    visibility = ["//graal:__pkg__"],
+)
+
 py_binary(
     name = "assemble_ee",
     srcs = ["assemble_ee.py"],

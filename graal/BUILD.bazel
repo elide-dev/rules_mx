@@ -146,6 +146,16 @@ java_test(
 # Unpacks the GraalVM release archive, then runs its JVM, libgraal, the tracing agent and
 # Native Image. Native Image links the test executable with the host C toolchain.
 py_test(
+    name = "versioned_ce_release_test",
+    size = "enormous",
+    srcs = ["graalvm_release_test.py"],
+    args = ["$(rootpath //graal/vm:ce_archive)"],
+    data = ["//graal/vm:ce_archive"],
+    main = "graalvm_release_test.py",
+    tags = ["manual"],
+)
+
+py_test(
     name = "graalvm_release_test",
     size = "large",
     srcs = ["graalvm_release_test.py"],
