@@ -2770,6 +2770,10 @@ def prepare_suite(suite, stage, peers=()):
             "--bindings-out",
             str(stage / f"{suite}-bindings.json"),
         ]
+    if suite == "regex" and os.name == "nt":
+        # Windows uses the stock JavaBuilder for this project.
+        for check in ("TypeParameterQualifier", "CollectionIncompatibleType", "ArrayToString"):
+            export_options += ["--javac-opt", "com.oracle.truffle.regex=-Xep:" + check + ":WARN"]
     if suite == "truffle":
         metadata = runpy.run_path(str(directory / "mx.truffle/suite.py"))["suite"]
         export_options = [
