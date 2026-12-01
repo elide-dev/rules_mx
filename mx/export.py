@@ -4918,6 +4918,16 @@ def bazel_graalvm(args):
         recipe["java_home"] = "graalvm-stage1-jimage" if vm._needs_stage1_jimage(stage1, final) else "graalvm-jimage"
         return recipe
 
+    @cache
+    def launcher_files(project):
+        from unittest.mock import patch
+
+        with tempfile.TemporaryDirectory() as temp:
+            script = Path(temp) / os.path.basename(project.output_file())
+            with patch.object(project, "output_file", return_value=str(script)):
+                project.getBuildTask(task_args).build()
+            return {file.name: file.read_bytes().decode("utf-8") for file in script.parent.iterdir()}
+
     entries = []
     images = {}
     jmods = {}
@@ -4976,17 +4986,17 @@ def bazel_graalvm(args):
             target = path + "native-image.properties" if path.endswith("/") else path
             entries.append({"path": target, "literal": task.contents()})
         elif isinstance(dep, vm.GraalVmNativeImage):
-            if member == "*.h" or member is not None:
-                raise _UnsupportedLowering(f"{final.name}: unsupported image result {source['_str_']}")
-            target = path + os.path.basename(dep.output_file()) if path.endswith("/") else path
+            filename = os.path.basename(dep.output_file())
             if isinstance(dep, vm.GraalVmLauncher) and not dep.is_native():
-                project_task = dep.getBuildTask(task_args)
-                with tempfile.TemporaryDirectory() as temp:
-                    script = os.path.join(temp, "launcher")
-                    dep.output_file = lambda script=script: script
-                    project_task.build()
-                    entries.append({"path": target, "literal": Path(script).read_text(), "executable": True})
+                files = launcher_files(dep)
+                if member is not None:
+                    filename, = fnmatch.filter(files, member)
+                target = path + filename if path.endswith("/") else path
+                entries.append({"path": target, "literal": files[filename], "executable": member is None})
                 continue
+            if member is not None:
+                raise _UnsupportedLowering(f"{final.name}: unsupported image result {source['_str_']}")
+            target = path + filename if path.endswith("/") else path
             images[dep.name] = image_recipe(dep)
             entries.append({"path": target, "image": dep.name})
         elif dep.isJARDistribution():
