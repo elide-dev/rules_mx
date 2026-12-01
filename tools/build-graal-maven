@@ -52,7 +52,7 @@ def main():
                 mx.extend(["--include", "substratevm:" + dist])
             subprocess.run(mx, cwd=work / "graal/vm", check=True)
             build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
-            subprocess.run([*build, "--config=dev", "--remote_download_outputs=toplevel",
+            subprocess.run([*build, "--config=dev", "--config=apidocs", "--remote_download_outputs=toplevel",
                             f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:repository"], cwd=ROOT, check=True)
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
                 staged = Path(staging) / "repository"
