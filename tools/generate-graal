@@ -500,12 +500,7 @@ SUITES = {
         ],
         "--test-launcher",
         "substratevm:com.oracle.svm.with.space.test=@rules_mx//graal:svm_native_resource_guest",
-        # JVM unit tests: mx's svm-invariants-tests and standalone-pointsto-unittest
-        # configurations and the Graal unit test configuration.
-
-        # The hosted project holds the driver, hosted and Graal tests (mx's svm-hosted-tests
-        # configuration); the shared project also runs on the JVM with the default configuration.
-
+        # Shared tests use the default classpath JUnit configuration.
         "--test-launcher",
         "substratevm:com.oracle.svm.test.junit.shared=:svm_shared_junit",
         "--manual-test-project",
