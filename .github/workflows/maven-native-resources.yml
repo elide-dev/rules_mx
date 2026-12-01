@@ -57,7 +57,7 @@ jobs:
           file=bazelisk
           if [[ "$RUNNER_OS" == Windows ]]; then file=bazelisk.exe; fi
           curl -fsSL --retry 5 "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-$ASSET" -o "$file"
-          python3 -c 'import hashlib, sys; sys.exit(hashlib.file_digest(open(sys.argv[1], "rb"), "sha256").hexdigest() != sys.argv[2])' "$file" "$DIGEST"
+          python3 -c 'import hashlib, pathlib, sys; sys.exit(hashlib.sha256(pathlib.Path(sys.argv[1]).read_bytes()).hexdigest() != sys.argv[2])' "$file" "$DIGEST"
           chmod +x "$file"
           echo "$RUNNER_TEMP/maven-bazel" >> "$GITHUB_PATH"
       - name: Configure Windows runfiles
