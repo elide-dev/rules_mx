@@ -381,12 +381,20 @@ def graalpy_resources(
                 continue
             tree = Label("@graalpy_" + codec + "_src//:tree")
             project = "py_" + codec + "_" + profile
+            tools = [tree]
+            cache = _cmake_platform_config(os)
+            if os == "darwin":
+                # CMake's archive command takes ar flags. The Bazel Darwin linker
+                # instead exposes libtool for cc_library's static link action.
+                archiver = Label("@elide_toolchain_darwin_arm64//:bin/llvm-ar")
+                tools.append(archiver)
+                cache["CMAKE_AR"] = "$$EXT_BUILD_ROOT$$/$(execpath %s)" % archiver
             member = "bin/" + lib_prefix + codec + "support" + extension
             _cmake_files(
                 project,
                 native.glob(["graalpython/python-lib" + codec + "/**"]),
-                [tree],
-                _cmake_platform_config(os) | {key: value.replace("{source}", "$$EXT_BUILD_ROOT$$/$(execpath %s)" % tree) for key, value in config.items()} | {
+                tools,
+                cache | {key: value.replace("{source}", "$$EXT_BUILD_ROOT$$/$(execpath %s)" % tree) for key, value in config.items()} | {
                     "CMAKE_BUILD_TYPE": "Release",
                 },
                 [member],
