@@ -92,8 +92,8 @@ graalvm_jimage = rule(
         "platform": attr.string(mandatory = True, values = _PLATFORMS.keys()),
         "_jdk": attr.label(default = Label("//tools:labs_runtime")),
         "_jmods": attr.label(default = Label("//tools:labs_jmods")),
-        "_cert_installer": attr.label(default = "@graal_release_tools//:install-blocked-certs.py", allow_single_file = True),
-        "_cert_list": attr.label(default = "@graal_release_tools//:blocked.certs", allow_single_file = True),
+        "_cert_installer": attr.label(default = "@graal_release_tools//:ci/elide/install-blocked-certs.py", allow_single_file = True),
+        "_cert_list": attr.label(default = "@graal_release_tools//:ci/elide/blocked.certs", allow_single_file = True),
         "_link": attr.label(default = Label("//graal:graalvm_jimage"), executable = True, cfg = "exec"),
     },
 )

@@ -167,11 +167,11 @@ py_test(
     srcs = ["graalvm_release_test.py"],
     args = [
         "$(rootpath @graal//vm:graalvm_archive)",
-        "$(rootpath @graal_release_tools//:check-jdwp.sh)",
+        "$(rootpath @graal_release_tools//:ci/elide/check-jdwp.sh)",
     ],
     data = [
         "@graal//vm:graalvm_archive",
-        "@graal_release_tools//:check-jdwp.sh",
+        "@graal_release_tools//:ci/elide/check-jdwp.sh",
     ],
     main = "graalvm_release_test.py",
     tags = ["manual"],

@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+"""Compare measurements across every recorded JMH fork and iteration."""
+
+from collections import defaultdict
+import json
+from pathlib import Path
+from statistics import fmean
+import sys
+
+
+def samples(path):
+    groups = defaultdict(dict)
+    for row in json.loads(Path(path).read_text())["queries"]:
+        dimensions = {
+            key: value for key, value in row.items()
+            if key in {"benchmark", "bench-suite", "metric.name", "metric.unit", "machine.arch",
+                       "machine.os", "machine.hostname", "platform.jdk-version-string", "config.vm-flags"}
+            or (key.startswith("extra.jmh.") and key != "extra.jmh.fork")
+        }
+        key = json.dumps(dimensions, sort_keys=True)
+        sample = (row["extra.jmh.fork"], row["metric.iteration"])
+        if sample in groups[key]:
+            raise ValueError(f"Duplicate sample {sample} in {path}: {dimensions}")
+        groups[key][sample] = row["metric.value"]
+    if not groups:
+        raise ValueError(f"No JMH measurements in {path}")
+    return groups
+
+
+def main(baseline_path, candidate_path):
+    baseline, candidate = samples(baseline_path), samples(candidate_path)
+    if baseline.keys() != candidate.keys():
+        raise ValueError("Benchmark, platform, JDK or JMH configuration differs between runs")
+    results = []
+    for key in sorted(baseline):
+        if baseline[key].keys() != candidate[key].keys():
+            raise ValueError(f"Different sets of measured forks and iterations: {key}")
+        previous, current = fmean(baseline[key].values()), fmean(candidate[key].values())
+        results.append(dict(dimensions=json.loads(key), samples=len(baseline[key]), baseline=previous,
+                            candidate=current, percent_change=100 * (current / previous - 1) if previous else None))
+    print(json.dumps(results, indent=2, allow_nan=False))
+
+
+if __name__ == "__main__":
+    main(*sys.argv[1:])
