@@ -53,7 +53,9 @@ def _shade_impl(ctx):
         arguments = [args],
         mnemonic = "MxShadeJar",
     )
-    return [DefaultInfo(files = depset([jar])), JavaInfo(output_jar = jar, compile_jar = info.java_outputs[0].compile_jar, deps = deps)]
+    [compiled] = info.java_outputs
+    [sources] = compiled.source_jars.to_list()
+    return [DefaultInfo(files = depset([jar])), JavaInfo(output_jar = jar, compile_jar = compiled.compile_jar, source_jar = sources, deps = deps)]
 
 _shaded = rule(
     implementation = _shade_impl,

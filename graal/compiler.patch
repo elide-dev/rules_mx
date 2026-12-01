@@ -2,7 +2,7 @@ diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/compiler/BUILD.bazel
-@@ -0,0 +1,14287 @@
+@@ -0,0 +1,14304 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
@@ -13862,6 +13862,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler",
 +    release = 21,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":GRAAL_OPTIONS",
@@ -13893,6 +13894,7 @@ new file mode 100644
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["org.graalvm.micro.benchmarks/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -13919,6 +13921,7 @@ new file mode 100644
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.microbenchmarks/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [":GRAAL_TEST"],
@@ -13929,6 +13932,7 @@ new file mode 100644
 +    contents = [":org.graalvm.igvutil"],
 +    graal_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["org.graalvm.igvutil/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":GRAAL"],
 +)
@@ -13940,6 +13944,7 @@ new file mode 100644
 +    graal_services = True,
 +    graal_test_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["org.graalvm.igvutil.test/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":GRAAL_IGVUTIL",
@@ -13967,6 +13972,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler.management",
 +    release = 21,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.management/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":GRAAL"],
 +)
@@ -13991,6 +13997,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler.options",
 +    release = 21,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.options/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//sdk:COLLECTIONS"],
 +)
@@ -14000,6 +14007,7 @@ new file mode 100644
 +    contents = [":jdk.graal.compiler.processor"],
 +    graal_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.processor/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -14008,6 +14016,7 @@ new file mode 100644
 +    contents = [":org.graalvm.profdiff"],
 +    graal_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["org.graalvm.profdiff/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":GRAAL",
@@ -14022,6 +14031,7 @@ new file mode 100644
 +    graal_services = True,
 +    graal_test_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["org.graalvm.profdiff.test/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":GRAAL_PROFDIFF",
@@ -14037,6 +14047,7 @@ new file mode 100644
 +    graal_test_services = True,
 +    jni_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -14059,6 +14070,7 @@ new file mode 100644
 +    contents = [":jdk.graal.compiler.test.compiletime"],
 +    graal_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.test.compiletime/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -14068,6 +14080,7 @@ new file mode 100644
 +    contents = [":jdk.graal.compiler.test.runtime"],
 +    graal_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.test.runtime/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -14117,6 +14130,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler.hostvmaccess",
 +    release = 21,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.hostvmaccess/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":VMACCESS",
@@ -14154,6 +14168,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler.libgraal",
 +    release = 21,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.libgraal/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":GRAAL",
@@ -14171,6 +14186,7 @@ new file mode 100644
 +    contents = [":jdk.graal.compiler.libgraal.loader"],
 +    graal_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.libgraal.loader/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":GRAAL",
@@ -14215,6 +14231,7 @@ new file mode 100644
 +    module_name = "jdk.graal.compiler.vmaccess",
 +    release = 21,
 +    snippets_pattern = ".*JavadocSnippets.*",
++    source_prefixes = ["jdk.graal.compiler.vmaccess/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [":GRAAL"],
 +)
