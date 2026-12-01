@@ -22,7 +22,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, required=True, help="A new output Maven repository or platform ZIP")
-    parser.add_argument("--buildbuddy", action="store_true")
+    remote = parser.add_mutually_exclusive_group()
+    remote.add_argument("--buildbuddy", action="store_true", help="Run build actions on Linux AMD64 BuildBuddy executors")
+    remote.add_argument("--buildbuddy-cache", action="store_true", help="Share cached actions while building natively on this host")
     parser.add_argument("--build-events", type=Path, help="Write the final Bazel target's JSON build events")
     parser.add_argument("--native-bundle", metavar="PLATFORM=ZIP", action="append", default=[],
                         help="Merge one Bazel maven_native_resources.zip from each release platform")
@@ -54,7 +56,9 @@ def main():
             source, _ = fetch(json.loads((ROOT / "graal" / lock).read_text()), download)
             source.rename(work / name)
             (work / name / ".mx_vcs_root").touch()
-        build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
+        build = ["bazelisk", "build"]
+        if args.buildbuddy or args.buildbuddy_cache:
+            build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe" if args.buildbuddy else "--config=buildbuddy"]
         if args.build_events:
             build.append("--build_event_json_file=" + str(args.build_events.resolve()))
         if args.collect_natives:
