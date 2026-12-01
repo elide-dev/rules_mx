@@ -2550,7 +2550,8 @@ def prepare_suite(suite, stage, peers=()):
         return
     if suite == "graal-js":
         export_options = [
-            "GRAALJS", "GRAALJS_LAUNCHER", "com.oracle.truffle.js.factory.processor",
+            "GRAALJS", "GRAALJS_LAUNCHER", "GRAALJS_SCRIPTENGINE", "SDK_JS_TESTS",
+            "com.oracle.truffle.js.factory.processor",
             *(
                 arg for name, _ in processors(directory, "src/com.oracle.truffle.js.factory.processor")
                 for arg in ("--processor-plugin", f"graal-js:TRUFFLE_JS_FACTORY_PROCESSOR=:js_processor.{name}")
@@ -2559,6 +2560,10 @@ def prepare_suite(suite, stage, peers=()):
             "--whole-project", "com.oracle.truffle.js.shell",
             "--archive-dist", "GRAALJS",
             "--archive-dist", "GRAALJS_LAUNCHER",
+            "--archive-dist", "GRAALJS_SCRIPTENGINE",
+            "--archive-dist", "SDK_JS_TESTS",
+            "--java-dep", "mx:JUNIT=@rules_mx//graal:junit",
+            "--java-dep", "mx:HAMCREST=@rules_mx//graal:hamcrest",
             "--javac-only-processor", "truffle:TRUFFLE_DSL_PROCESSOR",
             "--java-dep", "truffle:TRUFFLE_ICU4J=//truffle:TRUFFLE_ICU4J",
             "--java-dep", "sdk:JLINE3=//sdk:JLINE3",
