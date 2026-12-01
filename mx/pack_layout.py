@@ -98,6 +98,23 @@ def _install_macos_bundle(tree, jdk_archive, version):
 
 
 def _write_tree_archive(tree, output, prefix=None, dereference=False):
+    if output.suffix == ".zip":
+        with zipfile.ZipFile(output, "w") as archive:
+            for path in sorted(tree.rglob("*")):
+                relative = path.relative_to(tree)
+                name = (prefix / relative if prefix else relative).as_posix()
+                if path.is_dir():
+                    entry = zipfile.ZipInfo(name + "/")
+                    entry.external_attr = ((stat.S_IFDIR | 0o755) << 16) | 0x10
+                    archive.writestr(entry, b"")
+                else:
+                    entry = zipfile.ZipInfo(name)
+                    entry.compress_type = zipfile.ZIP_DEFLATED
+                    entry.external_attr = (stat.S_IFREG | 0o644) << 16
+                    entry.file_size = path.stat().st_size
+                    with path.open("rb") as source, archive.open(entry, "w") as target:
+                        shutil.copyfileobj(source, target)
+        return
     with ExitStack() as stack:
         stream = stack.enter_context(output.open("wb"))
         if output.name.endswith(".tar.gz"):

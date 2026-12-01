@@ -178,7 +178,7 @@ def module_descriptor(args, tmp, entries, services, release):
 
 
 def main():
-    parser = argparse.ArgumentParser()
+    parser = argparse.ArgumentParser(fromfile_prefix_chars="@")
     parser.add_argument("--input", action="append", required=True)
     parser.add_argument(
         "--overlay", nargs=2, action="append", default=[], metavar=("VERSION", "JAR")

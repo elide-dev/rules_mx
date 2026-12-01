@@ -69,7 +69,7 @@ elide.install(
     python = True,
     version = "1.6.3",
 )
-use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains")
+use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains", "elide_windows_amd64")
 
 register_toolchains(
     "@elide_toolchains//:all",
@@ -299,6 +299,14 @@ oracle_ee_file(
     downloaded_file_path = "oracle-ee.tar.gz",
     sha256 = "8a325a1456a5b0bdd29ffe4764556c6a23fc4eb754a9d0b8371a3f2220a8cd55",
     urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_macos-aarch64_bin.tar.gz"],
+)
+
+oracle_ee_file(
+    name = "graal_ee_base_windows_amd64",
+    dev_dependency = True,
+    downloaded_file_path = "oracle-ee.zip",
+    sha256 = "3a6b61e6b5c11feecac82f9b34ba51e2faad1fee29d16beb645f45cb600762e2",
+    urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_windows-x64_bin.zip"],
 )
 
 zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")

@@ -25,13 +25,14 @@ string_flag(
 mx_archive_layout(
     name = "release_files",
     archive_imports = {"@graal//vm:graalvm": "="},
-    format = "tar",
+    format = select({"@platforms//os:windows": "zip", "//conditions:default": "tar"}),
     macos_jdk_bundle = select({
         "//tools/cc:profile_macos_arm64": "@standalone_jdk_archive_darwin_aarch64//file",
         "//conditions:default": None,
     }),
     members = {},
     release_platform = select({
+        "//tools:exec_windows_amd64": "windows-amd64",
         "//tools/cc:profile_linux_amd64": "linux-amd64",
         "//tools/cc:profile_linux_arm64": "linux-aarch64",
         "//tools/cc:profile_macos_arm64": "macos-aarch64",
@@ -50,6 +51,7 @@ py_binary(
 ee_release(
     name = "ee_release_files",
     base = select({
+        "//tools:exec_windows_amd64": "@graal_ee_base_windows_amd64//file",
         "//tools/cc:profile_linux_amd64": "@graal_ee_base_linux_amd64//file",
         "//tools/cc:profile_linux_arm64": "@graal_ee_base_linux_arm64//file",
         "//tools/cc:profile_macos_arm64": "@graal_ee_base_macos_arm64//file",
