@@ -2,8 +2,15 @@ suite = {
     "name": "demo",
     "mxversion": "7.89.0",
     "projects": {
-        "demo": {"dir": ".", "sourceDirs": ["src/main/java"], "javaCompliance": "17+"},
+        "demo": {
+            "dir": ".",
+            "sourceDirs": ["src/main/java"],
+            "javaCompliance": "17+",
+            "jacoco": "include",
+            "jacocoExcludePackages": ["example.app"],
+        },
         "client": {
+            "jacoco": "exclude",
             "sourceDirs": ["src/main/java"],
             "javaCompliance": "17+",
             "dependencies": ["demo"],

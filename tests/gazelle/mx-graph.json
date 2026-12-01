@@ -38,6 +38,7 @@
       "dirs": [
         "client/src/main/java/example/client"
       ],
+      "jacoco": "exclude",
       "name": "client",
       "options": [
         "--release",
@@ -57,6 +58,10 @@
       "dirs": [
         "src/main/java/example/api",
         "src/main/java/example/app"
+      ],
+      "jacoco": "include",
+      "jacoco_exclude_packages": [
+        "example.app"
       ],
       "name": "demo",
       "options": [

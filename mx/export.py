@@ -4556,7 +4556,7 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
             if exclusions := project._orig_attrs.get(
                 "jacocoExcludePackages", project._orig_attrs.get("jacocoExcludePackage")
             ):
-                record["jacoco_exclude_packages"] = exclusions
+                record["jacoco_exclude_packages"] = [exclusions] if isinstance(exclusions, str) else exclusions
             if coarse:
                 record["sources"] = sorted(sources)
                 if resources:

@@ -3,6 +3,7 @@ load("@rules_mx//mx:java.bzl", "elide_java_library")
 elide_java_library(
     name = "api",
     srcs = ["Message.java"],
+    coverage_exclude_packages = ["example.app"],
     javac_opts = [
         "--release",
         "17",
