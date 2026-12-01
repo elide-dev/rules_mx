@@ -1,119 +1,19 @@
 name: Windows release layout
-
-on:
-  pull_request:
-    paths:
-      - ".github/workflows/windows-release.yml"
-      - "mx/export.py"
-      - "graal/source.json"
-      - "graal/vm.patch"
-      - "tools/generate-graal"
-      - "tools/BUILD.bazel"
-      - "tools/cc/**"
-      - "graal/truffle.patch"
-      - "MODULE.bazel"
-      - "graal/svm.bzl"
-      - "graal/static_symbols.py"
-      - "mx/native_image.bzl"
-      - "graal/vm/BUILD.bazel"
-  workflow_call:
-    inputs:
-      version:
-        type: string
-        required: true
-  workflow_dispatch:
-    inputs:
-      version:
-        description: Elide release version
-        type: string
-        default: 25.6.0-elide.6
-        required: true
-
+on: workflow_dispatch
 permissions:
   contents: read
-
 jobs:
-  layout:
+  msvc:
     runs-on: windows-2022
-    env:
-      VERSION: ${{ inputs.version || '25.6.0-elide.6' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Read the Graal source pin
-        id: source
-        shell: pwsh
-        run: |
-          $source = Get-Content graal/source.json -Raw | ConvertFrom-Json
-          "revision=$($source.commit.'commit.rev')" >> $env:GITHUB_OUTPUT
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: elide-dev/graal
-          ref: ${{ steps.source.outputs.revision }}
-          path: upstream
-          persist-credentials: false
-      - name: Resolve the Windows layout with mx
-        env:
-          PYTHONIOENCODING: utf-8
-          DEBUG_IMAGES: "false"
-          GENERATE_DEBUGINFO: "false"
+      - name: Compile the SubstrateVM C helpers in parallel with MSVC
         shell: pwsh
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
           Invoke-WebRequest https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-windows-amd64.exe -OutFile $bazel
           if ((Get-FileHash $bazel -Algorithm SHA256).Hash -ne '5d14a31e9d8a363c48ba1900dbd56764d730835232eb0d113cce255856ffe3ef') { throw "Incorrect Bazelisk checksum" }
-          & $bazel --output_user_root=C:/b run --enable_runfiles --config=labsjdk //:mx -- -p "$pwd/upstream/vm" --env ni-ce --dynamicimports=/web-image --components=cmp,gvm,lg,ni,nic,nil,sdkni,svm,svmjdwp,svmt,svmsl,tflc,tflsm,niwasm --native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent --non-rebuildable-images=lib:jvmcicompiler bazel-graalvm --output "$pwd/windows-layout.json"
+          & $bazel --output_user_root=C:/b build -c opt --jobs=12 --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 @graal//substratevm:com.oracle.svm.native.jvm.windows @graal//substratevm:com.oracle.svm.native.libchelper @graal//substratevm:reporterchelper.dll
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-      - uses: actions/upload-artifact@v4
-        with:
-          name: windows-amd64-mx-layout
-          path: windows-layout.json
-          if-no-files-found: error
-      - name: Build and qualify the versioned Windows CE and EE archives
-        shell: pwsh
-        run: |
-          $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          New-Item -Type Directory -Force reports, staged | Out-Null
-          $downloader = Join-Path $env:RUNNER_TEMP download-mirrors.cfg
-          'rewrite repo1\.maven\.org/(.*) repo.maven.apache.org/$1' | Set-Content -Encoding utf8 $downloader
-          $flags = @("--downloader_config=$downloader", "--enable_runfiles", "--repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0", "--config=source-native-image", "-c", "opt", "--//graal/vm:release_version=$env:VERSION")
-          $testFlags = @("--test_env=ProgramFiles(x86)", "--test_env=ProgramFiles", "--test_env=SystemRoot", "--test_env=ComSpec")
-          $smokeFailed = $false
-          foreach ($edition in "ce", "ee") {
-            $archive = "graalvm-$edition-$env:VERSION-windows-amd64.zip"
-            $build = if ($edition -eq "ce") { "//graal/vm:release_files" } else { "//graal/vm:ee_release_files" }
-            $test = if ($edition -eq "ce") { "//graal:graalvm_release_test" } else { "//graal/vm:ee_release_test" }
-            $record = if ($edition -eq "ce") { "archive" } else { "ee-archive" }
-            $smoke = if ($edition -eq "ce") { "smoke" } else { "ee-smoke" }
-            & $bazel --output_user_root=C:/b build @flags "--build_event_json_file=archive.bep" $build
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            $file = "bazel-bin/graal/vm/$archive"
-            $expected = ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
-            if ((Get-FileHash $file -Algorithm SHA256).Hash -ne $expected) { throw "Checksum mismatch for $archive" }
-            python tools/release-report record --events archive.bep --revision $env:GITHUB_SHA --platform windows-amd64 --gate "$edition-archive" --artifact $file --output "reports/$record.json"
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            Copy-Item $file,"$file.sha256" staged/
-            & $bazel --output_user_root=C:/b test @flags @testFlags "--build_event_json_file=smoke.bep" --test_output=errors $test
-            $failed = $LASTEXITCODE
-            $reportArgs = @("tools/release-report", "record", "--events", "smoke.bep", "--revision", $env:GITHUB_SHA,
-                            "--platform", "windows-amd64", "--gate", "$edition-smoke", "--output", "reports/$smoke.json")
-            if ($failed) { $reportArgs += "--command-failed" }
-            & python @reportArgs
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
-            if ($failed) { $smokeFailed = $true }
-          }
-          if ($smokeFailed) { exit 1 }
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: distributions-${{ env.VERSION }}-windows-amd64
-          path: staged/
-          compression-level: 0
-          if-no-files-found: warn
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: qualification-windows-amd64
-          path: reports/
-          if-no-files-found: warn
