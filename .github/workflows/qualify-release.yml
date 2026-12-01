@@ -79,6 +79,12 @@ jobs:
       - name: Record mx project and distribution inventory
         if: matrix.platform == 'linux-amd64'
         run: tools/graal-coverage --json reports/mx-graph.json
+      - name: Transfer and consume the standalone NIL bundle in external workspaces
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          archive="bazel-bin/graal/vm/graalvm-ce-$VERSION-$PLATFORM.tar.gz"
+          digest=$(sha256sum "$archive" | cut -d' ' -f1)
+          tools/check-downstream --archive "$archive" --sha256 "$digest" --strip-prefix "graalvm-ce-$VERSION-$PLATFORM" --platform linux-x64
       - name: Record JVM coverage and JMH measurements
         if: matrix.platform == 'linux-amd64'
         run: |
