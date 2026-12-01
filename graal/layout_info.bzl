@@ -1,6 +1,5 @@
-"""Expose installed mx files to archive consumers and repository definitions."""
+"""Compatibility export for the mx archive layout provider."""
 
-MxArchiveLayoutInfo = provider(
-    doc = "Mapping of packaged archive paths to their declared Bazel files.",
-    fields = ["archive", "entries", "links", "jdk_homes", "primary", "resource_jar", "modes", "tar_trees", "image_groups"],
-)
+load("//mx:layout_info.bzl", _MxArchiveLayoutInfo = "MxArchiveLayoutInfo")
+
+MxArchiveLayoutInfo = _MxArchiveLayoutInfo

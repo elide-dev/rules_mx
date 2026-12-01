@@ -3,7 +3,7 @@ new file mode 100644
 --- /dev/null
 +++ b/BUILD.bazel
 @@ -0,0 +1,2360 @@
-+load("@rules_mx//graal:layout.bzl", "mx_os_layout")
++load("@rules_mx//mx:layout.bzl", "mx_os_layout")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar")
 +load("@rules_mx//mx:ninja_project.bzl", "mx_ninja_project")
 +
