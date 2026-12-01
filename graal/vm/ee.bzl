@@ -5,6 +5,7 @@ load("//graal:layout_info.bzl", "MxArchiveLayoutInfo")
 def _ee_release_impl(ctx):
     ce = ctx.attr.ce[MxArchiveLayoutInfo].archive
     archive = ctx.actions.declare_file(ce.basename.replace("graalvm-ce-", "graalvm-ee-", 1))
+    checksum = ctx.actions.declare_file(archive.basename + ".sha256")
     ctx.actions.run(
         executable = ctx.executable._assemble,
         inputs = [ce, ctx.file.base] + ctx.files._release_tools,
