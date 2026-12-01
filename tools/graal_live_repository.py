@@ -193,6 +193,7 @@ def generate(repo, bazel, output_base, patches):
             cwd=ROOT,
             env={
                 **os.environ,
+                "PYTHONUTF8": "1",
                 "RULES_MX_GRAPH_BAZEL": bazel,
                 "RULES_MX_GRAPH_OUTPUT_BASE": output_base,
             },

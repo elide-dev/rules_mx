@@ -6,7 +6,10 @@ def _live_repository_impl(ctx):
     if not checkout_parent.startswith("/") and checkout_parent[1:3] != ":/":
         checkout_parent = str(ctx.workspace_root) + "/" + checkout_parent
     python = ctx.which("python3") or ctx.which("python")
-    bazel = ctx.which("bazelisk") or ctx.which("bazel")
+    if "windows" in ctx.os.name.lower():
+        bazel = ctx.which("bazelisk.exe") or ctx.which("bazel.exe")
+    else:
+        bazel = ctx.which("bazelisk") or ctx.which("bazel")
     if not python or not bazel:
         fail("Live Graal checkout discovery requires python3 and Bazel on PATH")
 
