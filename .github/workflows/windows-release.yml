@@ -41,7 +41,7 @@ jobs:
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
           Invoke-WebRequest https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-windows-amd64.exe -OutFile $bazel
           if ((Get-FileHash $bazel -Algorithm SHA256).Hash -ne '5d14a31e9d8a363c48ba1900dbd56764d730835232eb0d113cce255856ffe3ef') { throw "Incorrect Bazelisk checksum" }
-          & $bazel --output_user_root=C:/b run --enable_runfiles --config=labsjdk //:mx -- -p "$pwd/upstream/vm" --env ni-ce --dynamicimports=/web-image --components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm --native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent --non-rebuildable-images=lib:jvmcicompiler bazel-graalvm --output "$pwd/windows-layout.json"
+          & $bazel --output_user_root=C:/b run --enable_runfiles --config=labsjdk //:mx -- -p "$pwd/upstream/vm" --env ni-ce --dynamicimports=/web-image --components=cmp,gvm,lg,ni,nic,nil,sdkni,svm,svmjdwp,svmt,svmsl,tflc,tflsm,niwasm --native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent --non-rebuildable-images=lib:jvmcicompiler bazel-graalvm --output "$pwd/windows-layout.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v4
         with:
