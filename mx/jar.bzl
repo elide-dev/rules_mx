@@ -18,6 +18,8 @@ def _jar_impl(ctx):
         for dep in ctx.attr.contents
     ])
     args = ctx.actions.args()
+    args.use_param_file("@%s")
+    args.set_param_file_format("multiline")
     args.add("--output", jar)
     args.add_all(inputs, before_each = "--input")
     overlay_inputs = []
