@@ -2,7 +2,7 @@ diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/compiler/BUILD.bazel
-@@ -0,0 +1,14283 @@
+@@ -0,0 +1,14287 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
@@ -639,6 +639,7 @@ new file mode 100644
 +        "//compiler/src/jdk.graal.compiler.processor/src/jdk/graal/compiler/replacements/processor:jdk.graal.compiler.processor.srcs",
 +        "//compiler/src/jdk.graal.compiler.processor/src/jdk/graal/compiler/serviceprovider/processor:jdk.graal.compiler.processor.srcs",
 +    ],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -13327,6 +13328,7 @@ new file mode 100644
 +mx_whole_java(
 +    name = "org.graalvm.igvutil",
 +    srcs = ["//compiler/src/org.graalvm.igvutil/src/org/graalvm/igvutil:org.graalvm.igvutil.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -13344,6 +13346,7 @@ new file mode 100644
 +    name = "org.graalvm.igvutil.test",
 +    testonly = True,
 +    srcs = ["//compiler/src/org.graalvm.igvutil.test/src/org/graalvm/igvutil/test:org.graalvm.igvutil.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -13421,6 +13424,7 @@ new file mode 100644
 +    name = "org.graalvm.profdiff.test",
 +    testonly = True,
 +    srcs = ["//compiler/src/org.graalvm.profdiff.test/src/org/graalvm/profdiff/test:org.graalvm.profdiff.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",

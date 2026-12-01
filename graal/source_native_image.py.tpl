@@ -8,7 +8,7 @@ import sys
 def main():
     runfiles = Path(__file__).absolute().parents[2]
     root = runfiles / {SVM_ROOT}
-    java = root / "bin/java"
+    java = root / ("bin/java.exe" if os.name == "nt" else "bin/java")
     compiler = runfiles / {CC}
     builder = root / "lib/svm/builder"
     upgrade = root / "lib/jvmci"

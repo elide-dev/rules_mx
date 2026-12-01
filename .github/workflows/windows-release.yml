@@ -7,6 +7,11 @@ on:
       - "mx/export.py"
       - "graal/source.json"
       - "graal/vm.patch"
+      - "tools/generate-graal"
+      - "graal/svm.bzl"
+      - "graal/static_symbols.py"
+      - "mx/native_image.bzl"
+      - "graal/vm/BUILD.bazel"
   workflow_dispatch:
 
 permissions:
@@ -48,3 +53,14 @@ jobs:
           name: windows-amd64-mx-layout
           path: windows-layout.json
           if-no-files-found: error
+      - name: Qualify the Bazel-built Windows JDK
+        shell: pwsh
+        run: |
+          $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
+          & $bazel --output_user_root=C:/b build --enable_runfiles --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 //graal/vm:release_files
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $archive = "bazel-bin/graal/vm/graalvm-ce-25.6.0-elide.0-windows-amd64.zip"
+          $expected = ((Get-Content "$archive.sha256" -Raw) -split '\s+')[0]
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw "Archive checksum mismatch" }
+          python graal/graalvm_release_test.py $archive
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }

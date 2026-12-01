@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9369 @@
+@@ -0,0 +1,9374 @@
 +load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_processor", "mx_project", "mx_resource_layout", "mx_shaded_java", "mx_test_class", "mx_whole_java")
 +
 +# gazelle:resolve java com.oracle.truffle.api.impl //truffle:com.oracle.truffle.api
@@ -4088,6 +4088,7 @@ new file mode 100644
 +    name = "com.oracle.truffle.api.modularized.test.separate.module.test",
 +    testonly = True,
 +    srcs = ["//truffle/src/com.oracle.truffle.api.modularized.test.separate.module.test/src/com/oracle/truffle/api/modularized/test/separate/module/test:com.oracle.truffle.api.modularized.test.separate.module.test.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -6488,6 +6489,7 @@ new file mode 100644
 +    name = "com.oracle.truffle.api.test.jdk22",
 +    testonly = True,
 +    srcs = ["//truffle/src/com.oracle.truffle.api.test.jdk22/src/com/oracle/truffle/api/test/polyglot:com.oracle.truffle.api.test.jdk22.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "22",
@@ -6553,6 +6555,7 @@ new file mode 100644
 +        "//truffle/src/com.oracle.truffle.dsl.processor/src/com/oracle/truffle/dsl/processor/util:com.oracle.truffle.dsl.processor.srcs",
 +        "//truffle/src/com.oracle.truffle.dsl.processor/src/com/oracle/truffle/dsl/processor/verify:com.oracle.truffle.dsl.processor.srcs",
 +    ],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -7498,6 +7501,7 @@ new file mode 100644
 +mx_whole_java(
 +    name = "com.oracle.truffle.sl.tck",
 +    srcs = ["//truffle/src/com.oracle.truffle.sl.tck/src/com/oracle/truffle/sl/tck:com.oracle.truffle.sl.tck.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -8055,6 +8059,7 @@ new file mode 100644
 +mx_whole_java(
 +    name = "com.oracle.truffle.tck.tests",
 +    srcs = ["//truffle/src/com.oracle.truffle.tck.tests/src/com/oracle/truffle/tck/tests:com.oracle.truffle.tck.tests.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -13291,13 +13296,14 @@ diff --git a/truffle/src/com.oracle.truffle.sl.launcher/src/com/oracle/truffle/s
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.sl.launcher/src/com/oracle/truffle/sl/launcher/BUILD.bazel
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +load("@rules_java//java:defs.bzl", "java_binary")
 +load("@rules_mx//mx:java.bzl", "elide_java_library")
 +
 +elide_java_library(
 +    name = "launcher",
 +    srcs = ["SLMain.java"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",

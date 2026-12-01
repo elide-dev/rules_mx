@@ -6,6 +6,7 @@ load("@rules_java//java/common:java_info.bzl", "JavaInfo")
 
 _PLATFORMS = {
     # mx's jmod --target-platform, release OS_NAME and OS_ARCH for each Bazel target.
+    "windows_amd64": ("windows-amd64", "Windows", "amd64"),
     "linux_amd64": ("linux-amd64", "Linux", "x86_64"),
     "linux_aarch64": ("linux-aarch64", "Linux", "aarch64"),
     "darwin_aarch64": ("macos-aarch64", "Darwin", "aarch64"),

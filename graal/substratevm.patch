@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7453 @@
+@@ -0,0 +1,7475 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -235,6 +235,11 @@ new file mode 100644
 +                "-fvisibility=hidden",
 +                "-D_FORTIFY_SOURCE=0",
 +            ],
++            "windows": [
++                "-Zi",
++                "-O2",
++                "-D_LITTLE_ENDIAN",
++            ],
 +        },
 +        "includes": [],
 +        "thinlto": True,
@@ -328,6 +333,11 @@ new file mode 100644
 +                "-Wall",
 +                "-Werror",
 +            ],
++            "windows": [
++                "-g",
++                "-O2",
++                "-Wall",
++            ],
 +        },
 +        "includes": [],
 +        "thinlto": False,
@@ -369,6 +379,14 @@ new file mode 100644
 +                "-DZSTD_STATIC_LINKING_ONLY",
 +                "-DZSTDLIB_VISIBILITY=",
 +                "-DZSTDERRORLIB_VISIBILITY=",
++            ],
++            "windows": [
++                "-O2",
++                "-DZSTD_DISABLE_ASM",
++                "-DZSTD_LEGACY_SUPPORT=0",
++                "-DZSTD_NO_TRACE",
++                "-DXXH_NAMESPACE=ZSTD_",
++                "-DZSTD_STATIC_LINKING_ONLY",
 +            ],
 +        },
 +        "includes": [],
@@ -1227,6 +1245,7 @@ new file mode 100644
 +        "//substratevm/src/com.oracle.graal.pointsto.standalone.test.classes/src/com/oracle/graal/pointsto/standalone/test/classes:com.oracle.graal.pointsto.standalone.test.classes.srcs",
 +        "//substratevm/src/com.oracle.graal.pointsto.standalone.test.classes/src/com/oracle/graal/pointsto/standalone/test/classes/classinitpolicy:com.oracle.graal.pointsto.standalone.test.classes.srcs",
 +    ],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -3632,6 +3651,7 @@ new file mode 100644
 +mx_whole_java(
 +    name = "com.oracle.svm.processor",
 +    srcs = ["//substratevm/src/com.oracle.svm.processor/src/com/oracle/svm/processor:com.oracle.svm.processor.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -3793,6 +3813,7 @@ new file mode 100644
 +    name = "com.oracle.svm.test.api",
 +    testonly = True,
 +    srcs = ["//substratevm/src/com.oracle.svm.test.api/src/com/oracle/svm/test/api:com.oracle.svm.test.api.srcs"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "24",
@@ -5690,6 +5711,7 @@ new file mode 100644
 +        "//substratevm/src/com.oracle.svm.truffle.test/src/com/oracle/svm/truffle/test:com.oracle.svm.truffle.test.srcs",
 +        "//substratevm/src/com.oracle.svm.truffle.test/src/com/oracle/svm/truffle/test/runtimeinit:com.oracle.svm.truffle.test.srcs",
 +    ],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "24",
@@ -18778,12 +18800,13 @@ diff --git a/substratevm/src/com.oracle.svm.truffle.nfi.none/src/com/oracle/svm/
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.truffle.nfi.none/src/com/oracle/svm/truffle/nfi/none/BUILD.bazel
-@@ -0,0 +1,13 @@
+@@ -0,0 +1,14 @@
 +load("@rules_mx//mx:java.bzl", "elide_java_library")
 +
 +elide_java_library(
 +    name = "none",
 +    srcs = ["TruffleNFINoneDummyClass.java"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",
@@ -18903,12 +18926,13 @@ diff --git a/substratevm/src/com.oracle.svm.tutorial/src/com/oracle/svm/tutorial
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.tutorial/src/com/oracle/svm/tutorial/BUILD.bazel
-@@ -0,0 +1,22 @@
+@@ -0,0 +1,23 @@
 +load("@rules_mx//mx:java.bzl", "elide_java_library")
 +
 +elide_java_library(
 +    name = "tutorial",
 +    srcs = ["CInterfaceTutorial.java"],
++    coverage_enabled = False,
 +    javac_opts = [
 +        "--release",
 +        "21",

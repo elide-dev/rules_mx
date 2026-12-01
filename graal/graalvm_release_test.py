@@ -30,13 +30,20 @@ def check(condition, message):
 def main(archive, jdwp_script=None):
     with tempfile.TemporaryDirectory(prefix="graalvm release ") as temp:
         temp = Path(temp)
-        with tarfile.open(archive) as bundle:
-            bundle.extractall(temp, filter="tar")
+        if zipfile.is_zipfile(archive):
+            with zipfile.ZipFile(archive) as bundle:
+                bundle.extractall(temp)
+        else:
+            with tarfile.open(archive) as bundle:
+                bundle.extractall(temp, filter="tar")
         [home] = [path for path in temp.iterdir() if path.is_dir()]
+        if (home / "Contents/Home").is_dir():
+            home = home / "Contents/Home"
         if jdwp_script:
             subprocess.run(["bash", Path(jdwp_script).absolute(), home, temp / "jdwp"], check=True)
             return
-        java = home / "bin/java"
+        java = home / ("bin/java.exe" if os.name == "nt" else "bin/java")
+        native_image = home / ("lib/svm/bin/native-image.exe" if os.name == "nt" else "bin/native-image")
         for filename in ("LICENSE.txt", "THIRD_PARTY_LICENSE.txt", "GRAALVM-README.md"):
             check((home / filename).stat().st_size > 0, f"Empty release file {filename}")
 
@@ -46,10 +53,14 @@ def main(archive, jdwp_script=None):
         with zipfile.ZipFile(home / "lib/svm/builder/objectfile.src.zip") as sources:
             check(any(path.endswith("/ObjectFile.java") for path in sources.namelist()), "Missing ObjectFile source")
 
-        system = {"Linux": "linux", "Darwin": "darwin"}[platform.system()]
-        arch = {"x86_64": "amd64", "aarch64": "aarch64", "arm64": "aarch64"}[platform.machine()]
+        system = {"Linux": "linux", "Darwin": "darwin", "Windows": "windows"}[platform.system()]
+        arch = {"x86_64": "amd64", "AMD64": "amd64", "aarch64": "aarch64", "arm64": "aarch64"}[platform.machine()]
         for suffix in ("clibraries", "builder/clibraries"):
             libraries = home / "lib/svm" / suffix / f"{system}-{arch}"
+            if system == "windows":
+                for filename in ("jvm.lib", "jvm.lib.symbols", "libchelper.lib", "zstd.lib"):
+                    check((libraries / filename).is_file(), f"Missing {filename} in {libraries}")
+                continue
             check((libraries / "include/shenandoahGCStructs.h").is_file(), f"Missing Shenandoah header in {libraries}")
             for collector in ("shenandoahgc", "g1gc"):
                 check((libraries / f"lib{collector}-cr.a").is_file(), f"Missing {collector} archive in {libraries}")
@@ -81,8 +92,8 @@ def main(archive, jdwp_script=None):
         run(java, "-agentlib:native-image-agent=config-output-dir=agent-config", "-cp", ".", "Hello", cwd=work)
         check((work / "agent-config/reachability-metadata.json").is_file(), "The tracing agent wrote no configuration")
 
-        run(home / "bin/native-image", "--version")
-        run(home / "bin/native-image", "-cp", ".", "Hello", "hello", cwd=work)
+        run(native_image, "--version")
+        run(native_image, "-cp", ".", "Hello", "hello", cwd=work)
         native = run(work / "hello")
         check("Hello from Substrate VM" in native, f"Unexpected native output:\n{native}")
         # Exercise layer creation, extension and runtime linking with the shipped tools.
@@ -92,7 +103,6 @@ def main(archive, jdwp_script=None):
             source.write_text(f"package {package}; public class Value {{ public static String text() {{ return {text}; }} }}")
             run(home / "bin/javac", "-cp", ".", str(source), cwd=work)
             run(home / "bin/jar", "cf", package + ".jar", package + "/Value.class", cwd=work)
-        native_image = home / "bin/native-image"
         run(native_image, "-cp", "base.jar", "-H:+UnlockExperimentalVMOptions",
             "-H:LayerCreate=libbase.nil,package=base", "-H:Name=libbase", "-H:-UnlockExperimentalVMOptions", cwd=work)
         jars = os.pathsep.join(["base.jar", "middle.jar"])
@@ -105,8 +115,8 @@ def main(archive, jdwp_script=None):
         run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
             "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
             "Layered", "layered", cwd=work)
-        library_path = "DYLD_LIBRARY_PATH" if sys.platform == "darwin" else "LD_LIBRARY_PATH"
-        runtime_env = {**os.environ, library_path: str(work)}
+        library_path = {"darwin": "DYLD_LIBRARY_PATH", "win32": "PATH"}.get(sys.platform, "LD_LIBRARY_PATH")
+        runtime_env = {**os.environ, library_path: os.pathsep.join([str(work), os.environ.get(library_path, "")])}
         check(run(work / "layered", cwd=work, env=runtime_env).strip() == "base-middle", "Unexpected layered executable output")
         print(version.strip())
         print(native.strip())
