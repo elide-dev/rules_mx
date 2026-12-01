@@ -7,7 +7,11 @@ import tempfile
 
 def main(script, ce, addon, config):
     with tempfile.TemporaryDirectory() as work:
-        subprocess.run(["bash", script, ce, addon, Path(config).absolute().parent, Path(work) / "smoke"], check=True)
+        result = subprocess.run(["bash", script, ce, addon, Path(config).absolute().parent, Path(work) / "smoke"])
+        if result.returncode:
+            for report in Path(work).rglob("svm_err*.md"):
+                print(report.read_text(), file=sys.stderr)
+            result.check_returncode()
 
 
 if __name__ == "__main__":
