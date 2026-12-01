@@ -76,12 +76,15 @@ def qualify(args, url):
         for name in ("libbase.jar", "libmiddle.jar", "libmiddle.nil"):
             [file] = (producer / "bazel-bin").rglob(name)
             shutil.copyfile(file, consumer / name)
-        shutil.copyfile(SOURCES / "Main.java", consumer / "Main.java")
+        (consumer / "jvm").mkdir(exist_ok=True)
+        (consumer / "app").mkdir(exist_ok=True)
+        shutil.copyfile(FIXTURE / "jvm.BUILD", consumer / "jvm/BUILD.bazel")
+        shutil.copyfile(SOURCES / "Main.java", consumer / "app/Main.java")
         shutil.copyfile(SOURCES / "roundtrip_test.py", consumer / "roundtrip_test.py")
-        run(consumer, "test", "--test_output=errors", "//:jvm_test", "//:layer_test")
-        run(consumer, "coverage", "--combined_report=lcov", "--instrumentation_filter=//", "//:jvm_test")
+        run(consumer, "test", "--test_output=errors", "//jvm:jvm_test", "//:layer_test")
+        run(consumer, "coverage", "--combined_report=lcov", "--instrumentation_filter=//", "//jvm:jvm_test")
         coverage = (consumer / "bazel-out/_coverage/_coverage_report.dat").read_text()
-        if "SF:Main.java\n" not in coverage or "DA:7,1" not in coverage:
+        if not {"SF:app/Main.java", "DA:5,0", "DA:7,1"}.issubset(coverage.splitlines()):
             raise ValueError("The downstream main method has no executed line in the combined report")
 
 

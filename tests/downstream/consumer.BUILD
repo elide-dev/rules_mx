@@ -1,18 +1,12 @@
 load("@rules_graalvm//graalvm:defs.bzl", "native_image_layer_import")
-load("@rules_java//java:defs.bzl", "java_import", "java_test")
+load("@rules_java//java:defs.bzl", "java_import")
 load("@rules_mx//mx:java.bzl", "elide_java_library")
 load("@rules_mx//mx:native_image.bzl", "mx_native_image_executable")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 java_import(name = "base", jars = ["libbase.jar"])
 java_import(name = "middle", jars = ["libmiddle.jar"], deps = [":base"])
-elide_java_library(name = "application", javac_opts = ["--release", "21"], unified_release = 21, srcs = ["Main.java"], deps = [":middle"])
-java_test(
-    name = "jvm_test",
-    main_class = "app.Main",
-    use_testrunner = False,
-    runtime_deps = [":application"],
-)
+elide_java_library(name = "application", javac_opts = ["--release", "21"], unified_release = 21, srcs = ["app/Main.java"], visibility = ["//jvm:__pkg__"], deps = [":middle"])
 native_image_layer_import(
     name = "imported",
     src = "libmiddle.nil",
