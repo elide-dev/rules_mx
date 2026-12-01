@@ -33,6 +33,7 @@ jobs:
           persist-credentials: false
       - name: Resolve the Windows layout with mx
         env:
+          PYTHONIOENCODING: utf-8
           DEBUG_IMAGES: "false"
           GENERATE_DEBUGINFO: "false"
         shell: pwsh
