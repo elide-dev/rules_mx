@@ -74,6 +74,7 @@ SVM_INPUT_PLATFORMS = {
     "darwin_aarch64": ("darwin", "aarch64", "svm.darwin-aarch64"),
     "linux_aarch64": ("linux", "aarch64", "svm.linux-aarch64"),
     "linux_amd64": ("linux", "amd64", "svm.linux-amd64"),
+    "windows_amd64": ("windows", "amd64", "svm.windows-amd64"),
 }
 
 # Selections that only some Graal revisions use, mapped to the declaration they need.

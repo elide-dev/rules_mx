@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7475 @@
+@@ -0,0 +1,7478 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -451,12 +451,14 @@ new file mode 100644
 +        ":svm.darwin-aarch64": {"@graal_svm_llvm_lld_standalone_darwin_aarch64//:bin/ld64.lld": "bin/ld64.lld"},
 +        ":svm.linux-aarch64": {},
 +        ":svm.linux-amd64": {},
++        ":svm.windows-amd64": {},
 +        "//conditions:default": {},
 +    }),
 +    target_compatible_with = select({
 +        ":svm.darwin-aarch64": [],
 +        ":svm.linux-aarch64": [],
 +        ":svm.linux-amd64": [],
++        ":svm.windows-amd64": [],
 +        "//conditions:default": ["@platforms//:incompatible"],
 +    }),
 +    visibility = ["//visibility:public"],
@@ -7176,6 +7178,7 @@ new file mode 100644
 +            "requires com.oracle.svm.shadowed.org.bytedeco.javacpp.linux.x86_64",
 +            "requires com.oracle.svm.shadowed.org.bytedeco.llvm.linux.x86_64",
 +        ],
++        ":svm.windows-amd64": [],
 +        "//conditions:default": [],
 +    }),
 +    graal_services = True,
