@@ -15,6 +15,11 @@ public final class CompilerJUnit {
                 "jdk.graal.compiler/*", "org.graalvm.*/*"}) {
             modules.openPackages(spec, CompilerJUnit.class, opened, exported);
         }
+        for (String spec : System.getProperty("rules_mx.junit.openPackages", "").split(";")) {
+            if (!spec.isEmpty()) {
+                modules.openPackages(spec, CompilerJUnit.class, opened, exported);
+            }
+        }
         Class<?> test = Class.forName(System.getProperty("bazel.test_suite"), false, CompilerJUnit.class.getClassLoader());
         modules.processAddModulesAnnotations(Set.of(test));
         modules.processAddExportsAnnotations(Set.of(test), opened, exported);

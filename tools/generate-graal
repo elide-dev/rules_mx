@@ -500,14 +500,7 @@ SUITES = {
         ],
         "--test-launcher",
         "substratevm:com.oracle.svm.with.space.test=@rules_mx//graal:svm_native_resource_guest",
-        # JVM unit tests: mx's svm-invariants-tests and standalone-pointsto-unittest
-        # configurations and the Graal unit test configuration.
-        "--test-launcher",
-        "substratevm:com.oracle.graal.pointsto.standalone.test=:svm_pointsto_junit",
-        # The hosted project holds the driver, hosted and Graal tests (mx's svm-hosted-tests
-        # configuration); the shared project also runs on the JVM with the default configuration.
-        "--test-launcher",
-        "substratevm:com.oracle.svm.test.junit.hosted=:svm_hosted_junit",
+        # Shared tests use the default classpath JUnit configuration.
         "--test-launcher",
         "substratevm:com.oracle.svm.test.junit.shared=:svm_shared_junit",
         "--manual-test-project",
@@ -578,10 +571,6 @@ SUITES = {
         "com.oracle.svm.guest.staging=-Xep:IdentityBinaryExpression:WARN",
         "--javac-opt",
         "com.oracle.svm.graal=-Xep:CollectionIncompatibleType:WARN",
-        "--test-jvm-flag",
-        "substratevm:com.oracle.svm.configure.test=--add-modules=jdk.internal.vm.ci",
-        "--test-jvm-flag",
-        "substratevm:com.oracle.svm.configure.test=--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
         *[
             arg
             for name in (
@@ -1909,18 +1898,17 @@ def vm_access_modules(directory):
     return vm_access, sorted(vmaccess_exports)
 
 
+SVM_JUNIT_LAUNCHERS = {
+    "svm-hosted-tests": "svm_hosted_junit",
+    "svm-invariants-tests": "svm_hosted_junit",
+    "standalone-pointsto-unittest": "svm_pointsto_junit",
+}
+
+
 def svm_test_runners(directory):
     """Launchers for the JVM unit tests, with the flags of their mx unit test configurations."""
     suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
-    distributions = suite["distributions"]
-    # SVMInvariantsUnittestConfig checks every non-test JAR distribution of the suite.
-    checked = [
-        ":" + name
-        for name, dist in distributions.items()
-        if not dist.get("native")
-        and "layout" not in dist
-        and not dist.get("testDistribution")
-    ]
+    configs = json.loads((directory / "mx-graph.json").read_text())["svm_hosted_configs"]
     # mx exports the concealed packages that classpath projects require to ALL-UNNAMED.
     concealed = sorted(
         {
@@ -1932,41 +1920,29 @@ def svm_test_runners(directory):
         }
     )
     vm_access, vmaccess_exports = vm_access_modules(directory)
-    hosted_flags = [
-        "-XX:-UseJVMCICompiler",
-        # The mode of the mx gate's "SVM invariants" task.
-        "-Dsvm.invariants.VerifyReflectionUsage.mode=check_exclude_list",
-        *concealed,
-        *sorted(vmaccess_exports),
-    ]
-    pointsto_flags = [
-        "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
-        # The host VM access; the Espresso variant needs the espresso-compiler-stub suite.
-        "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
-        "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
-        *concealed,
-    ]
-    # SVM_HOSTED_TESTS also holds the driver and Graal tests, which read JVMCI and compiler
-    # internals.
-    hosted_flags += [
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code=ALL-UNNAMED",
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.stack=ALL-UNNAMED",
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.core.common.util=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.hotspot=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.util.json=ALL-UNNAMED",
-    ]
-    return (
-        'load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")\n'
-        f'svm_test_runner(name = "svm_hosted_junit", test_classpath = [":SVM_HOSTED_TESTS"], jvm_flags = {json.dumps(hosted_flags)}, '
-        f"modules = {json.dumps(['//compiler:' + name for name in vm_access.values()])}, root_modules = {json.dumps(sorted(vm_access))}, "
-        f'jar_property = "svm.test.CheckSVMInvariants.jars", property_jars = {json.dumps(checked)})\n'
-        f'svm_test_runner(name = "svm_pointsto_junit", test_classpath = [":STANDALONE_POINTSTO_TESTS"], jvm_flags = {json.dumps(pointsto_flags)})\n'
-        f'svm_test_runner(name = "svm_shared_junit", test_classpath = [":SVM_NATIVE_UNITTESTS"], jvm_flags = {json.dumps(concealed)})\n'
-    )
+    rules = ['load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")']
+    for dist, config in configs.items():
+        launcher = SVM_JUNIT_LAUNCHERS[config["config"]]
+        args = [f'name = "{launcher}"', f'test_classpath = [":{dist}"]']
+        flags = list(config["jvm_flags"]) + concealed
+        if launcher == "svm_hosted_junit":
+            flags += ["-Dsvm.invariants.VerifyReflectionUsage.mode=check_exclude_list", *sorted(vmaccess_exports)]
+            args += ["modules = " + json.dumps(["//compiler:" + name for name in vm_access.values()]),
+                     "root_modules = " + json.dumps(sorted(vm_access))]
+        else:
+            flags += ["-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
+                      "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
+                      "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0"]
+        if config["open_packages"]:
+            flags.append("-Drules_mx.junit.openPackages=" + ";".join(config["open_packages"]))
+        for key, jars in config["jar_properties"].items():
+            labels = [":" + name.split(":", 1)[1] if name.startswith("substratevm:") else "//" + name for name in jars]
+            args += ["jar_property = " + json.dumps(key), "property_jars = " + json.dumps(labels)]
+        files = {target: property_name for property_name, target in config["file_properties"].items()}
+        args += ["file_properties = " + json.dumps(files), "jvm_flags = " + json.dumps(list(dict.fromkeys(flags)))]
+        rules.append("svm_test_runner(" + ", ".join(args) + ")")
+    rules.append(f'svm_test_runner(name = "svm_shared_junit", test_classpath = [":SVM_NATIVE_UNITTESTS"], jvm_flags = {json.dumps(concealed)})')
+    return "\n".join(rules) + "\n"
 
 
 def svm_native_unittests(directory):
@@ -2792,6 +2768,13 @@ def prepare_suite(suite, stage, peers=()):
             ),
         ]
     if suite == "substratevm":
+        definitions = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+        for dist in definitions["distributions"].values():
+            launcher = SVM_JUNIT_LAUNCHERS.get(dist.get("unittestConfig"))
+            if launcher:
+                for project in dist.get("dependencies", []):
+                    if project in definitions["projects"]:
+                        export_options += ["--test-launcher", f"substratevm:{project}=:{launcher}"]
         export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml", "--svm-unittest-config"]
     with (directory / "mx-graph.json").open("w") as graph:
         subprocess.run(

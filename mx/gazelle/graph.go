@@ -941,7 +941,7 @@ func (g *importer) Loads() []rule.LoadInfo {
 		rule.LoadInfo{Name: "@rules_mx//mx:cmake_project.bzl", Symbols: []string{"mx_cmake_project"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:native_project.bzl", Symbols: []string{"mx_native_shared_project"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:ninja_project.bzl", Symbols: []string{"mx_ninja_project"}},
-		rule.LoadInfo{Name: "@rules_mx//graal:layout.bzl", Symbols: []string{"mx_os_layout"}},
+		rule.LoadInfo{Name: "@rules_mx//mx:layout.bzl", Symbols: []string{"mx_os_layout"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:thin_launcher.bzl", Symbols: []string{"mx_thin_launcher"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:netbeans.bzl", Symbols: []string{"mx_netbeans_project", "mx_netbeans_distribution"}},
 		rule.LoadInfo{Name: "@rules_mx//mx:native_image.bzl", Symbols: []string{"mx_bootstrap_launchers", "mx_jvm_tool_launcher", "mx_native_image_executable", "mx_native_image_library", "mx_toolchain_tool_layout"}},
