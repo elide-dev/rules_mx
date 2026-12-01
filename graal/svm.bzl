@@ -267,11 +267,13 @@ def svm_native_projects(projects):
             fail("No sources for " + name)
         supported = [os for os, key in systems if key in options["cflags"]]
         compatible = select({os: [] for os in supported} | {"//conditions:default": ["@platforms//:incompatible"]})
-        copts = select({
-            os: options["cflags"][key]
-            for os, key in systems
-            if key in options["cflags"]
-        } | ({} if len(supported) == len(systems) else {"//conditions:default": []}))
+        platform_copts = {os: options["cflags"][key] for os, key in systems if key in options["cflags"]}
+        if windows in platform_copts:
+            # Embed debug info in each object so parallel CL actions do not share vc140.pdb.
+            platform_copts[windows] = ["/Z7" if flag in ("-Zi", "/Zi") else flag for flag in platform_copts[windows]]
+        if len(supported) != len(systems):
+            platform_copts["//conditions:default"] = []
+        copts = select(platform_copts)
         if options.get("thinlto", False):
             copts += select({":svm.linux-opt": ["-flto=thin", "-ffat-lto-objects"], "//conditions:default": []})
         if short == "darwin":
