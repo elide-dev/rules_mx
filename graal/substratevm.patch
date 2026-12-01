@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7387 @@
+@@ -0,0 +1,7397 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -374,6 +374,8 @@ new file mode 100644
 +        "includes": [],
 +        "thinlto": True,
 +        "jni": False,
++        "external_sources": "@graal_zstd//:sources",
++        "external_headers": "@graal_zstd//:headers",
 +    },
 +    "jvm.windows": {
 +        "deliverable": "jvm",
@@ -495,6 +497,7 @@ new file mode 100644
 +        "com.oracle.svm.test.junit.nativeimage.UninterruptibleUtilsIntrinsicTest",
 +        "com.oracle.svm.test.junit.nativeimage.continuations.ContinuationStackWalkerTest",
 +        "com.oracle.svm.test.junit.nativeimage.continuations.ContinuationsWithRuntimeCompilationTest",
++        "com.oracle.svm.test.junit.nativeimage.continuations.VirtualThreadGCStressTest",
 +        "com.oracle.svm.test.junit.nativeimage.continuations.VirtualThreadMountListenerTest",
 +        "com.oracle.svm.test.junit.nativeimage.foreign.ForeignTests",
 +        "com.oracle.svm.test.junit.nativeimage.foreign.SharedArenaVectorAPITest",
@@ -4445,6 +4448,13 @@ new file mode 100644
 +    project = ":com.oracle.svm.test.junit.nativeimage",
 +    tags = ["manual"],
 +    test_class = "com.oracle.svm.test.junit.nativeimage.continuations.ContinuationsWithRuntimeCompilationTest",
++)
++
++mx_test_class(
++    name = "com.oracle.svm.test.junit.nativeimage.com.oracle.svm.test.junit.nativeimage.continuations.VirtualThreadGCStressTest",
++    project = ":com.oracle.svm.test.junit.nativeimage",
++    tags = ["manual"],
++    test_class = "com.oracle.svm.test.junit.nativeimage.continuations.VirtualThreadGCStressTest",
 +)
 +
 +mx_test_class(
@@ -10827,15 +10837,19 @@ diff --git a/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/xml
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/jdk/xml/BUILD.bazel
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,15 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "com.oracle.svm.core.srcs",
 +    srcs = [
 +        "JavaXmlModulePresent.java",
++        "JaxpConfigurationFiles.java",
++        "Target_jdk_xml_internal_JdkXmlConfig.java",
 +        "Target_jdk_xml_internal_JdkXmlConfig_CatalogHolder.java",
 +        "Target_jdk_xml_internal_JdkXmlUtils.java",
++        "XmlInitializedAtBuildTime.java",
++        "XmlInitializedAtRunTime.java",
 +    ],
 +    visibility = ["//substratevm:__pkg__"],
 +)
@@ -17764,7 +17778,7 @@ diff --git a/substratevm/src/com.oracle.svm.test.junit.nativeimage/src/com/oracl
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.test.junit.nativeimage/src/com/oracle/svm/test/junit/nativeimage/continuations/BUILD.bazel
-@@ -0,0 +1,11 @@
+@@ -0,0 +1,12 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -17772,6 +17786,7 @@ new file mode 100644
 +    srcs = [
 +        "ContinuationStackWalkerTest.java",
 +        "ContinuationsWithRuntimeCompilationTest.java",
++        "VirtualThreadGCStressTest.java",
 +        "VirtualThreadMountListenerTest.java",
 +    ],
 +    visibility = ["//substratevm:__pkg__"],
