@@ -1,0 +1,4 @@
+load("//graal/vm:ee.bzl", "ee_release")
+load(":defs.bzl", "staged_archive")
+staged_archive(name = "ce", archive = "graalvm-ce-25.6.0-elide.6-windows-amd64.zip")
+ee_release(name = "ee", base = "@graal_ee_base_windows_amd64//file", ce = ":ce")
