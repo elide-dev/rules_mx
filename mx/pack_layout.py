@@ -247,7 +247,7 @@ def main():
         archive, checksum = map(Path, sys.argv[2:])
         with archive.open("rb") as stream:
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
-        checksum.write_text(f"{digest}  {archive.name}\n")
+        checksum.write_text(f"{digest}  {archive.name}\n", newline="\n")
         return
     if sys.argv[1] == "--image-primary":
         image, out = map(Path, sys.argv[2:])
