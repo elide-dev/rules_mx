@@ -1,13 +1,15 @@
 load("@bazel_skylib//rules:common_settings.bzl", "string_flag")
 load("@rules_python//python:py_binary.bzl", "py_binary")
 load("@rules_python//python:py_test.bzl", "py_test")
-load(":defs.bzl", "graal_api_release_archives", "graal_apidocs")
+load(":defs.bzl", "doclet_runtime", "graal_api_release_archives", "graal_apidocs")
 
 # Build and test with --config=apidocs, which selects Labs JDK 25:
 #   bazelisk test --config=apidocs //graal/apidocs:apidocs_test
 # The targets are manual so that //... on other JDKs skips them.
 
 exports_files(["jdk/element-list"])
+
+doclet_runtime(name = "renderer_runtime", visibility = ["//visibility:public"])
 
 # The release the references describe. Empty in development builds; the elide-dev/graal
 # publish workflow sets both, e.g.

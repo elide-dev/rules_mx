@@ -325,3 +325,8 @@ http_jar(
     sha256 = "4427993424cb80956065d0fb9521d0804206794df6457d194d0f455698893cc1",
     urls = ["https://maven.elide.dev/dev/elide/elide-doclet/0.7.0/elide-doclet-0.7.0.jar"],
 )
+
+# The published renderer imports the Node zstd API.
+bazel_dep(name = "rules_nodejs", version = "6.7.3")
+doc_node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+doc_node.toolchain(node_version = "24.13.0")
