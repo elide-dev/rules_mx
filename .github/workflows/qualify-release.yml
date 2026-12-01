@@ -76,6 +76,9 @@ jobs:
           fi
           tools/release-report record --events llvm.bep "${failed[@]}" "${artifact[@]}" --platform "$PLATFORM" --gate llvm-backend --revision "$GITHUB_SHA" --output reports/llvm-backend.json
           test "${#failed[@]}" -eq 0
+      - name: Record mx project and distribution inventory
+        if: matrix.platform == 'linux-amd64'
+        run: tools/graal-coverage --json reports/mx-graph.json
       - name: Record JVM coverage and JMH measurements
         if: matrix.platform == 'linux-amd64'
         run: |
