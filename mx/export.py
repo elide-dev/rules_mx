@@ -1431,6 +1431,43 @@ def _thin_launcher_recipe(project):
     }
 
 
+def _svm_hosted_unittest_configs():
+    import mx_graal_tools
+    import mx_unittest
+    from unittest.mock import patch
+
+    suite = mx.primary_suite()
+    configs = {}
+    for dist in suite.dists:
+        name = getattr(dist, "unittestConfig", None)
+        if name not in ("svm-hosted-tests", "svm-invariants-tests", "standalone-pointsto-unittest"):
+            continue
+        dependencies, apply_config = mx_unittest.resolve_unittest_configs({dist})
+        # Supply the Bazel artifact in the generated launcher. mx normally downloads
+        # the host disassembler here, even while discovering a foreign target graph.
+        with patch.object(mx_graal_tools, "get_hsdis_lib", return_value="{hsdis}"):
+            flags, _, runner = apply_config(([], "", []))
+        jar_paths = {d.path: d.qualifiedName() for d in dependencies if d.isJARDistribution()}
+        jar_properties = {}
+        file_properties = {}
+        jvm_flags = []
+        for flag in flags:
+            key, _, value = flag.partition("=")
+            paths = value.split(os.pathsep)
+            if key.startswith("-D") and value == "{hsdis}":
+                file_properties[key[2:]] = "//compiler:hsdis_library_file"
+            elif key.startswith("-D") and all(path in jar_paths for path in paths):
+                jar_properties[key[2:]] = [jar_paths[path] for path in paths]
+            else:
+                jvm_flags.append(flag)
+        configs[dist.name] = {
+            "config": name, "jvm_flags": jvm_flags, "file_properties": file_properties,
+            "jar_properties": jar_properties,
+            "open_packages": [runner[i + 1] for i, option in enumerate(runner) if option == "-JUnitOpenPackages"],
+        }
+    return configs
+
+
 def _svm_unittest_config():
     import mx_substratevm as svm
 
@@ -3952,6 +3989,7 @@ def bazel_buildfile(args):
                 }
             if options.svm_unittest_config:
                 result["svm_unittest_config"] = _svm_unittest_config()
+                result["svm_hosted_configs"] = _svm_hosted_unittest_configs()
             if options.svm_macro:
                 result["svm_components"] = _svm_macro_components(options.svm_macro)
             if options.partial:
