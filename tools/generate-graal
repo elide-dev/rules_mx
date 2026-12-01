@@ -2921,8 +2921,8 @@ def prepare_suite(suite, stage, peers=()):
             + ', '.join(f'"@rules_mx//tools/cc:profile_{profile}": "{platform}"' for profile, platform in (
                 ("linux_amd64", "linux-amd64"), ("linux_arm64", "linux-aarch64"),
                 ("macos_arm64", "macos-aarch64"),
-            )) + ', "@platforms//os:windows": "windows-amd64"}), inputs = {"//truffle:TRUFFLE_API": "truffle-api", "//truffle:TRUFFLE_NFI_LIBFFI": "truffle-nfi-libffi", '
-            + '":GRAALPYTHON_RESOURCES": "python-resources"}, tags = ["manual"], visibility = ["//visibility:public"])\n'
+            )) + ', "@platforms//os:windows": "windows-amd64"}), inputs = {"//truffle:TRUFFLE_ATTACH_RESOURCES": "truffle-api", "//truffle:TRUFFLE_NFI_RESOURCES": "truffle-nfi-libffi", '
+            + '":py_native_resources": "python-resources", ":py_platform_versions": "python-resources"}, tags = ["manual"], visibility = ["//visibility:public"])\n'
             + "PY_RESOURCES = graalpy_resources(\n"
             + "".join(f"    {name} = {json.dumps(value)},\n" for name, value in values.items())
             + f"    libraries = {json.dumps(libraries)},\n"

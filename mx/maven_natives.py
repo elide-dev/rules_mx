@@ -28,12 +28,19 @@ def collect(recipe, platform, jars, output, version):
         bundle.writestr(ZipInfo("release.json"), json.dumps({"platform": platform, "version": component(version)}, sort_keys=True))
         for artifact in sorted(artifacts):
             prefix = recipe["subtree"](artifacts[artifact][1], platform)
-            with ZipFile(jars[artifact]) as jar:
-                names = sorted(n for n in jar.namelist() if n.startswith(prefix) and not n.endswith("/"))
-                if not names or len(set(names)) != len(names):
-                    raise ValueError(f"Missing or duplicate {platform} resources in {artifact}")
-                for name in names:
-                    copy_entry(jar, bundle, jar.getinfo(name), artifact + "/" + name)
+            with ExitStack() as stack:
+                entries = {}
+                for path in jars[artifact]:
+                    jar = stack.enter_context(ZipFile(path))
+                    for info in jar.infolist():
+                        if info.filename.startswith(prefix) and not info.is_dir():
+                            if info.filename in entries:
+                                raise ValueError(f"Duplicate {platform} resource {info.filename} in {artifact}")
+                            entries[info.filename] = (jar, info)
+                if not entries:
+                    raise ValueError(f"Missing {platform} resources in {artifact}")
+                for name, (jar, info) in sorted(entries.items()):
+                    copy_entry(jar, bundle, info, artifact + "/" + name)
 
 
 def merge(recipe, version, repository, bundles, output):
