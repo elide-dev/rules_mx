@@ -2860,6 +2860,12 @@ def prepare_suite(suite, stage, peers=()):
     if suite == "graalpython":
         metadata = runpy.run_path(str(directory / "mx.graalpython/suite.py"))["suite"]
         graph = json.loads((directory / "mx-graph.json").read_text())
+        # The resources project runs in the bootstrap JVM that freezes the modules
+        # included in GRAALPYTHON. Compile it against the unfrozen language classes.
+        for project in graph["projects"]:
+            if project["name"] == "com.oracle.graal.python.resources":
+                project["deps"] = [":com.oracle.graal.python" if dep == ":GRAALPYTHON" else dep for dep in project["deps"]]
+        (directory / "mx-graph.json").write_text(json.dumps(graph))
         values = graph["substitutions"]
         projects = metadata["projects"]
         main_class = projects["graalpy_thin_launcher"]["mainClass"]
