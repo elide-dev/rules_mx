@@ -1395,6 +1395,27 @@ def _thin_launcher_recipe(project):
     }
 
 
+def _svm_unittest_config():
+    import mx_substratevm as svm
+
+    # Older fork revisions exposed the feature and fixture assembly inside the runner.
+    if not hasattr(svm, "_svm_unittest_feature_args") or not hasattr(svm, "_native_unittest_resource_args"):
+        return None
+    options = list(svm._native_unittest_resource_args())
+    index = options.index("-cp") + 1
+    dirs = [Path(p) for p in options[index].split(os.pathsep)]
+    options[index] = "{resource_classpath}"
+    import base64
+    return {
+        "arguments": [*svm._svm_unittest_feature_args(), *options, *svm.IMAGE_ASSERTION_FLAGS],
+        "resources": [
+            {p.relative_to(root).as_posix(): base64.b64encode(p.read_bytes()).decode("ascii")
+             for p in sorted(root.rglob("*")) if p.is_file()}
+            for root in dirs
+        ],
+    }
+
+
 def _svm_macro_components(names):
     import mx_sdk_vm
     import mx_substratevm
@@ -3800,6 +3821,8 @@ def bazel_buildfile(args):
         metavar="LABEL",
         help="bind the release file from mx STANDALONE_JAVA_HOME",
     )
+    parser.add_argument("--svm-unittest-config", action="store_true",
+                        help="Export the native-unittest builder flags and classpath fixtures from the loaded SubstrateVM suite")
     parser.add_argument(
         "--svm-macro",
         action="append",
@@ -3891,6 +3914,8 @@ def bazel_buildfile(args):
                     name: mx_subst.path_substitutions.substitute(template)
                     for name, template in options.substitution
                 }
+            if options.svm_unittest_config:
+                result["svm_unittest_config"] = _svm_unittest_config()
             if options.svm_macro:
                 result["svm_components"] = _svm_macro_components(options.svm_macro)
             if options.partial:
