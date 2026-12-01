@@ -519,6 +519,15 @@ def svm_launcher(name, builder_libs = {}, component_jars = {}, component_layouts
       llvm_layouts: LLVM backend support directories by target.
     """
     linux = "@platforms//os:linux"
+    if llvm_jars:
+        mx_archive_layout(
+            name = "llvm_backend_release_layout",
+            format = "dir",
+            members = llvm_jars,
+            archive_imports = {label: "=" + directory + "/" for label, directory in llvm_layouts.items()},
+            target_compatible_with = [linux, "@platforms//cpu:x86_64"],
+            visibility = ["//visibility:public"],
+        )
     _native_image_root(
         name = name + ".root",
         out = name + ".py",

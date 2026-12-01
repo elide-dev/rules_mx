@@ -163,9 +163,12 @@ filegroup(
 filegroup(
     name = "llvm_backend_tools",
     srcs = [
+        "bin/ld.lld",
+        "bin/lld",
         "bin/llc",
         "bin/llvm-config",
         "bin/llvm-link",
+        "bin/llvm-objcopy",
         "bin/opt",
     ],
 )
