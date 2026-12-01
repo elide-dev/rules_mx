@@ -119,6 +119,12 @@ config_setting(
 
 
 alias(
+    name = "llvm_config_linux_amd64",
+    actual = "@elide_toolchain_linux_amd64//:bin/llvm-config",
+    visibility = ["//visibility:public"],
+)
+
+alias(
     name = "llvm_backend_tools",
     actual = select({
         "//tools:exec_linux_amd64": "@elide_toolchain_linux_amd64//:llvm_backend_tools",

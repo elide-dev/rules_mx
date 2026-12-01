@@ -8,6 +8,7 @@ registered C/C++ toolchain, so each object file is cached on its own.
 
 load("@rules_cc//cc:find_cc_toolchain.bzl", "find_cc_toolchain", "use_cc_toolchain")
 load("@rules_cc//cc/common:cc_common.bzl", "cc_common")
+load("@rules_cc//cc/common:cc_info.bzl", "CcInfo")
 load("//mx:project_files.bzl", "mx_project_files")
 
 def _archive_impl(ctx):
@@ -42,7 +43,7 @@ def _archive_impl(ctx):
             user_compile_flags = ctx.attr.groups[group],
         )
         outputs.append(compiled)
-    _, linked = cc_common.create_linking_context_from_compilation_outputs(
+    linking, linked = cc_common.create_linking_context_from_compilation_outputs(
         actions = ctx.actions,
         name = prefix,
         feature_configuration = features,
@@ -54,7 +55,11 @@ def _archive_impl(ctx):
     archive = library.pic_static_library or library.static_library
     output = ctx.actions.declare_file(ctx.label.name)
     ctx.actions.symlink(output = output, target_file = archive)
-    return [DefaultInfo(files = depset([output]))]
+    return [
+        DefaultInfo(files = depset([output])),
+        CcInfo(linking_context = linking),
+        coverage_common.instrumented_files_info(ctx, source_attributes = ["srcs", "hdrs"]),
+    ]
 
 mx_ninja_archive = rule(
     implementation = _archive_impl,

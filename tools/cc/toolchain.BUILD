@@ -84,6 +84,8 @@ cc_toolchain_config(
             "sysroot",
         ]
     ]),
+    coverage_compile_flags = ["-fprofile-instr-generate", "-fcoverage-mapping", "-fcoverage-compilation-dir=."],
+    coverage_link_flags = ["-fprofile-instr-generate"],
     dbg_compile_flags = ["-g"],
     host_system_name = TRIPLE,
     link_flags = [],
@@ -161,9 +163,12 @@ filegroup(
 filegroup(
     name = "llvm_backend_tools",
     srcs = [
+        "bin/ld.lld",
+        "bin/lld",
         "bin/llc",
         "bin/llvm-config",
         "bin/llvm-link",
+        "bin/llvm-objcopy",
         "bin/opt",
     ],
 )

@@ -284,7 +284,7 @@ def main():
         _relative(name)
 
     with ExitStack() as stack:
-        if (homes or tar_trees or image_groups or prefix) and not tree:
+        if (homes or tar_trees or image_groups or prefix or output.name.endswith(".tar.gz")) and not tree:
             tree = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         if tree:
             archive_tree = tree
@@ -323,7 +323,7 @@ def main():
                 _install_jdk(tree, home, {name for name, _ in entries})
             if directory:
                 return
-            if homes or tar_trees or image_groups or prefix:
+            if homes or tar_trees or image_groups or prefix or output.name.endswith(".tar.gz"):
                 if macos_bundle:
                     _install_macos_bundle(archive_tree, *macos_bundle)
                 _write_tree_archive(archive_tree, output, prefix)
