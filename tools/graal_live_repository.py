@@ -37,7 +37,7 @@ def changed_paths(patch):
     # patched files so git apply never sees a writable path into either checkout.
     return [
         Path(name)
-        for name in re.findall(r"^--- a/(.+)$", patch.read_text(), re.MULTILINE)
+        for name in re.findall(r"^--- a/(.+)$", patch.read_text(encoding="utf-8"), re.MULTILINE)
     ]
 
 
@@ -65,7 +65,7 @@ def git_inputs(checkout):
         ["git", "symbolic-ref", "-q", "HEAD"],
         cwd=checkout,
         capture_output=True,
-        text=True,
+        encoding="utf-8",
     ).stdout.strip()
     names = ["HEAD", "index", "packed-refs"]
     if ref:
@@ -79,7 +79,7 @@ def git_inputs(checkout):
                 *[flag for name in names for flag in ("--git-path", name)],
             ],
             cwd=checkout,
-            text=True,
+            encoding="utf-8",
         ).splitlines()
     ]
 
@@ -90,7 +90,7 @@ def provenance(checkout):
     rev, timestamp, committer = subprocess.check_output(
         ["git", "show", "-s", "--format=%H%n%ct%n%cn <%ce>", "HEAD"],
         cwd=checkout,
-        text=True,
+        encoding="utf-8",
     ).splitlines()
     return {
         "commit": {
@@ -109,8 +109,8 @@ def check_input_pins(generated):
             if file.name in {"labsjdk.json", "labsjdk21.json"}
             else OVERLAYS / file.name
         )
-        if not lock.is_file() or json.loads(file.read_text()) != json.loads(
-            lock.read_text()
+        if not lock.is_file() or json.loads(file.read_text(encoding="utf-8")) != json.loads(
+            lock.read_text(encoding="utf-8")
         ):
             differences.append(file.name)
     if differences:
@@ -130,7 +130,7 @@ def scan(workspace, patches):
     sources = {path: graal / path for path in checkout_files(graal)}
     watch_files = {workspace / "graal"}
     watch_dirs = {graal}
-    for suite, spec in json.loads((OVERLAYS / "live_suites.json").read_text()).items():
+    for suite, spec in json.loads((OVERLAYS / "live_suites.json").read_text(encoding="utf-8")).items():
         entry = workspace / spec["checkout"]
         checkout = entry.resolve()
         directory = Path(spec["path"])
@@ -176,7 +176,7 @@ def scan(workspace, patches):
 
 
 def generate(repo, bazel, output_base, patches):
-    inputs = json.loads((repo / ".graph-inputs.json").read_text())
+    inputs = json.loads((repo / ".graph-inputs.json").read_text(encoding="utf-8"))
     graal = Path(inputs["graal"])
     sources = {Path(path): Path(source) for path, source in inputs["sources"].items()}
     peer_flags = [
