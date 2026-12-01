@@ -238,7 +238,7 @@ libffi(
 release_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
 release_archive(
     name = "graal_release_tools",
-    build_file_content = 'exports_files(["install-blocked-certs.py", "blocked.certs"])',
+    build_file_content = 'exports_files(["install-blocked-certs.py", "blocked.certs", "check-jdwp.sh"])',
     sha256 = "0932e9e7731fc775c2b2851758dbe95905ef310eb94be6cfad02488b17e99681",
     strip_prefix = "graal-cdf1f5e282582953af584bc620463da961a37ac9/ci/elide",
     type = "tar.gz",
