@@ -4,6 +4,11 @@ build --features=-macos_minimum_os
 build --host_features=-macos_minimum_os
 common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+# Enterprise relinking rebuilds the launcher with Visual Studio on Windows.
+build:windows --action_env=ProgramFiles(x86)
+build:windows --action_env=ProgramFiles
+build:windows --action_env=SystemRoot
+build:windows --action_env=ComSpec
 # JVM-only workspaces do not consume a host Android SDK.
 common --repo_env=ANDROID_HOME=
 
