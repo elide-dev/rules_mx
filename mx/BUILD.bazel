@@ -1,4 +1,5 @@
 load("@rules_python//python:py_binary.bzl", "py_binary")
+load("@rules_python//python:py_library.bzl", "py_library")
 load("@rules_python//python:py_test.bzl", "py_test")
 
 exports_files([
@@ -43,6 +44,12 @@ config_setting(
 py_binary(
     name = "patch_module",
     srcs = ["patch_module.py"],
+)
+
+py_library(
+    name = "layout_archive",
+    srcs = ["pack_layout.py"],
+    visibility = ["//graal/vm:__pkg__"],
 )
 
 py_binary(

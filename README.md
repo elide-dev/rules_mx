@@ -255,3 +255,12 @@ tools/compare-benchmarks /tmp/baseline.json /tmp/candidate.json
 Use `mx_jmh_benchmark` from `@rules_mx//mx:benchmark.bzl` with a JMH
 distribution in `runtime_deps`, a fully qualified benchmark name, and JMH
 arguments to expose another workload.
+
+### Source coverage
+
+`tools/check-coverage` verifies the combined JVM LCOV report, including mx
+JaCoCo exclusions. `tools/check-coverage --native` measures a C++ member of
+an mx Ninja static archive linked into a Bazel test. CI retains separate LCOV
+artifacts for the two invocations. Native helper coverage measures the
+project's compiled C and C++ sources. Native Image guest-code coverage needs
+instrumentation for the generated executable.

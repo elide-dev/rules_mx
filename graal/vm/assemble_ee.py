@@ -9,6 +9,8 @@ import sys
 import zipfile
 from tempfile import TemporaryDirectory
 
+from mx.pack_layout import _write_tree_archive
+
 
 def unpack(archive, directory):
     directory.mkdir()
@@ -73,7 +75,10 @@ def assemble(ce_archive, base_archive, helper_file, output, work):
     version = ce_root.name.removeprefix("graalvm-ce-").rsplit("-", 2)[0]
     with (ee / "release").open("a") as stream:
         stream.write(f'\nELIDE_GRAALVM="{version} graal:{revision} base:jdk-25i6-25.0.5.1-ea.03"\n')
-    shutil.copytree(root, output, symlinks=True, dirs_exist_ok=True)
+    # Archive the assembled tree in this action. A later sandbox presents tree
+    # artifact inputs as links into the execroot on local executors.
+    prefix = Path(output.name.removesuffix(".tar.gz").removesuffix(".zip"))
+    _write_tree_archive(root, output, prefix)
 
 
 if __name__ == "__main__":

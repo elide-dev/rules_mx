@@ -45,6 +45,7 @@ mx_archive_layout(
 py_binary(
     name = "assemble_ee",
     srcs = ["assemble_ee.py"],
+    deps = ["//mx:layout_archive"],
 )
 
 ee_release(

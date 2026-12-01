@@ -4,6 +4,7 @@ import hashlib
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 import tempfile
 import zipfile
 
@@ -35,16 +36,24 @@ def main(smoke, archive, checksum):
     basename = archive.name.removesuffix(".tar.gz").removesuffix(".zip")
     platform = basename.rsplit("-", 2)[1:]
     with tempfile.TemporaryDirectory() as temp:
-        work = Path(temp)
+        work = Path(temp).resolve()
         home = work / basename
         if archive.suffix == ".zip":
             with zipfile.ZipFile(archive) as bundle:
                 bundle.extractall(work)
-            check_windows(home, work, Path(smoke).absolute().with_name("CheckBlockedCerts.java"))
-            return
-        subprocess.run(["tar", "-xzf", archive, "-C", work], check=True)
+        else:
+            with tarfile.open(archive) as bundle:
+                bundle.extractall(work, filter="data")
         if platform[0] == "macos":
             home = home / "Contents/Home"
+        java = "bin/java.exe" if platform[0] == "windows" else "bin/java"
+        for file in (java, "lib/modules", "lib/svm/builder/svm.jar"):
+            payload = home / file
+            if not payload.resolve(strict=True).is_relative_to(home) or not payload.is_file():
+                raise ValueError(f"Archive does not contain a standalone {file}")
+        if platform[0] == "windows":
+            check_windows(home, work, Path(smoke).absolute().with_name("CheckBlockedCerts.java"))
+            return
         subprocess.run(["bash", Path(smoke).absolute(), home, "-".join(platform), work / "smoke"], check=True)
 
 
