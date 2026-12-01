@@ -49,11 +49,33 @@ mx_native_image_layer(
     tags = ["manual"],
 )
 
+filegroup(
+    name = "middle_bundle",
+    srcs = [":libmiddle"],
+    output_group = "layer_bundle",
+    tags = ["manual"],
+)
+
+native_image_layer_import(
+    name = "imported_middle",
+    src = ":middle_bundle",
+    classpath = [
+        ":base_classes",
+        ":middle_classes",
+    ],
+    embedded_libraries = select({
+        "@platforms//os:macos": ["libbase.dylib"],
+        "@platforms//os:windows": ["libbase.dll"],
+        "//conditions:default": ["libbase.so"],
+    }),
+    tags = ["manual"],
+)
+
 mx_native_image_executable(
     name = "app",
     classpath = [":app_classes"],
     image_args = [],
-    layers = [":libmiddle"],
+    layers = [":imported_middle"],
     main_class = "app.Main",
     output = "layered",
     tags = ["manual"],

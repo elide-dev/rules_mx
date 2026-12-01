@@ -126,9 +126,9 @@ register_toolchains(
 bazel_dep(name = "rules_graalvm", version = "0.12.0")
 archive_override(
     module_name = "rules_graalvm",
-    integrity = "sha256-BtaTH8Qaw/SY1OowkmAoFaanzHeFFonCBRT9qKR2Clg=",
-    strip_prefix = "rules_graalvm-92a979cb63873ee7d2ed137888658df828ffe09d",
-    urls = ["https://github.com/sgammon/rules_graalvm/archive/92a979cb63873ee7d2ed137888658df828ffe09d.tar.gz"],
+    integrity = "sha256-C9u63L8qJwnIabCVLhXgMBH2snG0NezVSDGo3wd8LIo=",
+    strip_prefix = "rules_graalvm-2b1faee205e3589d963ea8820ab302b8b66b7fe5",
+    urls = ["https://github.com/sgammon/rules_graalvm/archive/2b1faee205e3589d963ea8820ab302b8b66b7fe5.tar.gz"],
 )
 
 inject_repo(elide, "rules_graalvm")
