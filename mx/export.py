@@ -3433,8 +3433,12 @@ def _processor_plugins(
     project, mappings, java_deps, pending, plugins, classpath_dists, archives
 ):
     labels = []
-    for dist in project.annotation_processors():
+    declared = project.annotation_processors()
+    # javac discovers services across the entire mx annotation processor path.
+    for dist in mx.classpath_entries(names=declared):
         name = dist.qualifiedName()
+        if dist not in declared and name not in mappings and not getattr(dist, "definedAnnotationProcessors", None):
+            continue
         if name in mappings:
             labels.extend(mappings[name])
             continue
