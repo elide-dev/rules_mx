@@ -1,0 +1,70 @@
+name: Build Maven native resources
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+  workflow_dispatch:
+    inputs:
+      version:
+        required: true
+        type: string
+        default: 25.6.0-elide.6
+  pull_request:
+    paths:
+      - .github/workflows/maven-native-resources.yml
+      - graal/graalpy.bzl
+      - mx/maven_natives.py
+
+permissions:
+  contents: read
+
+jobs:
+  collect:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {platform: linux-amd64, runner: linux-amd64-cipool, asset: linux-amd64, digest: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8}
+          - {platform: linux-aarch64, runner: linux-arm64-cipool, asset: linux-arm64, digest: b2bcc040c213b44586b121bda6d983c35df121b917c3a7a66fb16f2fa0df1a4f}
+          - {platform: macos-aarch64, runner: macos-arm64-cipool, asset: darwin-arm64, digest: 555d2ff912ccd336d0060bdb5251ef2f62629c6f8fbadb59005a45d5625793ec}
+          - {platform: windows-amd64, runner: windows-2022, asset: windows-amd64.exe, digest: 5d14a31e9d8a363c48ba1900dbd56764d730835232eb0d113cce255856ffe3ef}
+    runs-on: ${{ matrix.runner }}
+    env:
+      VERSION: ${{ inputs.version || '25.6.0-elide.6' }}
+      PLATFORM: ${{ matrix.platform }}
+      ASSET: ${{ matrix.asset }}
+      DIGEST: ${{ matrix.digest }}
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install the pinned Bazelisk
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/maven-bazel"
+          cd "$RUNNER_TEMP/maven-bazel"
+          file=bazelisk
+          if [[ "$RUNNER_OS" == Windows ]]; then file=bazelisk.exe; fi
+          curl -fsSL --retry 5 "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-$ASSET" -o "$file"
+          echo "$DIGEST  $file" | shasum -a 256 -c
+          chmod +x "$file"
+          echo "$RUNNER_TEMP/maven-bazel" >> "$GITHUB_PATH"
+      - name: Configure Windows runfiles
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          @("startup --output_user_root=C:/b", "common --enable_runfiles", "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0") | Set-Content user.bazelrc
+      - name: Build the target platform inputs
+        shell: bash
+        run: python tools/build-graal-maven --collect-natives --version "$VERSION" --output "maven-natives/$PLATFORM.zip"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maven-natives-${{ matrix.platform }}
+          path: maven-natives/
+          if-no-files-found: error
