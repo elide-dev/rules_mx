@@ -4652,7 +4652,7 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
                     Path(d).relative_to(suite.dir).as_posix() for d in source_dirs
                 ),
                 "packages": [] if shaded else sorted(_source_packages(project)),
-                "dirs": sorted({str(Path(src).parent) for src in sources}),
+                "dirs": sorted({Path(src).parent.as_posix() for src in sources}),
             }
             if module := getattr(project, "patchModule", None):
                 if (
