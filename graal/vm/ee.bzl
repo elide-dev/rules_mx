@@ -5,21 +5,13 @@ load("//graal:layout_info.bzl", "MxArchiveLayoutInfo")
 def _ee_release_impl(ctx):
     ce = ctx.attr.ce[MxArchiveLayoutInfo].archive
     archive = ctx.actions.declare_file(ce.basename.replace("graalvm-ce-", "graalvm-ee-", 1))
-    home = ctx.actions.declare_directory(ctx.label.name + ".home")
     checksum = ctx.actions.declare_file(archive.basename + ".sha256")
     ctx.actions.run(
         executable = ctx.executable._assemble,
         inputs = [ce, ctx.file.base] + ctx.files._release_tools,
-        outputs = [home],
-        arguments = [ce.path, ctx.file.base.path, ctx.file._helper.path, home.path],
-        use_default_shell_env = True,
-        mnemonic = "MxEnterpriseHome",
-    )
-    ctx.actions.run(
-        executable = ctx.executable._packer,
-        inputs = [home],
         outputs = [archive],
-        arguments = ["--archive-install-tree", archive.path, archive.basename.removesuffix(".tar.gz"), home.path],
+        arguments = [ce.path, ctx.file.base.path, ctx.file._helper.path, archive.path],
+        use_default_shell_env = True,
         mnemonic = "MxEnterpriseArchive",
     )
     ctx.actions.run(
