@@ -154,6 +154,10 @@ def _cmake_files(name, sources, data, config, outputs, targets, compatible):
         target_compatible_with = compatible,
     )
 
+def _cmake_platform_config(os):
+    # Match the deployment target built into the registered Elide C/C++ driver.
+    return {"CMAKE_OSX_DEPLOYMENT_TARGET": "12.0"} if os == "darwin" else {}
+
 def _native_extensions(
         profile,
         os,
@@ -169,8 +173,7 @@ def _native_extensions(
         pyconfig_srcs,
         cext_srcs,
         cext_results):
-    # Match the deployment target built into the registered Elide C/C++ driver.
-    platform_config = {"CMAKE_OSX_DEPLOYMENT_TARGET": "12.0"} if os == "darwin" else {}
+    platform_config = _cmake_platform_config(os)
     windows = os == "windows"
     ext_suffix = "." + soabi + (".pyd" if windows else ".so")
     sysconfig = "_sysconfigdata_" + abiflags + "_" + os + "_" + multiarch + ".py"
@@ -383,7 +386,7 @@ def graalpy_resources(
                 project,
                 native.glob(["graalpython/python-lib" + codec + "/**"]),
                 [tree],
-                {key: value.replace("{source}", "$$EXT_BUILD_ROOT$$/$(execpath %s)" % tree) for key, value in config.items()} | {
+                _cmake_platform_config(os) | {key: value.replace("{source}", "$$EXT_BUILD_ROOT$$/$(execpath %s)" % tree) for key, value in config.items()} | {
                     "CMAKE_BUILD_TYPE": "Release",
                 },
                 [member],
