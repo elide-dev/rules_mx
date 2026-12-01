@@ -170,6 +170,68 @@ jobs:
           path: reports/
           if-no-files-found: warn
 
+  maven-natives:
+    uses: ./.github/workflows/maven-native-resources.yml
+    with:
+      version: ${{ inputs.version }}
+
+  maven:
+    needs: maven-natives
+    runs-on: linux-amd64-cipool
+    env:
+      VERSION: ${{ inputs.version }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: maven-natives-*
+          merge-multiple: true
+          path: native-inputs
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Install Bazelisk
+        run: |
+          mkdir -p "$RUNNER_TEMP/maven-bin"
+          cd "$RUNNER_TEMP/maven-bin"
+          curl -fsSL --retry 5 https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-linux-amd64 -o bazelisk
+          echo "a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8  bazelisk" | sha256sum -c
+          chmod +x bazelisk
+          echo "$PWD" >> "$GITHUB_PATH"
+      - name: Assemble the four-platform repository and check Maven closure
+        run: |
+          mkdir -p reports
+          bundles=()
+          for platform in linux-amd64 linux-aarch64 macos-aarch64 windows-amd64; do
+            bundles+=(--native-bundle "$platform=native-inputs/$platform.zip")
+          done
+          tools/build-graal-maven --version "$VERSION" "${bundles[@]}" --build-events maven.bep --output repository
+          tar -C repository --sort=name --owner=0 --group=0 --numeric-owner --mtime=@0 --zstd -cf "maven-$VERSION.tar.zst" .
+          tools/release-report record --events maven.bep --revision "$GITHUB_SHA" --platform release --gate maven-closure --artifact "maven-$VERSION.tar.zst" --output reports/maven-closure.json
+      - name: Resolve and execute the staged languages with a clean Maven cache
+        run: |
+          failed=()
+          evidence=()
+          tools/check-graal-maven repository --version "$VERSION" --native-resources --report reports/resolved.json || failed=(--command-failed)
+          if [[ ${#failed[@]} == 0 ]]; then evidence=(--artifact reports/resolved.json); fi
+          tools/release-report record --events maven.bep "${failed[@]}" "${evidence[@]}" --revision "$GITHUB_SHA" --platform release --gate maven-consumer --output reports/maven-consumer.json
+          test "${#failed[@]}" -eq 0
+      - uses: actions/upload-artifact@v4
+        with:
+          name: maven-${{ inputs.version }}
+          path: maven-*.tar.zst
+          compression-level: 0
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qualification-maven
+          path: reports/
+          if-no-files-found: warn
+
   verify-download:
     needs: [ce, windows]
     if: always()
@@ -207,7 +269,7 @@ jobs:
           if-no-files-found: error
 
   aggregate:
-    needs: [ce, windows, verify-download]
+    needs: [ce, windows, maven, verify-download]
     if: always()
     runs-on: ubuntu-latest
     steps:

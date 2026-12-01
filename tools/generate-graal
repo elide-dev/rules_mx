@@ -2770,6 +2770,10 @@ def prepare_suite(suite, stage, peers=()):
             "--bindings-out",
             str(stage / f"{suite}-bindings.json"),
         ]
+    if suite == "regex" and os.name == "nt":
+        # Windows uses the stock JavaBuilder for this project.
+        for check in ("TypeParameterQualifier", "CollectionIncompatibleType", "ArrayToString"):
+            export_options += ["--javac-opt", "com.oracle.truffle.regex=-Xep:" + check + ":WARN"]
     if suite == "truffle":
         metadata = runpy.run_path(str(directory / "mx.truffle/suite.py"))["suite"]
         export_options = [
@@ -2789,36 +2793,36 @@ def prepare_suite(suite, stage, peers=()):
                     if project in definitions["projects"]:
                         export_options += ["--test-launcher", f"substratevm:{project}=:{launcher}"]
         export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml", "--svm-unittest-config"]
-    with (directory / "mx-graph.json").open("w") as graph:
-        subprocess.run(
-            [
-                *bazel_command("run"),
-                "--config=labsjdk",
-                "//:mx",
-                "--",
-                "-p",
-                str(directory),
-                "bazel-buildfile",
-                "--gazelle",
-                "--classpath-dists",
-                "--release",
-                "21",
-                *shading_inputs(directory)[1],
-                *harness_options(directory),
-                *export_options,
-            ],
-            cwd=ROOT,
-            check=True,
-            stdout=graph,
-            env={
-                **os.environ,
-                "MX_CACHE_DIR": str(stage / ".mx-cache"),
-                # mx otherwise bakes the discovery host's debug default into the image
-                # flags. rules_graalvm applies the Bazel compilation mode at analysis.
-                "GENERATE_DEBUGINFO": "false",
-                "DEBUG_IMAGES": "false",
-            },
-        )
+    subprocess.run(
+        [
+            *bazel_command("run"),
+            "--config=labsjdk",
+            "//:mx",
+            "--",
+            "-p",
+            str(directory),
+            "bazel-buildfile",
+            "--gazelle",
+            "--graph-out",
+            str(directory / "mx-graph.json"),
+            "--classpath-dists",
+            "--release",
+            "21",
+            *shading_inputs(directory)[1],
+            *harness_options(directory),
+            *export_options,
+        ],
+        cwd=ROOT,
+        check=True,
+        env={
+            **os.environ,
+            "MX_CACHE_DIR": str(stage / ".mx-cache"),
+            # mx otherwise bakes the discovery host's debug default into the image
+            # flags. rules_graalvm applies the Bazel compilation mode at analysis.
+            "GENERATE_DEBUGINFO": "false",
+            "DEBUG_IMAGES": "false",
+        },
+    )
     if (stage / ".mx-cache").exists() and any(
         p.is_file() for p in (stage / ".mx-cache").rglob("*")
     ):
@@ -2872,7 +2876,7 @@ def prepare_suite(suite, stage, peers=()):
         posix = projects["python-libposix"]
         posix_platforms = {
             system: posix["os_arch"].get(system, posix["os_arch"]["<others>"])["<others>"]
-            for system in ("linux", "darwin")
+            for system in ("linux", "darwin", "windows")
         }
         posix_copts = {
             system: posix["cflags"] + platform.get("cflags", [])
@@ -2894,7 +2898,7 @@ def prepare_suite(suite, stage, peers=()):
             for key in ("community_license_file", "community_3rd_party_license_file")
         }
         cext = "graalpython/com.oracle.graal.python.cext"
-        cext_results = projects["com.oracle.graal.python.cext"]["os_arch"]["<others>"]["<others>"]["results"]
+        cext_results = {system: variant["<others>"]["results"] for system, variant in projects["com.oracle.graal.python.cext"]["os_arch"].items()}
         (directory / "BUILD.bazel").write_text(
             'load("@rules_mx//mx:maven.bzl", "mx_maven_native_bundle")\n'
             'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
@@ -2917,8 +2921,8 @@ def prepare_suite(suite, stage, peers=()):
             + ', '.join(f'"@rules_mx//tools/cc:profile_{profile}": "{platform}"' for profile, platform in (
                 ("linux_amd64", "linux-amd64"), ("linux_arm64", "linux-aarch64"),
                 ("macos_arm64", "macos-aarch64"),
-            )) + ', "@platforms//os:windows": "windows-amd64"}), inputs = {"//truffle:TRUFFLE_API": "truffle-api", "//truffle:TRUFFLE_NFI_LIBFFI": "truffle-nfi-libffi", '
-            + '":GRAALPYTHON_RESOURCES": "python-resources"}, tags = ["manual"], visibility = ["//visibility:public"])\n'
+            )) + ', "@platforms//os:windows": "windows-amd64"}), inputs = {"//truffle:TRUFFLE_ATTACH_RESOURCES": "truffle-api", "//truffle:TRUFFLE_NFI_RESOURCES": "truffle-nfi-libffi", '
+            + '":py_native_resources": "python-resources", ":py_platform_versions": "python-resources"}, tags = ["manual"], visibility = ["//visibility:public"])\n'
             + "PY_RESOURCES = graalpy_resources(\n"
             + "".join(f"    {name} = {json.dumps(value)},\n" for name, value in values.items())
             + f"    libraries = {json.dumps(libraries)},\n"

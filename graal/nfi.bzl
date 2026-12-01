@@ -64,14 +64,18 @@ def nfi_libraries(name, projects, benchmark, headers, platforms, destination, fi
     native.alias(name = "libffi", actual = "@graal_libffi//:libffi", visibility = ["//visibility:public"])
     for project in projects + [benchmark]:
         libraries = {}
-        for os, ext in [("linux", ".so"), ("darwin", ".dylib")]:
+        variants = [("linux", "lib", ".so"), ("darwin", "lib", ".dylib")]
+        if project["name"] == name and "windows" in project["os_arch"]:
+            variants.append(("windows", "", ".dll"))
+        for os, prefix, extension in variants:
             constraint = "@platforms//os:" + ("macos" if os == "darwin" else os)
-            filename = "lib" + project["deliverable"] + ext
+            filename = prefix + project["deliverable"] + extension
             options = project["os_arch"].get(os, project["os_arch"]["<others>"])["<others>"]
+            copts = ["/O2" if flag == "-O3" else flag for flag in options["cflags"]] if os == "windows" else options["cflags"]
             cc_binary(
                 name = filename,
                 srcs = project["sources"],
-                copts = options["cflags"],
+                copts = copts,
                 linkopts = options.get("ldflags", []) + options.get("ldlibs", []),
                 linkshared = True,
                 linkstatic = True,

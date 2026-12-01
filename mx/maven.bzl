@@ -42,15 +42,21 @@ mx_maven_repository = rule(
 
 def _natives_impl(ctx):
     merge = hasattr(ctx.attr, "repository")
-    files = {}
+    paths = {}
+    inputs = [ctx.file._recipe]
     for target, name in ctx.attr.inputs.items():
-        [artifact] = target.files.to_list()
-        files[name] = artifact
-    if len(files) != len(ctx.attr.inputs):
-        fail("Duplicate native resource input")
+        if merge:
+            if name in paths:
+                fail("Duplicate native bundle for " + name)
+            [artifact] = target.files.to_list()
+            paths[name] = artifact.path
+        else:
+            [artifact] = target[JavaInfo].runtime_output_jars if JavaInfo in target else target.files.to_list()
+            paths.setdefault(name, []).append(artifact.path)
+        inputs.append(artifact)
     mapping = ctx.actions.declare_file(ctx.label.name + ".inputs.json")
-    ctx.actions.write(mapping, json.encode({name: f.path for name, f in files.items()}))
-    inputs = files.values() + [mapping, ctx.file._recipe]
+    ctx.actions.write(mapping, json.encode(paths))
+    inputs.append(mapping)
     if merge:
         output = ctx.actions.declare_directory(ctx.label.name)
         args = ["merge", ctx.file._recipe.path, ctx.attr.version, mapping.path, ctx.file.repository.path]
@@ -77,11 +83,11 @@ _NATIVE_TOOLS = {
 
 mx_maven_native_bundle = rule(
     implementation = _natives_impl,
-    doc = "Collect a platform's native resource subtrees from GraalVM distribution JARs.",
+    doc = "Collect a platform's native resource subtrees from distribution or resource JARs.",
     attrs = _NATIVE_TOOLS | {
         "platform": attr.string(mandatory = True),
         "_release_version": attr.label(default = "//graal/vm:release_version", providers = [BuildSettingInfo]),
-        "inputs": attr.label_keyed_string_dict(allow_files = [".jar"], mandatory = True, doc = "Distribution JARs mapped to Maven artifact IDs."),
+        "inputs": attr.label_keyed_string_dict(allow_files = [".jar"], mandatory = True, doc = "Distribution JARs or Java resource targets mapped to Maven artifact IDs."),
     },
 )
 

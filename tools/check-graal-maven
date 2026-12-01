@@ -3,11 +3,14 @@
 
 import argparse
 import hashlib
+import json
 import os
 from pathlib import Path
 import re
+import runpy
 import subprocess
 import tempfile
+from xml.sax.saxutils import escape
 
 POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
   <modelVersion>4.0.0</modelVersion>
@@ -15,6 +18,9 @@ POM = """<project xmlns="http://maven.apache.org/POM/4.0.0">
   <repositories><repository><id>candidate</id><url>{url}</url></repository></repositories>
   <dependencies>{dependencies}</dependencies>
 </project>"""
+
+
+ROOT = Path(__file__).resolve().parents[1]
 
 
 def digest(file):
@@ -26,6 +32,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("repository", type=Path)
     parser.add_argument("--version", required=True)
+    parser.add_argument("--native-resources", metavar="PROBE", nargs="?", const="", help="Exercise native GraalPy resources, optionally using a previously downloaded copy of the pinned Java probe")
+    parser.add_argument("--public-url", help="Resolve from the published Maven URL and compare against the staged files")
+    parser.add_argument("--report", type=Path, help="Write the verified coordinates, binary digests and executed checks as JSON")
     args = parser.parse_args()
     repo = args.repository.resolve(strict=True)
     if not re.fullmatch(r"[0-9A-Za-z._-]+", args.version):
@@ -36,19 +45,20 @@ def main():
                    for g, a, t in coordinates)
     with tempfile.TemporaryDirectory() as temp:
         work = Path(temp)
-        (work / "pom.xml").write_text(POM.format(url=repo.as_uri(), dependencies=deps))
+        (work / "pom.xml").write_text(POM.format(url=escape(args.public_url or repo.as_uri()), dependencies=deps))
         cache = work / "local"
         subprocess.run(["mvn", "-B", "-C", "-ntp", f"-Dmaven.repo.local={cache}",
                         "org.apache.maven.plugins:maven-dependency-plugin:3.11.0:build-classpath",
                         "-Dmdep.outputFile=classpath"], cwd=work, check=True)
         jars = [Path(item) for item in (work / "classpath").read_text().strip().split(os.pathsep)]
-        verified = []
+        verified = {}
         for jar in jars:
             rel = jar.relative_to(cache)
             if rel.parts[:2] == ("org", "graalvm"):
-                if rel.parts[-2] != args.version or digest(jar) != digest(repo / rel):
+                downloaded = digest(jar)
+                if rel.parts[-2] != args.version or downloaded != digest(repo / rel):
                     raise ValueError(f"Resolved a different release binary: {rel}")
-                verified.append(jar.name)
+                verified[jar.name] = downloaded.hex()
         for artifact in ("polyglot", "js-scriptengine", "js-language", "python-language", "python-resources"):
             if f"{artifact}-{args.version}.jar" not in verified:
                 raise ValueError(f"Missing resolved binary {artifact}")
@@ -62,8 +72,21 @@ class Consumer {
     }
 }
 """)
-        subprocess.run(["java", "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join(map(str, jars)), consumer], cwd=work, check=True)
-        print(f"Verified {len(verified)} staged GraalVM binaries and executed GraalJS")
+        java = ["java", "--enable-native-access=ALL-UNNAMED", "-cp", os.pathsep.join(map(str, jars))]
+        subprocess.run([*java, consumer], cwd=work, check=True)
+        checks = ["graaljs"]
+        if args.native_resources is not None:
+            if args.native_resources:
+                probe = Path(args.native_resources).resolve(strict=True)
+            else:
+                fetch = runpy.run_path(str(ROOT / "tools/generate-graal"))["bazel_source"]
+                probe = fetch("@graal_release_tools//:ci/elide/SanitizerNativeResourcesProbe.java")
+            subprocess.run([*java, probe], cwd=work, check=True)
+            checks.append("graalpy-native-resources")
+        if args.report:
+            args.report.write_text(json.dumps({"version": args.version, "checks": checks, "sha256": verified},
+                                              indent=2, sort_keys=True) + "\n")
+        print(f"Verified {len(verified)} staged GraalVM binaries and executed {', '.join(checks)}")
 
 
 if __name__ == "__main__":
