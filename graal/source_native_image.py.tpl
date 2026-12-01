@@ -2,12 +2,21 @@
 
 import os
 from pathlib import Path
+import subprocess
 import sys
 
 
 def main():
     runfiles = Path(__file__).absolute().parents[2]
     root = runfiles / {SVM_ROOT}
+    if os.name == "nt":
+        # HotSpot uses a MAX_PATH buffer to derive the DLL directory from jvm.dll.
+        # Resolve the runfiles junction to the assembled JDK's shorter execroot path.
+        root = (root / "bin/java.exe").resolve(strict=True).parent.parent
+        for dll in ("bin/java.dll", "bin/server/jvm.dll"):
+            if not (root / dll).is_file():
+                sys.exit(f"Missing {dll} in the assembled Windows JDK at {root}")
+        os.environ["_ALT_JAVA_HOME_DIR"] = str(root)
     java = root / ("bin/java.exe" if os.name == "nt" else "bin/java")
     compiler = runfiles / {CC}
     builder = root / "lib/svm/builder"
@@ -28,7 +37,7 @@ def main():
     if llvm_config := {LLVM_CONFIG}:
         args = ["-J-Dllvm.bin.dir=" + str((runfiles / llvm_config).parent), *args]
     flags = (builder / "driver-exports").read_text().splitlines()
-    os.execv(java, [
+    command = [
         str(java),
         *flags,
         "-Dnative-image.root=" + str(root),
@@ -37,7 +46,11 @@ def main():
         "--enable-native-access=org.graalvm.nativeimage.driver,org.graalvm.nativeimage.builder,org.graalvm.nativeimage",
         "--module", "org.graalvm.nativeimage.driver/com.oracle.svm.driver.NativeImage",
         *args,
-    ])
+    ]
+    if os.name == "nt":
+        # The Windows C runtime exec shim does not wait for the child.
+        sys.exit(subprocess.run(command).returncode)
+    os.execv(java, command)
 
 
 if __name__ == "__main__":
