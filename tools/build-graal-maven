@@ -74,7 +74,7 @@ def main():
                     file.write(f'mx_maven_merge_natives(name = "{target}", repository = ":repository", '
                                f'version = {json.dumps(args.version)}, inputs = {json.dumps(mapping)})\n')
             build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
-            subprocess.run([*build, "--config=dev", "--tool_java_runtime_version=labsjdk_25", "--remote_download_outputs=toplevel",
+            subprocess.run([*build, "--keep_going", "--config=dev", "--tool_java_runtime_version=labsjdk_25", "--remote_download_outputs=toplevel",
                             f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:{target}"], cwd=ROOT, check=True)
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
                 staged = Path(staging) / "repository"

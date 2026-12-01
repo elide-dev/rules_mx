@@ -18,7 +18,8 @@ def mx_maven_doc(name, distribution, packages, version, opts):
         include_subpackages = False,
         version = version,
         module_name = distribution.split(":")[-1],
-        problems = "error,malformed=warning,reference=warning,snippet=warning",
+        # Match the production Maven renderer in ci/elide/apidocs.py.
+        problems = "warning",
         offline_links = {"https://docs.oracle.com/en/java/javase/25/docs/api/": "@rules_mx//graal/apidocs:jdk/element-list"},
     )
     native.filegroup(name = name + "_site", srcs = [":" + name + "_docs"], output_group = "apidocs_site")
