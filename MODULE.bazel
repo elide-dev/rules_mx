@@ -243,6 +243,7 @@ release_archive(
     name = "graal_release_tools",
     build_file_content = """exports_files([
     "ci/elide/build-ee.py",
+    "ci/elide/sanitizer-natives.py",
     "ci/elide/LinkCheck.java",
     "ci/elide/install-blocked-certs.py",
     "ci/elide/blocked.certs",

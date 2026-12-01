@@ -2908,6 +2908,7 @@ def prepare_suite(suite, stage, peers=()):
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_mx//graal:graalpy.bzl", "graalpy_frozen_modules", "graalpy_jvm_standalone", "graalpy_resources")\n'
             'load("@rules_python//python:py_test.bzl", "py_test")\n'
+            + 'load("@rules_mx//graal/vm:sanitizer.bzl", "graalpy_sanitizer_releases")\n'
             + 'load("@rules_java//java:java_import.bzl", "java_import")\n'
             + "".join(
                 f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:graalpython_{name}.jar"])\n'
@@ -2918,6 +2919,7 @@ def prepare_suite(suite, stage, peers=()):
                 'generates_api = True, deps = [":com.oracle.graal.python.processor"])\n'
                 for name, processor in processors(directory, "graalpython/com.oracle.graal.python.processor")
             )
+            + 'graalpy_sanitizer_releases()\n'
             + "PY_RESOURCES = graalpy_resources(\n"
             + "".join(f"    {name} = {json.dumps(value)},\n" for name, value in values.items())
             + f"    libraries = {json.dumps(libraries)},\n"
