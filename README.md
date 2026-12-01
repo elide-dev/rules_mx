@@ -238,3 +238,20 @@ qualification script unpacks its temporary source trees under `.graal-dev/`
 in the checkout. Keep the checkout outside the Linux sandbox's private
 `/tmp`. To isolate persistent workers across modes, use a dedicated output
 base, for example `bazel --output_base=/build-cache/live test --config=dev //graal:test`.
+
+### Run and compare an mx benchmark
+
+The Truffle benchmark uses the selected Labs JDK, three warmup iterations, five
+measurement iterations and two forks. Run both revisions on the same machine.
+Each output is the raw mx result, including JDK, revision, platform and JMH settings.
+
+```sh
+MX_BENCHMARK_RESULTS=/tmp/baseline.json bazelisk run --config=labsjdk //graal/truffle:benchmark
+# After checking out the candidate revision on the same machine:
+MX_BENCHMARK_RESULTS=/tmp/candidate.json bazelisk run --config=labsjdk //graal/truffle:benchmark
+tools/compare-benchmarks /tmp/baseline.json /tmp/candidate.json
+```
+
+Use `mx_jmh_benchmark` from `@rules_mx//mx:benchmark.bzl` with a JMH
+distribution in `runtime_deps`, a fully qualified benchmark name, and JMH
+arguments to expose another workload.

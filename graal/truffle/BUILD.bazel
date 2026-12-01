@@ -1,3 +1,4 @@
+load("//mx:benchmark.bzl", "mx_jmh_benchmark")
 load("//graal:developer_targets.bzl", "graal_component")
 
 graal_component(
@@ -17,4 +18,12 @@ graal_component(
         "//graal:truffle_runtime_modules_test",
         "@graal//truffle:sl.test.Fibonacci",
     ],
+)
+
+mx_jmh_benchmark(
+    name = "benchmark",
+    runtime_deps = ["@graal//truffle:TRUFFLE_MICRO_BENCHMARKS"],
+    benchmark = "org.graalvm.truffle.benchmark.ExactMathBenchmark.doubleToSignedLongSat",
+    jmh_args = ["-wi", "3", "-i", "5", "-f", "2", "-w", "1s", "-r", "1s"],
+    visibility = ["//visibility:public"],
 )
