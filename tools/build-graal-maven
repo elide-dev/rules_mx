@@ -23,7 +23,17 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, required=True, help="A new local Maven repository directory")
     parser.add_argument("--buildbuddy", action="store_true")
+    parser.add_argument("--native-bundle", metavar="PLATFORM=ZIP", action="append", default=[],
+                        help="Merge one Bazel maven_native_resources.zip from each release platform")
     args = parser.parse_args()
+    bundles = {}
+    for spec in args.native_bundle:
+        platform, sep, path = spec.partition("=")
+        if not sep or platform in bundles or platform not in ("linux-amd64", "linux-aarch64", "macos-aarch64", "windows-amd64"):
+            parser.error(f"Invalid or duplicate native bundle: {spec}")
+        bundles[platform] = Path(path).resolve(strict=True)
+    if bundles and len(bundles) != 4:
+        parser.error("A merged release requires all four platform bundles")
     output = args.output.resolve()
     if output.exists():
         parser.error(f"Output directory already exists: {output}")
@@ -51,12 +61,24 @@ def main():
             for dist in SVM:
                 mx.extend(["--include", "substratevm:" + dist])
             subprocess.run(mx, cwd=work / "graal/vm", check=True)
+            target = "repository"
+            if bundles:
+                mapping = {}
+                for platform, archive in bundles.items():
+                    name = platform + ".zip"
+                    shutil.copyfile(archive, package / name)
+                    mapping[name] = platform
+                target = "merged_repository"
+                with (package / "BUILD.bazel").open("a") as file:
+                    file.write('\nload("@rules_mx//mx:maven.bzl", "mx_maven_merge_natives")\n')
+                    file.write(f'mx_maven_merge_natives(name = "{target}", repository = ":repository", '
+                               f'version = {json.dumps(args.version)}, inputs = {json.dumps(mapping)})\n')
             build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
-            subprocess.run([*build, "--config=dev", "--config=apidocs", "--remote_download_outputs=toplevel",
-                            f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:repository"], cwd=ROOT, check=True)
+            subprocess.run([*build, "--config=dev", "--tool_java_runtime_version=labsjdk_25", "--remote_download_outputs=toplevel",
+                            f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:{target}"], cwd=ROOT, check=True)
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
                 staged = Path(staging) / "repository"
-                shutil.copytree(ROOT / "bazel-bin" / package.name / "repository", staged)
+                shutil.copytree(ROOT / "bazel-bin" / package.name / target, staged)
                 checker = generator["bazel_source"]("@graal_release_tools//:ci/elide/check-maven-closure.py")
                 subprocess.run(["python3", checker, staged], check=True)
                 # Bazel tree artifacts are read-only. Moving a directory between
