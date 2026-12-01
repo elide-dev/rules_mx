@@ -21,6 +21,7 @@ exports_files([
     "js_regression.py",
     "graalpy_test.py",
     "graalpy_darwin_exports.cmake",
+    "graalpy_windows_sdk.cmake",
     "graalpy_standalone_test.py",
     "profiler_sample_timeout.patch",
     "wasm_exports_test.patch",

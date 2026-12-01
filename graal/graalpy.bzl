@@ -221,10 +221,10 @@ def _native_extensions(
     ]
     cext_config = dict(platform_config)
     data = [":py_capi_headers", ":" + include, ":" + ffi]
-    if os == "darwin":
-        exports = Label(":graalpy_darwin_exports.cmake")
-        data.append(exports)
-        cext_config["CMAKE_PROJECT_INCLUDE"] = "$$EXT_BUILD_ROOT$$/$(execpath %s)" % exports
+    if os in ("darwin", "windows"):
+        platform_file = Label(":graalpy_darwin_exports.cmake" if os == "darwin" else ":graalpy_windows_sdk.cmake")
+        data.append(platform_file)
+        cext_config["CMAKE_PROJECT_INCLUDE"] = "$$EXT_BUILD_ROOT$$/$(execpath %s)" % platform_file
     _cmake_files(
         cext,
         cext_srcs,
