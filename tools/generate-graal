@@ -862,6 +862,25 @@ def maven_pin(lib, suffix="", key="digest"):
     return [path, algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode()]
 
 
+def graalpy_compression(suite):
+    configs, pins = {}, {}
+    for codec in ("bz2", "lzma"):
+        project = suite["projects"]["python-lib" + codec]
+        dep, = project["buildDependencies"]
+        lib = suite["libraries"][dep]
+        algorithm, digest = lib["digest"].split(":")
+        pins["graalpy_" + codec + "_src"] = {
+            "urls": lib["urls"],
+            "integrity": algorithm + "-" + base64.b64encode(bytes.fromhex(digest)).decode(),
+        }
+        config = project["cmakeConfig"]
+        configs[codec] = {
+            key: ("{source}" if value == f"<path:{dep}>" else value)
+            for key, value in config.items() if key != "CMAKE_BUILD_TYPE"
+        }
+    return configs, pins
+
+
 def graalpy_crypto_inputs(directory):
     suite = runpy.run_path(str(directory / "mx.graalpython/suite.py"))["suite"]
     names = suite["distributions"]["GRAALPYTHON_BOUNCYCASTLE"]["exclude"]
@@ -2909,6 +2928,7 @@ def prepare_suite(suite, stage, peers=()):
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_mx//graal:graalpy.bzl", "graalpy_frozen_modules", "graalpy_jvm_standalone", "graalpy_resources")\n'
             'load("@rules_python//python:py_test.bzl", "py_test")\n'
+            + 'load("@rules_mx//graal/vm:sanitizer.bzl", "graalpy_sanitizer_releases")\n'
             + 'load("@rules_java//java:java_import.bzl", "java_import")\n'
             + "".join(
                 f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:graalpython_{name}.jar"])\n'
@@ -2919,6 +2939,7 @@ def prepare_suite(suite, stage, peers=()):
                 'generates_api = True, deps = [":com.oracle.graal.python.processor"])\n'
                 for name, processor in processors(directory, "graalpython/com.oracle.graal.python.processor")
             )
+            + 'graalpy_sanitizer_releases()\n'
             + 'mx_maven_native_bundle(name = "maven_native_resources", platform = select({'
             + ', '.join(f'"@rules_mx//tools/cc:profile_{profile}": "{platform}"' for profile, platform in (
                 ("linux_amd64", "linux-amd64"), ("linux_arm64", "linux-aarch64"),
@@ -2932,6 +2953,7 @@ def prepare_suite(suite, stage, peers=()):
             + '    zsupport_srcs = glob(["graalpython/python-libzsupport/src/**/*.c"]),\n'
             + f'    zsupport_copts = {json.dumps(projects["python-libzsupport"]["cflags"])},\n'
             + '    posix_srcs = glob(["graalpython/python-libposix/src/**/*"]),\n'
+            + f"    compression = {json.dumps(graalpy_compression(metadata)[0])},\n"
             + f"    posix_copts = {json.dumps(posix_copts)},\n"
             + f"    posix_linkopts = {json.dumps(posix_linkopts)},\n"
             + '    pyconfig_srcs = glob(["graalpython/graalpy-pyconfig/**/*"]),\n'
@@ -3546,6 +3568,9 @@ def main():
             "Shaded dependency pins differ. Regenerate with tools/generate-graal.",
         )
         if "graalpython" in peers:
+            py_suite = runpy.run_path(str(peers["graalpython"] / "mx.graalpython/suite.py"))["suite"]
+            emit(output / "graalpython_packed.json", json.dumps(graalpy_compression(py_suite)[1], indent=2, sort_keys=True) + "\n",
+                 args.check, "Regenerate the GraalPy source pins with tools/generate-graal --peer")
             crypto = {f"graalpython_{key}.jar": value for key, value in graalpy_crypto_inputs(peers["graalpython"]).items()}
             emit(output / "graalpython_inputs.json", json.dumps(crypto, indent=2, sort_keys=True) + "\n",
                  args.check, "Regenerate the GraalPy Maven inputs with tools/generate-graal --peer")
