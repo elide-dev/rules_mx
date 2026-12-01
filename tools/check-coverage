@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run the imported mx test and verify its combined LCOV report."""
+"""Verify executed and missed lines in the combined JVM or native LCOV report."""
 
 from pathlib import Path
 import subprocess
@@ -8,9 +8,15 @@ import sys
 
 def main(flags):
     bazel = "tools/buildbuddy" if "--config=buildbuddy-rbe" in flags else "bazelisk"
+    native = "--native" in flags
+    if native:
+        flags.remove("--native")
+        flags.extend(["--experimental_generate_llvm_lcov", "--experimental_use_llvm_covmap"])
+    package = "//tests/cc" if native else "//tests/gazelle"
+    target = "mx_archive_coverage_test" if native else "check.example.check.ConsumerTest"
     subprocess.run([
-        bazel, "coverage", *flags, "--combined_report=lcov", "--instrumentation_filter=//tests/gazelle",
-        "--remote_download_outputs=toplevel", "//tests/gazelle:check.example.check.ConsumerTest",
+        bazel, "coverage", *flags, "--combined_report=lcov", "--instrumentation_filter=" + package,
+        "--remote_download_outputs=toplevel", package + ":" + target,
     ], check=True)
     report = Path("bazel-out/_coverage/_coverage_report.dat")
     records = {}
@@ -20,11 +26,11 @@ def main(flags):
         if files:
             records[files[0]] = {int(n): int(hits) for n, hits in
                                  (line[3:].split(",")[:2] for line in lines if line.startswith("DA:"))}
-    source = "tests/gazelle/src/main/java/example/api/Message.java"
+    source = "tests/cc/coverage_calculation.cc" if native else "tests/gazelle/src/main/java/example/api/Message.java"
     counts = records.get(source, {})
     if counts.get(3) != 0 or counts.get(5, 0) < 1:
-        raise SystemExit(f"Expected a missed constructor and an executed return in {source}: {counts}")
-    for path in ["tests/gazelle/client/src/main/java/example/client/ApiClient.java",
+        raise SystemExit(f"Expected a missed line 3 and an executed line 5 in {source}: {counts}")
+    for path in [] if native else ["tests/gazelle/client/src/main/java/example/client/ApiClient.java",
                  "tests/gazelle/src/main/java/example/app/Consumer.java"]:
         if records.get(path):
             raise SystemExit(f"Unexpected instrumented lines in excluded source {path}")

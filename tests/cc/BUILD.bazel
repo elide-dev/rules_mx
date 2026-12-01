@@ -1,7 +1,22 @@
 load("@rules_cc//cc:cc_test.bzl", "cc_test")
+load("//mx:ninja_project.bzl", "mx_ninja_archive")
 
 cc_test(
     name = "sysroot_test",
     size = "small",
     srcs = ["sysroot_test.cc"],
+)
+
+mx_ninja_archive(
+    name = "libmxcoverage.a",
+    srcs = {"coverage_calculation.cc": "cpp"},
+    groups = {"cpp": []},
+    testonly = True,
+)
+
+cc_test(
+    name = "mx_archive_coverage_test",
+    size = "small",
+    srcs = ["coverage_driver.cc"],
+    deps = [":libmxcoverage.a"],
 )
