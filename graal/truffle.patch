@@ -2,21 +2,20 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9374 @@
-+load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_processor", "mx_project", "mx_resource_layout", "mx_shaded_java", "mx_test_class", "mx_whole_java")
-+
-+# gazelle:resolve java com.oracle.truffle.api.impl //truffle:com.oracle.truffle.api
-+# gazelle:resolve java com.oracle.truffle.api.impl.asm //truffle:com.oracle.truffle.api.impl.asm
-+# gazelle:resolve java org.graalvm.collections //sdk:COLLECTIONS
-+# gazelle:resolve java org.graalvm.nativeimage //sdk:NATIVEIMAGE
-+# gazelle:resolve java org.graalvm.polyglot //sdk:POLYGLOT
-+
+@@ -0,0 +1,9378 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
 +load("@rules_mx//graal:layout.bzl", "libffi_layout", "mx_archive_layout", "static_archive")
 +load("@rules_mx//graal:nfi.bzl", "nfi_libraries")
 +load("@rules_mx//graal:simplelanguage.bzl", "modular_test_runner", "optimizing_junit", "panama_test", "simplelanguage", "sl_fixture_tests", "truffle_test_runner")
++load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_processor", "mx_project", "mx_resource_layout", "mx_shaded_java", "mx_test_class", "mx_whole_java")
++
++java_import(
++    name = "ANTLR4",
++    jars = ["@graal_shaded_inputs//:truffle_ANTLR4.jar"],
++    visibility = ["//visibility:public"],
++)
 +
 +java_import(
 +    name = "GUAVA",
@@ -35,6 +34,11 @@ new file mode 100644
 +    jars = ["@graal_shaded_inputs//:truffle_VISUALVM-LIB-JFLUID-HEAP.jar"],
 +    visibility = ["//visibility:public"],
 +)
++# gazelle:resolve java com.oracle.truffle.api.impl //truffle:com.oracle.truffle.api
++# gazelle:resolve java com.oracle.truffle.api.impl.asm //truffle:com.oracle.truffle.api.impl.asm
++# gazelle:resolve java org.graalvm.collections //sdk:COLLECTIONS
++# gazelle:resolve java org.graalvm.nativeimage //sdk:NATIVEIMAGE
++# gazelle:resolve java org.graalvm.polyglot //sdk:POLYGLOT
 +
 +test_suite(
 +    name = "harness_tests",
@@ -6570,7 +6574,7 @@ new file mode 100644
 +    ],
 +    unified_release = 21,
 +    visibility = ["//visibility:public"],
-+    deps = ["@contrib_rules_jvm_deps//:org_antlr_antlr4_runtime_4_13_2"],
++    deps = [":ANTLR4"],
 +)
 +
 +mx_processed_java(
@@ -7485,9 +7489,9 @@ new file mode 100644
 +    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
++        ":ANTLR4",
 +        ":TRUFFLE_API",
 +        "//sdk:POLYGLOT",
-+        "@contrib_rules_jvm_deps//:org_antlr_antlr4_runtime_4_13_2",
 +    ],
 +)
 +
@@ -8695,9 +8699,9 @@ new file mode 100644
 +
 +mx_jar_dist(
 +    name = "TRUFFLE_DSL_PROCESSOR",
-+    archived_libraries = ["@contrib_rules_jvm_deps//:org_antlr_antlr4_runtime_4_13_2"],
++    archived_libraries = [":ANTLR4"],
 +    contents = [
-+        "@contrib_rules_jvm_deps//:org_antlr_antlr4_runtime_4_13_2",
++        ":ANTLR4",
 +        ":com.oracle.truffle.dsl.processor",
 +    ],
 +    manifest = {
@@ -9064,8 +9068,8 @@ new file mode 100644
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
++        ":ANTLR4",
 +        ":TRUFFLE_API",
-+        "@contrib_rules_jvm_deps//:org_antlr_antlr4_runtime_4_13_2",
 +    ],
 +)
 +
