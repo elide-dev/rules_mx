@@ -29,7 +29,10 @@ def _ee_release_impl(ctx):
         arguments = ["--sha256", archive.path, checksum.path],
         mnemonic = "MxEnterpriseChecksum",
     )
-    return [DefaultInfo(files = depset([archive, checksum]))]
+    return [
+        DefaultInfo(files = depset([archive, checksum])),
+        OutputGroupInfo(archive = depset([archive]), checksum = depset([checksum])),
+    ]
 
 ee_release = rule(
     implementation = _ee_release_impl,
@@ -38,12 +41,12 @@ ee_release = rule(
         "base": attr.label(mandatory = True, allow_single_file = True),
         "_assemble": attr.label(default = ":assemble_ee", executable = True, cfg = "exec"),
         "_packer": attr.label(default = "//mx:pack_layout", executable = True, cfg = "exec"),
-        "_helper": attr.label(default = "@graal_release_tools//:build-ee.py", allow_single_file = True),
+        "_helper": attr.label(default = "@graal_release_tools//:ci/elide/build-ee.py", allow_single_file = True),
         "_release_tools": attr.label_list(default = [
-            "@graal_release_tools//:build-ee.py",
-            "@graal_release_tools//:LinkCheck.java",
-            "@graal_release_tools//:install-blocked-certs.py",
-            "@graal_release_tools//:blocked.certs",
+            "@graal_release_tools//:ci/elide/build-ee.py",
+            "@graal_release_tools//:ci/elide/LinkCheck.java",
+            "@graal_release_tools//:ci/elide/install-blocked-certs.py",
+            "@graal_release_tools//:ci/elide/blocked.certs",
         ], allow_files = True),
     },
 )
