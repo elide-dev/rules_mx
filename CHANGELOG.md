@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.3.0](https://github.com/elide-dev/rules_mx/compare/v0.2.0...v0.3.0) (2026-12-01)
+
+
+### Features
+
+* assemble and inspect each full versioned native sanitizer add-on ([c280f87](https://github.com/elide-dev/rules_mx/commit/c280f87ebb1a320617f1e1ddfcce397d400a34fd))
+* build instrumented native libraries with the release sanitizer sysroots ([54cc748](https://github.com/elide-dev/rules_mx/commit/54cc748068c69bf226fa39d71b533c063590a6e7))
+* export both GraalJS Maven distributions for script engines and the TCK ([d4c8c72](https://github.com/elide-dev/rules_mx/commit/d4c8c721fa6d2b2eff2952057eaae046b9ef37f5))
+* generate the five GraalPy Maven distributions and filter charset providers ([2eeb7c2](https://github.com/elide-dev/rules_mx/commit/2eeb7c2c9a5203da64a93fa80837063d89366274))
+* generate versioned Maven API classifiers from mx package metadata ([e0b5d89](https://github.com/elide-dev/rules_mx/commit/e0b5d899942b2a91bed237f7ef99e858be432e39))
+* **maven:** merge native resources across all release platforms ([f6f645f](https://github.com/elide-dev/rules_mx/commit/f6f645f8e398b2d4037dc1f1a85b27293f486dee))
+* **maven:** merge versioned native bundles from all release platforms ([7ccc01a](https://github.com/elide-dev/rules_mx/commit/7ccc01a8b25297adb6aa63c74901bdcb58856f5e))
+* **mx:** export native JUnit image flags and fixture bytes from SubstrateVM ([ea09582](https://github.com/elide-dev/rules_mx/commit/ea0958284293d82283f2964abd32ac377154f6dc))
+* **mx:** read native JUnit configuration from the upstream suite ([8f6b5fa](https://github.com/elide-dev/rules_mx/commit/8f6b5fa7277e5e7dad7c275078edf5afe3b0ce9b))
+* record platform-specific upstream gate selection with the pinned mx ([ebd1c47](https://github.com/elide-dev/rules_mx/commit/ebd1c471a5841346ac02a7c30d225e670b002cef))
+* **release:** qualify versioned API archives, native coverage and downstream NIL transfer ([d0be42c](https://github.com/elide-dev/rules_mx/commit/d0be42c53a023f0fe8ca4c7bc94046a5dece0f50))
+* **release:** qualify versioned API references and record native and downstream tests ([5d8514b](https://github.com/elide-dev/rules_mx/commit/5d8514baa90028084f39774891d8ac8d5324fe7d))
+* **sanitizers:** package GraalPy native extensions and run upstream probes ([dcdb90e](https://github.com/elide-dev/rules_mx/commit/dcdb90e5cb730aa1459d41bab8b1445ddb97d01d))
+* stage the production Maven coordinate set from pinned language sources ([5ad12c8](https://github.com/elide-dev/rules_mx/commit/5ad12c816a8e014ffe8e5913ebd49d118c1c36b7))
+
+
+### Bug Fixes
+
+* bootstrap frozen GraalPy modules using the unfrozen language classes ([389e1eb](https://github.com/elide-dev/rules_mx/commit/389e1eb5822f030da51fa6e3945d558d186af2d3))
+* match the Native Image toolchain to the source suites in CI ([6669985](https://github.com/elide-dev/rules_mx/commit/66699855b5f1ef3c9db6ad0ffbc8f239ac9fd91b))
+* match the Native Image toolchain to the source suites in CI ([888b4b2](https://github.com/elide-dev/rules_mx/commit/888b4b24217e4c4e47b15a8100a06470d13fe317))
+* **maven:** build the doclet with the release JDK ([15c1284](https://github.com/elide-dev/rules_mx/commit/15c1284a33f570528a970237497e61663291acdf))
+* **maven:** honor mx module visibility for Javadoc classifiers ([3964cbd](https://github.com/elide-dev/rules_mx/commit/3964cbd8e5fcba225c38040ed6e1260e48d73071))
+* **maven:** retain shaded sources and normalize nested mx source roots ([f96c099](https://github.com/elide-dev/rules_mx/commit/f96c0999d03486c9e335636077e0db5f06345bba))
+* **maven:** use the production doclet warning policy for classifiers ([53e335c](https://github.com/elide-dev/rules_mx/commit/53e335c3c4f5afc83a77b5e15a7d6847dab23670))
+* pass the Visual Studio environment to Windows EE relinking ([1627cc4](https://github.com/elide-dev/rules_mx/commit/1627cc4c3a6fcf991d3b8c8f5d1e4c5a5c9c75a6))
+* pass the Visual Studio lookup environment to Windows EE relinking ([1830945](https://github.com/elide-dev/rules_mx/commit/18309451d93fb59977d5a5582ab556abbfbfd5b3))
+* regenerate mx overlays for Maven source archives ([d978cf5](https://github.com/elide-dev/rules_mx/commit/d978cf593d8fc8910cb4e68b4710621f00034cad))
+* regenerate mx overlays for the release ([13367fd](https://github.com/elide-dev/rules_mx/commit/13367fde4c659febedccfa22653b79a38c60ac20))
+* require Maven, sanitizer and reference evidence for full qualification ([f4f0f4b](https://github.com/elide-dev/rules_mx/commit/f4f0f4b5bd92c6a1a2058d60eaa1fcab4889b201))
+* resolve the hosted SubstrateVM support layout on Windows x64 ([0d159fb](https://github.com/elide-dev/rules_mx/commit/0d159fb6317d9de2e8bb35e4bbdf2cd41c883bc5))
+* select the native JavaBuilder on the Windows release platform ([c0fa809](https://github.com/elide-dev/rules_mx/commit/c0fa8094a9bf8d8b0a02683c422c38c841b372d2))
+* use the Labs JDK for repository-wide Bazel testing ([391d33b](https://github.com/elide-dev/rules_mx/commit/391d33be5a617ac58671941881d2dfd77a3f9669))
+* use the Labs JDK for repository-wide Bazel testing ([a616894](https://github.com/elide-dev/rules_mx/commit/a6168942b46906336c7925f08ae0c0868769bf9b))
+* use the self-hosted macOS Python for native Maven resources ([e783a10](https://github.com/elide-dev/rules_mx/commit/e783a101b84eb61f6b2c9c4422a179bcaf171a10))
+* **windows:** backport the upstream JVMCI driver option comparison ([462ecba](https://github.com/elide-dev/rules_mx/commit/462ecba5e05196ee0444bf3adacc8ee58a83d85e))
+* **windows:** spill distribution packer arguments into a response file ([0ed2f16](https://github.com/elide-dev/rules_mx/commit/0ed2f16da82c206593d17a625a238c378192b75e))
+
 ## [0.2.0](https://github.com/elide-dev/rules_mx/compare/v0.1.0...v0.2.0) (2026-12-01)
 
 
