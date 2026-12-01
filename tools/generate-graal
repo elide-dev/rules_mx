@@ -2183,7 +2183,7 @@ def support_layout_rules(directory, names):
 GRAALVM_CONFIG = (
     "--env", "ni-ce",
     "--dynamicimports=/web-image,substratevm-gcs",
-    "--components=cmp,lg,ni,nic,nil,sdkni,svm,svmt,svmsl,tflc,tflsm,niwasm,svmgc",
+    "--components=cmp,gvm,lg,ni,nic,nil,sdkni,svm,svmjdwp,svmt,svmsl,tflc,tflsm,niwasm,svmgc",
     "--native-images=lib:jvmcicompiler,native-image,lib:native-image-agent,lib:native-image-diagnostics-agent",
     "--non-rebuildable-images=lib:jvmcicompiler",
 )

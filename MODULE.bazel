@@ -244,6 +244,7 @@ release_archive(
     "ci/elide/install-blocked-certs.py",
     "ci/elide/blocked.certs",
     "ci/elide/smoke-ee.sh",
+    "ci/elide/check-jdwp.sh",
 ])
 filegroup(
     name = "smoke_inputs",

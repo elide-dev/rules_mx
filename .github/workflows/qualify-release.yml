@@ -51,7 +51,7 @@ jobs:
       - name: Run CE smoke tests
         run: |
           failed=()
-          bazelisk test -c opt --config=source-native-image --build_event_json_file=smoke.bep //graal/vm:release_test || failed=(--command-failed)
+          bazelisk test -c opt --config=source-native-image --build_event_json_file=smoke.bep //graal/vm:release_test //graal:graalvm_jdwp_release_test || failed=(--command-failed)
           tools/release-report record --events smoke.bep "${failed[@]}" --platform "$PLATFORM" --gate ce-smoke --revision "$GITHUB_SHA" --output reports/smoke.json
           test "${#failed[@]}" -eq 0
       - name: Qualify versioned EE archive

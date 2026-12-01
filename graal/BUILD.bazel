@@ -161,6 +161,28 @@ py_test(
     }),
 )
 
+py_test(
+    name = "graalvm_jdwp_release_test",
+    size = "large",
+    srcs = ["graalvm_release_test.py"],
+    args = [
+        "$(rootpath @graal//vm:graalvm_archive)",
+        "$(rootpath @graal_release_tools//:ci/elide/check-jdwp.sh)",
+    ],
+    data = [
+        "@graal//vm:graalvm_archive",
+        "@graal_release_tools//:ci/elide/check-jdwp.sh",
+    ],
+    main = "graalvm_release_test.py",
+    tags = ["manual"],
+    target_compatible_with = select({
+        "//tools/cc:profile_linux_amd64": [],
+        "//tools/cc:profile_linux_arm64": [],
+        "//tools/cc:profile_macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
+)
+
 pom_classpath_test(
     name = "espresso_pom_classpath_test",
     compile_deps = ["@graal//espresso:ESPRESSO"],

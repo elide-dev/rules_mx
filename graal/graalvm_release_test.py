@@ -27,13 +27,18 @@ def check(condition, message):
         raise SystemExit(message)
 
 
-def main(archive):
+def main(archive, jdwp_script=None):
     with tempfile.TemporaryDirectory(prefix="graalvm release ") as temp:
         temp = Path(temp)
         with tarfile.open(archive) as bundle:
             bundle.extractall(temp, filter="tar")
         [home] = [path for path in temp.iterdir() if path.is_dir()]
+        if jdwp_script:
+            subprocess.run(["bash", Path(jdwp_script).absolute(), home, temp / "jdwp"], check=True)
+            return
         java = home / "bin/java"
+        for filename in ("LICENSE.txt", "THIRD_PARTY_LICENSE.txt", "GRAALVM-README.md"):
+            check((home / filename).stat().st_size > 0, f"Empty release file {filename}")
 
         with zipfile.ZipFile(home / "lib/src.zip") as sources:
             for path in ("java.base/java/lang/Object.java", "jdk.graal.compiler/module-info.java"):
@@ -109,4 +114,4 @@ def main(archive):
 
 if __name__ == "__main__":
     os.environ.pop("JAVA_TOOL_OPTIONS", None)
-    main(sys.argv[1])
+    main(*sys.argv[1:])
