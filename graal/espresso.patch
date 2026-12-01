@@ -2,11 +2,11 @@ diff --git a/espresso/BUILD.bazel b/espresso/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/espresso/BUILD.bazel
-@@ -0,0 +1,1912 @@
-+load("@rules_mx//mx:layout.bzl", "mx_os_layout")
+@@ -0,0 +1,1932 @@
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_jvmci_library", "mx_pom_dist", "mx_processed_java", "mx_processor", "mx_project", "mx_shaded_java", "mx_whole_java")
 +load("@rules_mx//mx:java_template.bzl", "mx_java_template")
 +load("@rules_mx//mx:jvmci.bzl", "mx_patch_module")
++load("@rules_mx//mx:layout.bzl", "mx_os_layout")
 +load("@rules_mx//mx:native_image.bzl", "mx_native_image_library")
 +load("@rules_mx//mx:native_project.bzl", "mx_native_shared_project")
 +load("@rules_mx//mx:project_files.bzl", "mx_platform_file", "mx_project_files", "mx_release_file", "mx_source_archive")
@@ -609,6 +609,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.continuations",
 +    release = 21,
++    source_prefixes = ["org.graalvm.continuations/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -646,6 +647,12 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.espresso",
 +    release = 21,
++    source_prefixes = [
++        "com.oracle.truffle.espresso.jdwp/src/",
++        "com.oracle.truffle.espresso.memory.panama/src/",
++        "com.oracle.truffle.espresso.shadowed.asm/src/",
++        "com.oracle.truffle.espresso/src/",
++    ],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -662,6 +669,11 @@ new file mode 100644
 +        ":com.oracle.truffle.espresso.io.jdk21": "21",
 +        ":com.oracle.truffle.espresso.io.jdk25": "25",
 +    },
++    source_prefixes = [
++        "com.oracle.truffle.espresso.io.jdk21/src/",
++        "com.oracle.truffle.espresso.io.jdk25/src/",
++        "com.oracle.truffle.espresso.io/src/",
++    ],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -686,6 +698,7 @@ new file mode 100644
 +    ],
 +    module_name = "jdk.internal.vm.ci.espresso",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.jvmci/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -703,6 +716,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.espresso.launcher",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.launcher/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//sdk:LAUNCHER_COMMON",
@@ -730,6 +744,7 @@ new file mode 100644
 +    },
 +    module_name = "org.graalvm.espresso.resources.libs",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.resources.libs/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
 +    deps = ["//truffle:TRUFFLE_API"],
@@ -788,12 +803,14 @@ new file mode 100644
 +    },
 +    module_name = "espresso.polyglot",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.polyglot/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
 +mx_jar_dist(
 +    name = "ESPRESSO_PROCESSOR",
 +    contents = [":com.oracle.truffle.espresso.processor"],
++    source_prefixes = ["com.oracle.truffle.espresso.processor/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -829,6 +846,7 @@ new file mode 100644
 +    module_exports = ["java.base/sun.reflect.annotation"],
 +    module_name = "jdk.graal.compiler.espresso.vmaccess.guest",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.vmaccess.guest/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = ["//sdk:VMACCESS_GUEST"],
 +)
@@ -846,6 +864,7 @@ new file mode 100644
 +    },
 +    module_name = "espresso.hotswap",
 +    release = 21,
++    source_prefixes = ["com.oracle.truffle.espresso.hotswap/src/"],
 +    visibility = ["//visibility:public"],
 +)
 +
@@ -889,6 +908,7 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "LIB_JAVAVM",
 +    contents = [":com.oracle.truffle.espresso.libjavavm"],
++    source_prefixes = ["com.oracle.truffle.espresso.libjavavm/src/"],
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//sdk:LAUNCHER_COMMON",
