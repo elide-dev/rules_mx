@@ -12,7 +12,7 @@ def mx_maven_doc(name, distribution, packages, version, opts):
         name = name + "_docs",
         deps = [distribution],
         java_runtime = "@rules_mx//tools:labs_runtime",
-        doclet = "@elide_doclet//:doclet",
+        doclet = Label("@elide_doclet//jar"),
         packages = packages,
         javadoc_opts = opts,
         include_subpackages = False,

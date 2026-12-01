@@ -318,16 +318,10 @@ mx_suite.archive(
 )
 use_repo(mx_suite, "labs_openjdk")
 
-http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
-
-# elide-dev/doclet renders the SDK and Truffle API references (//graal/apidocs). It has no
-# release, so build it from a pinned commit: main plus the fix for malformed block tags
-# (elide-dev/doclet, branch fix/erroneous-block-tag). Move the pin to main once that merges.
-http_archive(
+# The release classifiers and the SDK and Truffle sites use the same published renderer.
+http_jar = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_jar")
+http_jar(
     name = "elide_doclet",
-    build_file = "//graal/apidocs:doclet.BUILD.bazel",
-    dev_dependency = True,
-    integrity = "sha256-DFI0X2/eoSEDmGZnbDYD4VIRAsrHVZvCuIKh4JG8tws=",
-    strip_prefix = "doclet-9e1c00741d087297dd9339518cca3d9d9d200edb",
-    urls = ["https://github.com/elide-dev/doclet/archive/9e1c00741d087297dd9339518cca3d9d9d200edb.tar.gz"],
+    sha256 = "4427993424cb80956065d0fb9521d0804206794df6457d194d0f455698893cc1",
+    urls = ["https://maven.elide.dev/dev/elide/elide-doclet/0.7.0/elide-doclet-0.7.0.jar"],
 )

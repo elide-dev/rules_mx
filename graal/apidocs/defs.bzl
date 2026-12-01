@@ -78,7 +78,7 @@ def graal_apidocs(name, title, theme, packages, exclude_packages, deps, problems
         name = name,
         data = [":" + name + "_args"],
         deps = deps,
-        doclet = "@elide_doclet//:doclet",
+        doclet = Label("@elide_doclet//jar"),
         exclude_packages = exclude_packages,
         javadoc_opts = ["@$(location :{}_args)".format(name)],
         jvm_flags = ["-Xmx4g"],
