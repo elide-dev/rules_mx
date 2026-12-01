@@ -1,6 +1,6 @@
 """Pinned LLVM archives shared with Komodo (elide-dev/toolchain)."""
 
-load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
+load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 
 ELIDE_TOOLCHAIN = "2026.11.8"
 
@@ -8,6 +8,12 @@ ELIDE_TOOLCHAIN_BUNDLES = {
     "darwin_arm64": ("darwin-arm64", "arm64-apple-darwin", "c17a16c5d93e5ff146cf2550b53cb937334aa06f10c598b372e0d8ed69d67a9f"),
     "linux_amd64": ("linux-amd64", "x86_64-unknown-linux-gnu", "6e4f7ac552af064d92d04b103d7b4904c5d7ab0d054d1ccd4f374c1d4c63dc72"),
     "linux_arm64": ("linux-arm64", "aarch64-unknown-linux-gnu", "7d5f7c2bf61fbdc9fd1d9a1e89ab732857c4a2ca1693ce9bd5e53c45cfef0045"),
+}
+
+_SANITIZERS = {
+    "asan": "98e22ba6fcf1f727cc556b0cdc06f0b05e3da8949d1b86c04b893ee96f63d247",
+    "msan": "4f22c253b18901a9f2cf75eb5a5bf51fce4629ec686a2b9743e62e23c4701819",
+    "tsan": "084b570662bfdbe71520ad3f5b58b4eafa691d6c9370ca6f1d15115a6a724ce3",
 }
 
 def _installed_apple_sdk(ctx):
@@ -85,6 +91,19 @@ def _cc_bundle_impl(ctx):
     # machine-specific absolute path. These pinned configs contain plain tokens.
     cfg = ctx.read("bin/" + ctx.attr.triple + ".cfg")
     args = [arg.replace("<CFGDIR>", "${here}/bin") for line in cfg.split("\n") for arg in line.split(" ") if arg]
+    if ctx.attr.sanitizer:
+
+        # Keep the separately pinned sysroot, C++ headers and instrumented
+        # runtimes at the relative paths used in the upstream add-on config.
+        ctx.extract(ctx.path(ctx.attr.addon), output = "addon", stripPrefix = "elide-toolchain")
+        ctx.symlink(archive.get_child("sysroot/" + ctx.attr.triple), "addon/sysroot/" + ctx.attr.triple)
+        addon = ctx.path("addon")
+        cfgdir = "share/elide-toolchain/sanitizers/"
+        profile = ctx.attr.triple + "-" + ctx.attr.sanitizer
+        args.extend([token for line in ctx.read(archive.get_child(cfgdir + profile + ".cfg")).split("\n") for token in line.split(" ") if token])
+        addon_cfg = ctx.read(addon.get_child(cfgdir + profile + ".addon.cfg"))
+        args.extend([flag.replace("<CFGDIR>/../../..", "${here}/addon") for line in addon_cfg.split("\n") for flag in line.split(" ") if flag])
+        args.extend(["-shared-libsan", "-flto=thin", "-ffat-lto-objects", "-Wno-unused-command-line-argument", "-Wno-backend-plugin"])
     if darwin:
         args.extend(["-isysroot", "${here}/apple-sdk"])
     ctx.template("cc", ctx.attr._wrapper, {"@DRIVER_FLAGS@": " ".join(['"' + arg + '"' for arg in args])})
@@ -96,6 +115,8 @@ _cc_bundle = repository_rule(
     implementation = _cc_bundle_impl,
     attrs = {
         "archive": attr.label(mandatory = True),
+        "addon": attr.label(),
+        "sanitizer": attr.string(),
         "triple": attr.string(mandatory = True),
         "sdk_urls": attr.string_list(),
         "sdk_sha256": attr.string(),
@@ -138,6 +159,21 @@ def _llvm(ctx):
             sdk_strip_prefix = apple_sdk.strip_prefix if apple_sdk else "",
         )
         if key == "linux_amd64":
+            for sanitizer, digest in _SANITIZERS.items():
+                addon = "elide_toolchain_linux_amd64_" + sanitizer + "_archive"
+                http_file(
+                    name = addon,
+                    urls = [url.replace(".tar.xz", "-sanitizer-" + sanitizer + ".tar.xz") for url in urls],
+                    sha256 = digest,
+                    downloaded_file_path = sanitizer + ".tar.xz",
+                )
+                _cc_bundle(
+                    name = "elide_toolchain_linux_amd64_" + sanitizer,
+                    archive = "@" + archive + "//:BUILD.bazel",
+                    addon = "@" + addon + "//file:" + sanitizer + ".tar.xz",
+                    triple = triple,
+                    sanitizer = sanitizer,
+                )
             _cc_bundle(
                 name = "elide_toolchain_linux_amd64_musl",
                 archive = "@" + archive + "//:BUILD.bazel",
