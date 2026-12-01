@@ -92,7 +92,6 @@ def _cc_bundle_impl(ctx):
     cfg = ctx.read("bin/" + ctx.attr.triple + ".cfg")
     args = [arg.replace("<CFGDIR>", "${here}/bin") for line in cfg.split("\n") for arg in line.split(" ") if arg]
     if ctx.attr.sanitizer:
-
         # Keep the separately pinned sysroot, C++ headers and instrumented
         # runtimes at the relative paths used in the upstream add-on config.
         ctx.extract(ctx.path(ctx.attr.addon), output = "addon", stripPrefix = "elide-toolchain")
@@ -103,6 +102,7 @@ def _cc_bundle_impl(ctx):
         args.extend([token for line in ctx.read(archive.get_child(cfgdir + profile + ".cfg")).split("\n") for token in line.split(" ") if token])
         addon_cfg = ctx.read(addon.get_child(cfgdir + profile + ".addon.cfg"))
         args.extend([flag.replace("<CFGDIR>/../../..", "${here}/addon") for line in addon_cfg.split("\n") for flag in line.split(" ") if flag])
+        ctx.template("probe_cc", ctx.attr._wrapper, {"@DRIVER_FLAGS@": " ".join(['"' + arg + '"' for arg in args])})
         args.extend(["-shared-libsan", "-flto=thin", "-ffat-lto-objects", "-Wno-unused-command-line-argument", "-Wno-backend-plugin"])
     if darwin:
         args.extend(["-isysroot", "${here}/apple-sdk"])

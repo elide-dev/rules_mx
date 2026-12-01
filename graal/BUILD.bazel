@@ -41,6 +41,7 @@ exports_files([
     "sl_fixture_test.py",
     "shaded_inputs.json",
     "graalpython_inputs.json",
+    "graalpython_packed.json",
     "hsdis.json",
     "libffi.json",
     "zstd.json",

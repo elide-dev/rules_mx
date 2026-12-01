@@ -145,3 +145,5 @@ py_binary(
     name = "pack_sanitizer",
     srcs = ["pack_sanitizer.py"],
 )
+
+exports_files(["sanitizer_test.py"])

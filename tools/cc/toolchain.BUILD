@@ -187,4 +187,4 @@ exports_files([
     "cc",
 ])
 
-exports_files(glob(["addon/share/elide-toolchain/sanitizers/*.addon.json"], allow_empty = True) + ["bin/llvm-ar", "bin/llvm-nm", "bin/llvm-readelf"])
+exports_files(glob(["addon/share/elide-toolchain/sanitizers/*.addon.json", "probe_cc"], allow_empty = True) + ["bin/llvm-ar", "bin/llvm-nm", "bin/llvm-readelf"])
