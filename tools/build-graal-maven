@@ -59,6 +59,9 @@ def main():
                 shutil.copytree(ROOT / "bazel-bin" / package.name / "repository", staged)
                 checker = generator["bazel_source"]("@graal_release_tools//:ci/elide/check-maven-closure.py")
                 subprocess.run(["python3", checker, staged], check=True)
+                # Bazel tree artifacts are read-only. Moving a directory between
+                # parents on macOS requires updating its parent entry.
+                staged.chmod(0o755)
                 staged.rename(output)
 
 
