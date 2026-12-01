@@ -14,11 +14,11 @@ ROOT = Path(__file__).resolve().parents[1]
 OVERLAYS = ROOT / "graal"
 
 
-def checkout_files(checkout):
+def checkout_files(checkout, directory=Path(".")):
     if (checkout / ".git").exists():
         files = (
             subprocess.check_output(
-                ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+                ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", directory.as_posix()],
                 cwd=checkout,
             )
             .decode()
@@ -28,7 +28,7 @@ def checkout_files(checkout):
             {Path(file) for file in files if file and (checkout / file).is_file()}
         )
     return sorted(
-        file.relative_to(checkout) for file in checkout.rglob("*") if file.is_file()
+        file.relative_to(checkout) for file in (checkout / directory).rglob("*") if file.is_file()
     )
 
 
@@ -144,8 +144,7 @@ def scan(workspace, patches):
         sources.update(
             {
                 Path(suite) / path.relative_to(directory): checkout / path
-                for path in checkout_files(checkout)
-                if path.is_relative_to(directory)
+                for path in checkout_files(checkout, directory)
             }
         )
     roots = tuple(watch_dirs)
