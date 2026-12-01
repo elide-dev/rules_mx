@@ -16,7 +16,7 @@ def main(smoke, archive, checksum):
         raise ValueError(f"Invalid checksum for {archive.name}")
     platform = archive.name.removesuffix(".tar.gz").rsplit("-", 2)[1:]
     with tempfile.TemporaryDirectory() as temp:
-        work = Path(temp)
+        work = Path(temp).resolve()
         with tarfile.open(archive) as bundle:
             bundle.extractall(work, filter="data")
         home = work / archive.name.removesuffix(".tar.gz")
