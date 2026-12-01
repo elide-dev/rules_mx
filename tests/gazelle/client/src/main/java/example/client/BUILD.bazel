@@ -3,6 +3,7 @@ load("@rules_mx//mx:java.bzl", "elide_java_library")
 elide_java_library(
     name = "client",
     srcs = ["ApiClient.java"],
+    coverage_enabled = False,
     javac_opts = [
         "--release",
         "17",
