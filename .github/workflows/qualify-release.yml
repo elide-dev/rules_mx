@@ -162,12 +162,17 @@ jobs:
         with:
           name: qualification-${{ matrix.platform }}
           path: reports
+      - uses: actions/download-artifact@v4
+        if: matrix.platform == 'linux-amd64'
+        with:
+          name: sanitizers-${{ inputs.version }}-linux-amd64
+          path: staged
       - name: Compare downloaded archives with native build records
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
           records=(reports/archive.json reports/ee-archive.json)
-          if [[ "$PLATFORM" == linux-amd64 ]]; then records+=(reports/llvm-backend.json); fi
+          if [[ "$PLATFORM" == linux-amd64 ]]; then records+=(reports/{llvm-backend,asan,msan,tsan}.json); fi
           tools/release-report verify-download --revision "$GITHUB_SHA" --platform "$PLATFORM" --directory staged --output stage-download.json "${records[@]}"
       - uses: actions/upload-artifact@v4
         with:
