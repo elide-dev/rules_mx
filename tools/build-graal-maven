@@ -23,6 +23,7 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, required=True, help="A new output Maven repository or platform ZIP")
     parser.add_argument("--buildbuddy", action="store_true")
+    parser.add_argument("--build-events", type=Path, help="Write the final Bazel target's JSON build events")
     parser.add_argument("--native-bundle", metavar="PLATFORM=ZIP", action="append", default=[],
                         help="Merge one Bazel maven_native_resources.zip from each release platform")
     parser.add_argument("--collect-natives", action="store_true",
@@ -54,6 +55,8 @@ def main():
             source.rename(work / name)
             (work / name / ".mx_vcs_root").touch()
         build = [ROOT / "tools/buildbuddy", "build", "--config=buildbuddy-rbe"] if args.buildbuddy else ["bazelisk", "build"]
+        if args.build_events:
+            build.append("--build_event_json_file=" + str(args.build_events.resolve()))
         if args.collect_natives:
             subprocess.run([*build, "--config=dev", f"--repo_env=RULES_MX_CHECKOUTS={work}",
                             "--//graal/vm:release_version=" + args.version, "--remote_download_outputs=toplevel",
