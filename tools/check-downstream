@@ -2,29 +2,55 @@
 """Transfer only a NIL bundle and its Java API jars between two external Bazel workspaces."""
 
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import shutil
 import subprocess
 import tempfile
+from threading import Thread
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = ROOT / "tests/downstream"
 SOURCES = ROOT / "tests/native_image/layers"
 
 
+@contextmanager
+def serve_archive(archive):
+    # The repository rule downloads the archive during analysis on the Bazel client.
+    with tempfile.TemporaryDirectory() as directory:
+        (Path(directory) / "release.tar.gz").symlink_to(archive.resolve(strict=True))
+        handler = partial(SimpleHTTPRequestHandler, directory=directory)
+        with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
+            thread = Thread(target=server.serve_forever, daemon=True)
+            thread.start()
+            try:
+                yield f"http://127.0.0.1:{server.server_port}/release.tar.gz"
+            finally:
+                server.shutdown()
+                thread.join()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--archive-url", required=True)
+    archive = parser.add_mutually_exclusive_group(required=True)
+    archive.add_argument("--archive-url")
+    archive.add_argument("--archive", type=Path, help="Serve a staged tar.gz to the local Bazel client")
     parser.add_argument("--sha256", required=True)
     parser.add_argument("--strip-prefix", required=True)
     parser.add_argument("--platform", required=True)
     parser.add_argument("--buildbuddy", action="store_true")
     parser.add_argument("--work-dir", type=Path, help="Reuse a qualification directory across runs")
     args = parser.parse_args()
+    with (serve_archive(args.archive) if args.archive else nullcontext(args.archive_url)) as url:
+        qualify(args, url)
+
+
+def qualify(args, url):
     module = (FIXTURE / "MODULE.bazel.in").read_text()
-    for key, value in (("PLATFORM", args.platform), ("ARCHIVE_URL", args.archive_url),
+    for key, value in (("PLATFORM", args.platform), ("ARCHIVE_URL", url),
                        ("ARCHIVE_PREFIX", args.strip_prefix), ("ARCHIVE_SHA", args.sha256)):
         module = module.replace(key, json.dumps(value))
     with (nullcontext(args.work_dir) if args.work_dir else tempfile.TemporaryDirectory()) as scratch:
