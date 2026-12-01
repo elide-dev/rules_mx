@@ -70,6 +70,7 @@ elide_java_toolchain(
         ":exec_linux_amd64": "@elide_linux_amd64//:elide",
         ":exec_linux_arm64": "@elide_linux_arm64//:elide",
         ":exec_macos_arm64": "@elide_macos_arm64//:elide",
+        ":exec_windows_amd64": "@elide_windows_amd64//:elide",
     }),
     log_routes = True,
     misc = [

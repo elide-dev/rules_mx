@@ -68,7 +68,7 @@ elide.install(
     python = True,
     version = "1.6.3",
 )
-use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains")
+use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains", "elide_windows_amd64")
 
 register_toolchains(
     "@elide_toolchains//:all",
