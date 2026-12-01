@@ -6,7 +6,7 @@ load("@rules_python//python:py_test.bzl", "py_test")
 
 java_import(name = "base", jars = ["libbase.jar"])
 java_import(name = "middle", jars = ["libmiddle.jar"], deps = [":base"])
-elide_java_library(name = "application", srcs = ["Main.java"], deps = [":middle"])
+elide_java_library(name = "application", unified_release = 21, srcs = ["Main.java"], deps = [":middle"])
 java_test(
     name = "jvm_test",
     main_class = "app.Main",
