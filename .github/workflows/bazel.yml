@@ -8,10 +8,10 @@ on:
 permissions:
   contents: read
 
-# A new commit supersedes earlier tests for the same PR. Each push to main has its own run.
+# Run push and PR checks at the newest revision. Manual runs retain their own group.
 concurrency:
-  group: bazel-${{ github.event.pull_request.number || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: bazel-${{ github.event.pull_request.number || (github.event_name == 'push' && github.ref) || github.run_id }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
   test:
