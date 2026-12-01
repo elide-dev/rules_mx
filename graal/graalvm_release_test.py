@@ -9,8 +9,8 @@ import tempfile
 import zipfile
 
 
-def run(*command, cwd=None):
-    result = subprocess.run([str(arg) for arg in command], cwd=cwd, capture_output=True, text=True)
+def run(*command, cwd=None, env=None):
+    result = subprocess.run([str(arg) for arg in command], cwd=cwd, env=env, capture_output=True, text=True)
     output = result.stdout + result.stderr
     if result.returncode:
         if cwd and Path(command[0]).name == "native-image":
@@ -97,7 +97,8 @@ def main(archive):
         run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
             "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
             "Layered", "layered", cwd=work)
-        check(run(work / "layered", cwd=work).strip() == "base-middle", "Unexpected layered executable output")
+        runtime_env = dict(os.environ, LD_LIBRARY_PATH=str(work))
+        check(run(work / "layered", cwd=work, env=runtime_env).strip() == "base-middle", "Unexpected layered executable output")
         print(version.strip())
         print(native.strip())
 
