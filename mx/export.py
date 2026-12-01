@@ -953,6 +953,17 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
         "jmh_metadata": jmh in participants,
         "release": release,
     }
+    # JavaBuilder trims up through the first src/ in a package path. Nested
+    # mx project roots can leave a project directory in the distribution sources.
+    prefixes = set()
+    for project in members:
+        if project.isJavaProject():
+            for directory in project.source_dirs():
+                parts = Path(directory).relative_to(project.suite.dir).parts
+                if parts.count("src") > 1:
+                    prefixes.add("/".join(parts[parts.index("src") + 1:]) + "/")
+    if prefixes:
+        result["source_prefixes"] = sorted(prefixes)
     if charset_filter in participants:
         result["exclude_services"] = ["java.nio.charset.spi.CharsetProvider"]
     if any(

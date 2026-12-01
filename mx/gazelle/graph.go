@@ -116,6 +116,7 @@ func (g *importer) loadGraph(root, filename string, seen map[label.Label]bool) e
 			PomFilename                string   `json:"pom_filename"`
 			RuntimeDeps                []string `json:"runtime_deps"`
 			Deps, Contents, Directives []string
+			SourcePrefixes             []string `json:"source_prefixes"`
 			AddExports                 []string `json:"add_exports"`
 			ModuleExports              []string `json:"module_exports"`
 			SnippetsPattern            string   `json:"snippets_pattern"`
@@ -439,6 +440,9 @@ func (g *importer) loadGraph(root, filename string, seen map[label.Label]bool) e
 		} else if len(dist.Contents) > 0 {
 			r.SetKind("mx_jar_dist")
 			r.SetAttr("contents", dist.Contents)
+			if len(dist.SourcePrefixes) != 0 {
+				r.SetAttr("source_prefixes", dist.SourcePrefixes)
+			}
 			if len(dist.Overlays) > 0 {
 				r.SetAttr("overlays", dist.Overlays)
 			}
@@ -886,7 +890,7 @@ func graphKind(k string) bool {
 func (g *importer) Kinds() map[string]rule.KindInfo {
 	kinds := g.javaLanguage.Kinds()
 	managed := map[string]bool{}
-	for _, a := range strings.Fields("parent_artifact installation group version case_inputs source_package template substitutions compiler include_dirs build_inputs aliases ninja home jni use_jdk_headers parent_release provenance suites graalvm_version filename jdk_static_libraries headers header_patterns sources profiles os_layouts jdk_archive launcher actual install prefix jdk_homes platform_copts main_class output image_args platform_image_args output_directory classpath modulepath links windows_command runtime roots builders lines java_args groups exports native_cases copts includes sidecars wat2wasm wasm2wat tool sdk modules languages variants config root cases llvm_link format members file_list archive_imports overlays shade shade_inputs manifest platform_artifact_names out content contents directives release snippets_pattern archived_libraries jmh_metadata exclude_services jni_services truffle_services graal_services graal_test_services module_name add_exports module_exports jni_headers abi_after_javac coverage_enabled coverage_exclude_packages copies literals srcs deps packages launcher tags data runtime_deps jvm_flags test_class project processor_class generates_api plugins resources mx_resource_root mx_resource_roots unified_release javac_opts javacopts testonly visibility") {
+	for _, a := range strings.Fields("parent_artifact installation group version case_inputs source_package template substitutions compiler include_dirs build_inputs aliases ninja home jni use_jdk_headers parent_release provenance suites graalvm_version filename jdk_static_libraries headers header_patterns sources profiles os_layouts jdk_archive launcher actual install prefix jdk_homes platform_copts main_class output image_args platform_image_args output_directory classpath modulepath links windows_command runtime roots builders lines java_args groups exports native_cases copts includes sidecars source_prefixes wat2wasm wasm2wat tool sdk modules languages variants config root cases llvm_link format members file_list archive_imports overlays shade shade_inputs manifest platform_artifact_names out content contents directives release snippets_pattern archived_libraries jmh_metadata exclude_services jni_services truffle_services graal_services graal_test_services module_name add_exports module_exports jni_headers abi_after_javac coverage_enabled coverage_exclude_packages copies literals srcs deps packages launcher tags data runtime_deps jvm_flags test_class project processor_class generates_api plugins resources mx_resource_root mx_resource_roots unified_release javac_opts javacopts testonly visibility") {
 		managed[a] = true
 	}
 	for _, k := range strings.Fields("mx_thin_launcher mx_patch_module mx_jvmci_library mx_shaded_java mx_files mx_project mx_whole_java mx_processed_java mx_processor mx_test_class") {
