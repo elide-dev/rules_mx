@@ -2,9 +2,8 @@ common --enable_platform_specific_config
 build --macos_minimum_os=12.0
 build --features=-macos_minimum_os
 build --host_features=-macos_minimum_os
-common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
-# Windows builds use the MSVC toolchain discovered by rules_cc.
-common:windows --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0
+common:macos --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
+common:linux --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=1
 # JVM-only workspaces do not consume a host Android SDK.
 common --repo_env=ANDROID_HOME=
 

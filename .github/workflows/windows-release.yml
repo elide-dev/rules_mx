@@ -57,7 +57,7 @@ jobs:
         shell: pwsh
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          & $bazel --output_user_root=C:/b build --enable_runfiles --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 //graal/vm:release_files
+          & $bazel --output_user_root=C:/b build --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --toolchain_resolution_debug=@bazel_tools//tools/cpp:toolchain_type --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 //graal/vm:release_files
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $archive = "bazel-bin/graal/vm/graalvm-ce-25.6.0-elide.0-windows-amd64.zip"
           $expected = ((Get-Content "$archive.sha256" -Raw) -split '\s+')[0]
@@ -68,5 +68,5 @@ jobs:
         shell: pwsh
         run: |
           $bazel = Join-Path $env:RUNNER_TEMP bazelisk.exe
-          & $bazel --output_user_root=C:/b test --enable_runfiles --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 --test_output=errors //graal/vm:ee_release_test
+          & $bazel --output_user_root=C:/b test --enable_runfiles --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0 --toolchain_resolution_debug=@bazel_tools//tools/cpp:toolchain_type --config=source-native-image -c opt --//graal/vm:release_version=25.6.0-elide.0 --test_output=errors //graal/vm:ee_release_test
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
