@@ -245,6 +245,7 @@ release_archive(
     "ci/elide/blocked.certs",
     "ci/elide/smoke-ee.sh",
     "ci/elide/check-jdwp.sh",
+    "ci/elide/check-llvm-backend.sh",
 ])
 filegroup(
     name = "smoke_inputs",

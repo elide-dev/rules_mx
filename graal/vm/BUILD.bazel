@@ -89,3 +89,52 @@ py_test(
     ],
     tags = ["manual"],
 )
+
+mx_archive_layout(
+    name = "llvm_backend_release_files",
+    format = "tar",
+    members = {},
+    archive_imports = {"@graal//substratevm:llvm_backend_release_layout": "="},
+    release_platform = "linux-amd64",
+    release_product = "graalvm-llvm-backend",
+    release_version = ":release_version",
+    wrap_release = False,
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    tags = ["manual"],
+    visibility = ["//visibility:public"],
+)
+
+filegroup(
+    name = "ce_archive",
+    srcs = [":release_files"],
+    output_group = "archive",
+    tags = ["manual"],
+)
+
+filegroup(
+    name = "llvm_backend_archive",
+    srcs = [":llvm_backend_release_files"],
+    output_group = "archive",
+    tags = ["manual"],
+)
+
+py_test(
+    name = "llvm_backend_release_test",
+    srcs = ["llvm_backend_release_test.py"],
+    size = "enormous",
+    args = [
+        "$(rootpath @graal_release_tools//:ci/elide/check-llvm-backend.sh)",
+        "$(rootpath :ce_archive)",
+        "$(rootpath :llvm_backend_archive)",
+        "$(rootpath //tools/cc:llvm_config_linux_amd64)",
+    ],
+    data = [
+        "@graal_release_tools//:ci/elide/check-llvm-backend.sh",
+        ":ce_archive",
+        ":llvm_backend_archive",
+        "//tools/cc:llvm_config_linux_amd64",
+        "//tools/cc:llvm_backend_tools",
+    ],
+    target_compatible_with = ["@platforms//os:linux", "@platforms//cpu:x86_64"],
+    tags = ["manual"],
+)
