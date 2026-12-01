@@ -117,15 +117,36 @@ jobs:
         run: |
           archive="bazel-bin/graal/vm/graalvm-ce-$VERSION-$PLATFORM.tar.gz"
           digest=$(sha256sum "$archive" | cut -d' ' -f1)
-          tools/check-downstream --archive "$archive" --sha256 "$digest" --strip-prefix "graalvm-ce-$VERSION-$PLATFORM" --platform linux-x64
+          tools/check-downstream --archive "$archive" --sha256 "$digest" --strip-prefix "graalvm-ce-$VERSION-$PLATFORM" --platform linux-x64 --test-events downstream.bep --transfer-report reports/transferred.json
+          tools/release-report record --events downstream.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate downstream-nil --artifact reports/transferred.json --output reports/downstream-nil.json
       - name: Record JVM coverage and JMH measurements
         if: matrix.platform == 'linux-amd64'
         run: |
           tools/check-coverage --build_event_json_file=coverage.bep
           tools/release-report record --events coverage.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate coverage --artifact bazel-out/_coverage/_coverage_report.dat --output reports/coverage.json
           cp bazel-out/_coverage/_coverage_report.dat reports/jvm.lcov
+          tools/check-coverage --native --build_event_json_file=native-coverage.bep
+          cp bazel-out/_coverage/_coverage_report.dat reports/native.lcov
+          tools/release-report record --events native-coverage.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate native-coverage --artifact reports/native.lcov --output reports/native-coverage.json
           MX_BENCHMARK_RESULTS="$PWD/reports/truffle-jmh.json" bazelisk run --config=labsjdk --build_event_json_file=benchmark.bep //graal/truffle:benchmark
           tools/release-report record --events benchmark.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate benchmark --artifact reports/truffle-jmh.json --output reports/benchmark.json
+      - name: Qualify versioned SDK and Truffle API references
+        if: always() && matrix.platform == 'linux-amd64'
+        run: |
+          source=$(jq -r '.commit["commit.rev"]' graal/source.json)
+          flags=(--config=apidocs "--//graal/apidocs:version=$VERSION" "--//graal/apidocs:source_ref=$source")
+          bazelisk test "${flags[@]}" --build_event_json_file=api.bep //graal/apidocs:apidocs_test //graal/apidocs:release_archives
+          mkdir -p api-archives reports
+          for ref in sdk truffle; do
+            cp "bazel-bin/graal/apidocs/$ref-$VERSION.tar.zst" api-archives/
+          done
+          tools/release-report record --revision "$GITHUB_SHA" --platform release --gate api-references --events api.bep --artifact "api-archives/sdk-$VERSION.tar.zst" --artifact "api-archives/truffle-$VERSION.tar.zst" --output reports/api-references.json
+      - uses: actions/upload-artifact@v4
+        if: matrix.platform == 'linux-amd64'
+        with:
+          name: api-references-${{ inputs.version }}
+          path: api-archives/
+          if-no-files-found: error
       - name: Build and exercise the sanitizer archives
         if: always() && matrix.platform == 'linux-amd64'
         env:
@@ -195,16 +216,20 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           shopt -s nullglob
-          expected=(--expect linux-amd64/llvm-backend --expect linux-amd64/coverage --expect linux-amd64/benchmark)
+          expected=(--expect linux-amd64/llvm-backend --expect linux-amd64/coverage --expect linux-amd64/benchmark --expect linux-amd64/native-coverage --expect linux-amd64/downstream-nil)
           for sanitizer in asan msan tsan; do expected+=(--expect "linux-amd64/$sanitizer"); done
           expected+=(--expect release/maven-closure --expect release/maven-consumer --expect release/api-references)
           for platform in linux-amd64 linux-aarch64 macos-aarch64 windows-amd64; do
             for gate in ce-archive ce-smoke ee-archive ee-smoke stage-download; do expected+=(--expect "$platform/$gate"); done
           done
           source=$(jq -r '.commit["commit.rev"]' graal/source.json)
-          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,llvm-backend,coverage,benchmark,stage-download,asan,msan,tsan,maven-closure,maven-consumer,api-references}.json
+          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,llvm-backend,coverage,native-coverage,downstream-nil,benchmark,stage-download,asan,msan,tsan,maven-closure,maven-consumer,api-references}.json
       - uses: actions/upload-artifact@v4
         with:
           name: release-qualification-${{ inputs.version }}
           path: qualification.json
           if-no-files-found: error
+      - name: Require every release gate to pass
+        run: |
+          jq -r '.gates[] | select(.status != "passed") | [.platform, .gate, .status] | @tsv' qualification.json
+          jq -e '.qualified' qualification.json

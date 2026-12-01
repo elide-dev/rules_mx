@@ -5,6 +5,7 @@ import argparse
 from contextlib import contextmanager, nullcontext
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+import hashlib
 import json
 from pathlib import Path
 import shutil
@@ -43,6 +44,8 @@ def main():
     parser.add_argument("--platform", required=True)
     parser.add_argument("--buildbuddy", action="store_true")
     parser.add_argument("--work-dir", type=Path, help="Reuse a qualification directory across runs")
+    parser.add_argument("--test-events", type=Path, help="Retain the consumer Bazel test events")
+    parser.add_argument("--transfer-report", type=Path, help="Write hashes for the transferred NIL and API JARs after runtime and coverage validation")
     args = parser.parse_args()
     with (serve_archive(args.archive) if args.archive else nullcontext(args.archive_url)) as url:
         qualify(args, url)
@@ -73,19 +76,28 @@ def qualify(args, url):
         for source in ("Base.java", "Middle.java"):
             shutil.copyfile(SOURCES / source, producer / source)
         run(producer, "build", "//:base", "//:middle", "//:bundle")
+        transferred = {}
         for name in ("libbase.jar", "libmiddle.jar", "libmiddle.nil"):
             [file] = (producer / "bazel-bin").rglob(name)
-            shutil.copyfile(file, consumer / name)
+            copied = consumer / name
+            shutil.copyfile(file, copied)
+            if args.transfer_report:
+                with copied.open("rb") as stream:
+                    transferred[name] = {"size_bytes": copied.stat().st_size, "sha256": hashlib.file_digest(stream, "sha256").hexdigest()}
         (consumer / "jvm").mkdir(exist_ok=True)
         (consumer / "app").mkdir(exist_ok=True)
         shutil.copyfile(FIXTURE / "jvm.BUILD", consumer / "jvm/BUILD.bazel")
         shutil.copyfile(SOURCES / "Main.java", consumer / "app/Main.java")
         shutil.copyfile(SOURCES / "roundtrip_test.py", consumer / "roundtrip_test.py")
-        run(consumer, "test", "--test_output=errors", "//jvm:jvm_test", "//:layer_test")
+        events = ["--build_event_json_file=" + str(args.test_events.resolve())] if args.test_events else []
+        run(consumer, "test", *events, "--test_output=errors", "//jvm:jvm_test", "//:layer_test")
         run(consumer, "coverage", "--combined_report=lcov", "--instrumentation_filter=//", "//jvm:jvm_test")
         coverage = (consumer / "bazel-out/_coverage/_coverage_report.dat").read_text()
         if not {"SF:app/Main.java", "DA:5,0", "DA:7,1"}.issubset(coverage.splitlines()):
             raise ValueError("The downstream main method has no executed line in the combined report")
+        if args.transfer_report:
+            args.transfer_report.write_text(json.dumps({"release_sha256": args.sha256, "transferred": transferred},
+                                                       sort_keys=True, indent=2) + "\n")
 
 
 if __name__ == "__main__":
