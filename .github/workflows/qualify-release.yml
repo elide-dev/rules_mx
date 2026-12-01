@@ -126,6 +126,17 @@ jobs:
           cp bazel-out/_coverage/_coverage_report.dat reports/jvm.lcov
           MX_BENCHMARK_RESULTS="$PWD/reports/truffle-jmh.json" bazelisk run --config=labsjdk --build_event_json_file=benchmark.bep //graal/truffle:benchmark
           tools/release-report record --events benchmark.bep --platform "$PLATFORM" --revision "$GITHUB_SHA" --gate benchmark --artifact reports/truffle-jmh.json --output reports/benchmark.json
+      - name: Build and exercise the sanitizer archives
+        if: always() && matrix.platform == 'linux-amd64'
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: tools/qualify-graal-sanitizers --buildbuddy --version "$VERSION" --revision "$GITHUB_SHA" --output sanitizer-archives --reports reports
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.platform == 'linux-amd64'
+        with:
+          name: sanitizers-${{ inputs.version }}-linux-amd64
+          path: sanitizer-archives/
+          if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -151,12 +162,17 @@ jobs:
         with:
           name: qualification-${{ matrix.platform }}
           path: reports
+      - uses: actions/download-artifact@v4
+        if: matrix.platform == 'linux-amd64'
+        with:
+          name: sanitizers-${{ inputs.version }}-linux-amd64
+          path: staged
       - name: Compare downloaded archives with native build records
         env:
           PLATFORM: ${{ matrix.platform }}
         run: |
           records=(reports/archive.json reports/ee-archive.json)
-          if [[ "$PLATFORM" == linux-amd64 ]]; then records+=(reports/llvm-backend.json); fi
+          if [[ "$PLATFORM" == linux-amd64 ]]; then records+=(reports/{llvm-backend,asan,msan,tsan}.json); fi
           tools/release-report verify-download --revision "$GITHUB_SHA" --platform "$PLATFORM" --directory staged --output stage-download.json "${records[@]}"
       - uses: actions/upload-artifact@v4
         with:

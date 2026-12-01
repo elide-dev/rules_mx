@@ -254,6 +254,7 @@ def graalpy_resources(
         posix_srcs,
         posix_copts,
         posix_linkopts,
+        compression,
         graal_version_full,
         graal_version_hex,
         pyconfig_srcs,
@@ -320,11 +321,6 @@ def graalpy_resources(
         libs = "py_native_" + profile
         native_home = "lib/graalpy" + graal_version + "/"
         native_root = _RESOURCE_ROOT + platform + "/"
-        _resource_layout(libs, platform + "/native", {
-            ":" + binary: native_root + native_home + "libzsupport" + extension,
-            ":" + posix: native_root + native_home + "libposix" + extension,
-        })
-        home = "py_install_home_" + profile
         extensions, pyconfig, sysconfig_file, sysconfig = _native_extensions(
             profile = profile,
             os = os,
@@ -341,13 +337,40 @@ def graalpy_resources(
             cext_srcs = cext_srcs,
             cext_results = cext_results,
         )
+        config_files = {
+            pyconfig: "include/python" + python_version + abiflags + "/pyconfig.h",
+            sysconfig_file: "lib/python" + python_version + "/" + sysconfig,
+        }
+        native_files = {target: native_home + path for target, path in extensions.items()} | config_files | {
+            ":" + binary: native_home + "libzsupport" + extension,
+            ":" + posix: native_home + "libposix" + extension,
+        }
+        for codec, config in compression.items():
+            tree = Label("@graalpy_" + codec + "_src//:tree")
+            project = "py_" + codec + "_" + profile
+            member = "bin/lib" + codec + "support" + extension
+            _cmake_files(
+                project,
+                native.glob(["graalpython/python-lib" + codec + "/**"]),
+                [tree],
+                {key: value.replace("{source}", "$$EXT_BUILD_ROOT$$/$(execpath %s)" % tree) for key, value in config.items()} | {
+                    "CMAKE_BUILD_TYPE": "Release",
+                },
+                [member],
+                ["install"],
+                compatible,
+            )
+            target = project + "/" + member
+            mx_cmake_output(name = target, project = ":" + project, member = member)
+            native_files[":" + target] = native_home + member.removeprefix("bin/")
+        _resource_layout(libs, platform + "/native", {
+            target: native_root + path for target, path in native_files.items()
+        })
+        home = "py_install_home_" + profile
         mx_archive_layout(
             name = home,
             format = "dir",
-            members = {target: native_home + path for target, path in extensions.items()} | {
-                pyconfig: "include/python" + python_version + abiflags + "/pyconfig.h",
-                sysconfig_file: "lib/python" + python_version + "/" + sysconfig,
-            },
+            members = config_files,
             archive_imports = {
                 ":py_resource_libpython": _RESOURCE_ROOT + "libpython/*=lib/python" + python_version + "/",
                 ":py_resource_libgraalpy": _RESOURCE_ROOT + "libgraalpy/*=" + native_home,
