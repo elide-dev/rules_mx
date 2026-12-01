@@ -46,7 +46,7 @@ def main():
             [cli] = (ROOT / "bazel-bin/external").glob("*/mx_cli")
             mx = [cli, "-p", str(work / "graal/vm"),
                   "--env", "ni-ce", "--dynamicimports", "/graal-js,/graalpython,/wasm", "bazel-maven",
-                  "--all-suites", "--version", args.version, "--output", str(package / "manifest.json"),
+                  "--all-suites", "--javadoc", "--version", args.version, "--output", str(package / "manifest.json"),
                   "--build-file", str(package / "BUILD.bazel")]
             for dist in SVM:
                 mx.extend(["--include", "substratevm:" + dist])

@@ -13,9 +13,9 @@ bazel_dep(name = "rules_elide", version = "0.6.1")
 # JavaBuilder processor fixes together. The pin also includes the Python launcher fix in PR 138.
 archive_override(
     module_name = "rules_elide",
-    integrity = "sha256-4w2paW+YXvFjTJyUi4spSBIJ7vdXFET3EH4ODYiCsQ8=",
-    strip_prefix = "rules_elide-187793167c918beb554db84294bea4eff3f559f8",
-    urls = ["https://github.com/elide-dev/rules_elide/archive/187793167c918beb554db84294bea4eff3f559f8.tar.gz"],
+    integrity = "sha256-Is3o/aTr07Bu6dYkZxHnQvPMe+3XNmuODw3sBopgIso=",
+    strip_prefix = "rules_elide-9038e6523a86eee9c8f466693d87e13d479a87b3",
+    urls = ["https://github.com/elide-dev/rules_elide/archive/9038e6523a86eee9c8f466693d87e13d479a87b3.tar.gz"],
 )
 
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
