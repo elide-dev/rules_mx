@@ -37,6 +37,22 @@ jobs:
           echo "$DIGEST  bazelisk" | shasum -a 256 -c
           chmod +x bazelisk
           echo "$PWD" >> "$GITHUB_PATH"
+      - name: Read the pinned Graal revision
+        id: graal
+        if: matrix.platform == 'linux-amd64'
+        run: echo "revision=$(jq -r '.commit["commit.rev"]' graal/source.json)" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        if: matrix.platform == 'linux-amd64'
+        with:
+          repository: elide-dev/graal
+          ref: ${{ steps.graal.outputs.revision }}
+          path: .graal-dev/graal
+          persist-credentials: false
+      - name: Record the upstream mx gate selection
+        if: matrix.platform == 'linux-amd64'
+        run: |
+          mkdir -p reports
+          tools/graal-gate-inventory .graal-dev/graal --output reports/upstream-gates.json
       - name: Build and digest the versioned CE archive
         run: |
           mkdir -p reports
@@ -164,11 +180,13 @@ jobs:
         run: |
           shopt -s nullglob
           expected=(--expect linux-amd64/llvm-backend --expect linux-amd64/coverage --expect linux-amd64/benchmark)
+          for sanitizer in asan msan tsan; do expected+=(--expect "linux-amd64/$sanitizer"); done
+          expected+=(--expect release/maven-closure --expect release/maven-consumer --expect release/api-references)
           for platform in linux-amd64 linux-aarch64 macos-aarch64 windows-amd64; do
             for gate in ce-archive ce-smoke ee-archive ee-smoke stage-download; do expected+=(--expect "$platform/$gate"); done
           done
           source=$(jq -r '.commit["commit.rev"]' graal/source.json)
-          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,llvm-backend,coverage,benchmark,stage-download}.json
+          tools/release-report aggregate --revision "$GITHUB_SHA" --version "$VERSION" --graal-revision "$source" "${expected[@]}" --output qualification.json reports/*/{archive,smoke,ee-archive,ee-smoke,llvm-backend,coverage,benchmark,stage-download,asan,msan,tsan,maven-closure,maven-consumer,api-references}.json
       - uses: actions/upload-artifact@v4
         with:
           name: release-qualification-${{ inputs.version }}
