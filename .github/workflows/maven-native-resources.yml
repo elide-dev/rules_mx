@@ -46,6 +46,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: actions/setup-python@v5
+        if: runner.os != 'macOS'
         with:
           python-version: "3.13"
       - name: Install the pinned Bazelisk
@@ -56,7 +57,7 @@ jobs:
           file=bazelisk
           if [[ "$RUNNER_OS" == Windows ]]; then file=bazelisk.exe; fi
           curl -fsSL --retry 5 "https://github.com/bazelbuild/bazelisk/releases/download/v1.30.0/bazelisk-$ASSET" -o "$file"
-          python -c 'import hashlib, sys; sys.exit(hashlib.file_digest(open(sys.argv[1], "rb"), "sha256").hexdigest() != sys.argv[2])' "$file" "$DIGEST"
+          python3 -c 'import hashlib, sys; sys.exit(hashlib.file_digest(open(sys.argv[1], "rb"), "sha256").hexdigest() != sys.argv[2])' "$file" "$DIGEST"
           chmod +x "$file"
           echo "$RUNNER_TEMP/maven-bazel" >> "$GITHUB_PATH"
       - name: Configure Windows runfiles
@@ -66,7 +67,7 @@ jobs:
           @("startup --output_user_root=C:/b", "common --enable_runfiles", "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0") | Set-Content user.bazelrc
       - name: Build the target platform inputs
         shell: bash
-        run: python tools/build-graal-maven --collect-natives --version "$VERSION" --output "maven-natives/$PLATFORM.zip"
+        run: python3 tools/build-graal-maven --collect-natives --version "$VERSION" --output "maven-natives/$PLATFORM.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: maven-natives-${{ matrix.platform }}
