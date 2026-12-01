@@ -156,10 +156,12 @@ py_test(
         "manual",
         "no-remote-exec",
     ],
-    target_compatible_with = [
-        "@platforms//os:linux",
-        "@platforms//cpu:x86_64",
-    ],
+    target_compatible_with = select({
+        "//tools/cc:profile_linux_amd64": [],
+        "//tools/cc:profile_linux_arm64": [],
+        "//tools/cc:profile_macos_arm64": [],
+        "//conditions:default": ["@platforms//:incompatible"],
+    }),
 )
 
 pom_classpath_test(

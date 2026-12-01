@@ -6,6 +6,7 @@ import gzip
 import hashlib
 import json
 from pathlib import Path, PurePosixPath
+import plistlib
 import re
 import shutil
 import stat
@@ -76,6 +77,24 @@ def _install_jdk(tree, spec, explicit_members):
             )
 
         bundle.extractall(destination, members=contents, filter=select)
+
+
+def _install_macos_bundle(tree, jdk_archive, version):
+    contents = tree / "Contents"
+    with tarfile.open(jdk_archive) as archive:
+        for relative in ("Info.plist", "MacOS/libjli.dylib"):
+            member, = (item for item in archive if item.name.endswith("/Contents/" + relative))
+            destination = contents / relative
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            with archive.extractfile(member) as source:
+                if relative == "Info.plist":
+                    info = plistlib.load(source)
+                    info["CFBundleName"] = "GraalVM CE " + version
+                    destination.write_bytes(plistlib.dumps(info))
+                else:
+                    with destination.open("wb") as target:
+                        shutil.copyfileobj(source, target)
+                    destination.chmod(member.mode & 0o777)
 
 
 def _write_tree_archive(tree, output, prefix=None, dereference=False):
@@ -232,6 +251,10 @@ def main():
     if args[:1] == ["--archive-prefix"]:
         prefix = _relative(args[1])
         args = args[2:]
+    macos_bundle = None
+    if args[:1] == ["--macos-jdk-bundle"]:
+        macos_bundle = args[1:3]
+        args = args[3:]
     links = {}
     if args[:1] == ["--links"]:
         links = json.loads(args[1])
@@ -264,6 +287,9 @@ def main():
         if (homes or tar_trees or image_groups or prefix) and not tree:
             tree = Path(stack.enter_context(tempfile.TemporaryDirectory()))
         if tree:
+            archive_tree = tree
+            if macos_bundle:
+                tree = tree / "Contents/Home"
             tree.mkdir(parents=True, exist_ok=True)
             for name, source in entries:
                 destination = tree / name
@@ -298,7 +324,9 @@ def main():
             if directory:
                 return
             if homes or tar_trees or image_groups or prefix:
-                _write_tree_archive(tree, output, prefix)
+                if macos_bundle:
+                    _install_macos_bundle(archive_tree, *macos_bundle)
+                _write_tree_archive(archive_tree, output, prefix)
                 return
 
     if output.suffix in (".jar", ".zip"):
