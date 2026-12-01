@@ -151,14 +151,6 @@ SUITES = {
         "sdk:NATIVEIMAGE_LIBGRAAL=//sdk:NATIVEIMAGE_LIBGRAAL",
         "--java-dep",
         "sdk:JNIUTILS=//sdk:JNIUTILS",
-        "--java-dep",
-        "mx:JMH_1_21=:JMH_1_21",
-        "--java-dep",
-        "mx:JOPTSIMPLE_4_6=:JOPTSIMPLE_4_6",
-        "--java-dep",
-        "mx:COMMONS_MATH3_3_2=:COMMONS_MATH3_3_2",
-        "--java-dep",
-        "mx:JMH_GENERATOR_ANNPROCESS_1_21=:JMH_GENERATOR_ANNPROCESS_1_21",
         "--processor-plugin",
         "mx:JMH_1_21=:jmh_processor",
         # This benchmark intentionally measures self-normalization.
@@ -239,17 +231,6 @@ SUITES = {
         # The API test corpus deliberately invokes invalid operations and checks their diagnostics.
         "--javac-opt",
         "com.oracle.truffle.api.test=-XepDisableAllChecks",
-        "--java-dep",
-        "mx:JMH_1_21=:JMH_1_21",
-        *[
-            arg
-            for name in (
-                "JOPTSIMPLE_4_6",
-                "COMMONS_MATH3_3_2",
-                "JMH_GENERATOR_ANNPROCESS_1_21",
-            )
-            for arg in ("--java-dep", f"mx:{name}=:{name}")
-        ],
         "--library-module",
         "mx:JUNIT=junit",
         "--test-launcher",
@@ -384,8 +365,6 @@ SUITES = {
         "sdk:COLLECTIONS=//sdk:COLLECTIONS",
         "--java-dep",
         "sdk:POLYGLOT=//sdk:POLYGLOT",
-        "--java-dep",
-        "truffle:ANTLR4=@contrib_rules_jvm_deps//:org_antlr_antlr4_runtime_4_13_2",
         "--javac-only-processor",
         "truffle:TRUFFLE_DSL_PROCESSOR",
         "--java-dep",
@@ -426,16 +405,6 @@ SUITES = {
         "mx:JUNIT=@contrib_rules_jvm_deps//:junit_junit",
         "--java-dep",
         "mx:HAMCREST=@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
-        *[
-            arg
-            for name in (
-                "JMH_1_21",
-                "JOPTSIMPLE_4_6",
-                "COMMONS_MATH3_3_2",
-                "JMH_GENERATOR_ANNPROCESS_1_21",
-            )
-            for arg in ("--java-dep", f"mx:{name}=:{name}")
-        ],
         "--processor-plugin",
         "mx:JMH_1_21=:jmh_processor",
         "--javac-only-processor",
@@ -532,14 +501,7 @@ SUITES = {
         ],
         "--test-launcher",
         "substratevm:com.oracle.svm.with.space.test=@rules_mx//graal:svm_native_resource_guest",
-        # JVM unit tests: mx's svm-invariants-tests and standalone-pointsto-unittest
-        # configurations and the Graal unit test configuration.
-        "--test-launcher",
-        "substratevm:com.oracle.graal.pointsto.standalone.test=:svm_pointsto_junit",
-        # The hosted project holds the driver, hosted and Graal tests (mx's svm-hosted-tests
-        # configuration); the shared project also runs on the JVM with the default configuration.
-        "--test-launcher",
-        "substratevm:com.oracle.svm.test.junit.hosted=:svm_hosted_junit",
+        # Shared tests use the default classpath JUnit configuration.
         "--test-launcher",
         "substratevm:com.oracle.svm.test.junit.shared=:svm_shared_junit",
         "--manual-test-project",
@@ -610,10 +572,6 @@ SUITES = {
         "com.oracle.svm.guest.staging=-Xep:IdentityBinaryExpression:WARN",
         "--javac-opt",
         "com.oracle.svm.graal=-Xep:CollectionIncompatibleType:WARN",
-        "--test-jvm-flag",
-        "substratevm:com.oracle.svm.configure.test=--add-modules=jdk.internal.vm.ci",
-        "--test-jvm-flag",
-        "substratevm:com.oracle.svm.configure.test=--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
         *[
             arg
             for name in (
@@ -742,37 +700,43 @@ WASM_OPEN_TESTS = {
 }
 
 
-SHADED_PROJECTS = {
-    "tools": ("com.oracle.truffle.tools.utils.java_websocket",),
-    "substratevm": ("com.oracle.svm.shaded.org.capnproto",),
-    "sdk": ("org.graalvm.shadowed.org.jline", "org.graalvm.shadowed.org.jline.jdk22"),
-    "espresso": ("com.oracle.truffle.espresso.shadowed.asm",),
-    "truffle": (
-        "com.oracle.truffle.api.impl.asm",
-        "org.graalvm.shadowed.org.jcodings",
-        "org.graalvm.shadowed.com.ibm.icu",
-        "org.graalvm.shadowed.org.tukaani.xz",
-        "org.graalvm.shadowed.org.json",
-        "org.graalvm.shadowed.org.antlr.v4.runtime",
-    ),
-}
+def java_library_names(suite):
+    """Resolve JARs used by the suite's projects, distributions and mx layouts."""
+    libraries = suite.get("libraries", {})
+    required = set()
 
+    def layout_deps(value):
+        if isinstance(value, str):
+            if value.startswith(("dependency:", "extracted-dependency:")):
+                required.add(value.split(":", 1)[1].split("/", 1)[0])
+        elif isinstance(value, list):
+            for item in value:
+                layout_deps(item)
+        elif isinstance(value, dict):
+            if value.get("source_type") in ("dependency", "extracted-dependency") and "dependency" in value:
+                required.add(value["dependency"])
+            for item in value.values():
+                layout_deps(item)
 
-JAVA_LIBRARIES = {
-    "wasm": ["JOL"],
-    "web-image": [
-        "GOOGLE_CLOSURE",
-        "NET_JAVA_HTML",
-        "NET_JAVA_HTML_BOOT",
-        "NET_JAVA_HTML_JSON",
-        "NET_JAVA_HTML_JSON_TCK",
-        "JIMFS_BFS",
-        "GUAVA_BFS",
-    ],
-    "truffle": ["GUAVA", "JIMFS", "VISUALVM-LIB-JFLUID-HEAP"],
-    "compiler": ["JAVA_ALLOCATION_INSTRUMENTER"],
-    "substratevm": ["ZSTD_JNI"],
-}
+    for group in ("projects", "distributions"):
+        for owner in suite.get(group, {}).values():
+            required.update(dep for dep in owner.get("dependencies", []) if isinstance(dep, str))
+            layout_deps(owner.get("layout", {}))
+    prefix = suite["name"] + ":"
+    pending = [name.removeprefix(prefix) for name in required]
+    names = set()
+    while pending:
+        name = pending.pop()
+        if name in names or name not in libraries:
+            continue
+        # The LLVM/JavaCPP family has its own Java/native and platform variant rules.
+        if suite["name"] == "substratevm" and name in SVM_URL_LIBRARIES:
+            continue
+        lib = libraries[name]
+        if "digest" in lib and ("maven" in lib or any(url.split("?")[0].endswith(".jar") for url in lib.get("urls", []))):
+            names.add(name)
+            pending.extend(dep.removeprefix(prefix) for dep in lib.get("dependencies", []))
+    return sorted(names)
 
 
 def declared(directory):
@@ -926,12 +890,11 @@ def jmh_rules(directory):
 
 def library_rules(directory):
     suite = directory.name
-    names = present(directory, JAVA_LIBRARIES[suite])
+    definition = runpy.run_path(str(directory / f"mx.{suite}/suite.py"))["suite"]
+    names = java_library_names(definition)
     if not names:
         return ""
-    metadata = runpy.run_path(str(directory / f"mx.{suite}/suite.py"))["suite"][
-        "libraries"
-    ]
+    metadata = definition["libraries"]
     deps = {
         n: [":" + d for d in metadata[n].get("dependencies", []) if d in names]
         for n in names
@@ -1061,14 +1024,16 @@ def shading_inputs(directory):
     suite = runpy.run_path(str(directory / f"mx.{directory.name}/suite.py"))["suite"]
     inputs = {}
     flags = []
-    if directory.name == "truffle":
-        inputs.update(jmh_rules(directory)[0])
+    if directory.name in ("compiler", "truffle", "regex", "wasm"):
+        pins, bindings, _ = mx_library_rules(directory, ["JMH_1_21"])
+        inputs.update(pins)
+        flags.extend(bindings)
     if directory.name == "web-image":
         pins, bindings, _ = mx_library_rules(directory, ["JUNIT-JUPITER-API"])
         inputs.update(pins)
         flags.extend(bindings)
-    for project in SHADED_PROJECTS.get(directory.name, ()):
-        for qualified in suite["projects"][project]["shadedDependencies"]:
+    for project in suite.get("projects", {}).values():
+        for qualified in project.get("shadedDependencies", []):
             owner, _, name = qualified.rpartition(":")
             owner = owner or directory.name
             qualified = f"{owner}:{name}"
@@ -1086,7 +1051,8 @@ def shading_inputs(directory):
                 flags.extend(
                     ["--shaded-input", f"{qualified}=@graal_shaded_inputs//:{filename}"]
                 )
-    for name in present(directory, JAVA_LIBRARIES.get(directory.name, ())):
+    imported = java_library_names(suite) if directory.name in (*SUITES, *PARTIAL_SUITES) else []
+    for name in imported:
         lib = suite["libraries"][name]
         if "maven" in lib:
             pin = maven_pin(lib)
@@ -1937,18 +1903,17 @@ def vm_access_modules(directory):
     return vm_access, sorted(vmaccess_exports)
 
 
+SVM_JUNIT_LAUNCHERS = {
+    "svm-hosted-tests": "svm_hosted_junit",
+    "svm-invariants-tests": "svm_hosted_junit",
+    "standalone-pointsto-unittest": "svm_pointsto_junit",
+}
+
+
 def svm_test_runners(directory):
     """Launchers for the JVM unit tests, with the flags of their mx unit test configurations."""
     suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
-    distributions = suite["distributions"]
-    # SVMInvariantsUnittestConfig checks every non-test JAR distribution of the suite.
-    checked = [
-        ":" + name
-        for name, dist in distributions.items()
-        if not dist.get("native")
-        and "layout" not in dist
-        and not dist.get("testDistribution")
-    ]
+    configs = json.loads((directory / "mx-graph.json").read_text())["svm_hosted_configs"]
     # mx exports the concealed packages that classpath projects require to ALL-UNNAMED.
     concealed = sorted(
         {
@@ -1960,41 +1925,29 @@ def svm_test_runners(directory):
         }
     )
     vm_access, vmaccess_exports = vm_access_modules(directory)
-    hosted_flags = [
-        "-XX:-UseJVMCICompiler",
-        # The mode of the mx gate's "SVM invariants" task.
-        "-Dsvm.invariants.VerifyReflectionUsage.mode=check_exclude_list",
-        *concealed,
-        *sorted(vmaccess_exports),
-    ]
-    pointsto_flags = [
-        "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
-        # The host VM access; the Espresso variant needs the espresso-compiler-stub suite.
-        "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
-        "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
-        *concealed,
-    ]
-    # SVM_HOSTED_TESTS also holds the driver and Graal tests, which read JVMCI and compiler
-    # internals.
-    hosted_flags += [
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code=ALL-UNNAMED",
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.code.stack=ALL-UNNAMED",
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=ALL-UNNAMED",
-        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.core.common.util=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.hotspot=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.phases.util=ALL-UNNAMED",
-        "--add-exports=jdk.graal.compiler/jdk.graal.compiler.util.json=ALL-UNNAMED",
-    ]
-    return (
-        'load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")\n'
-        f'svm_test_runner(name = "svm_hosted_junit", test_classpath = [":SVM_HOSTED_TESTS"], jvm_flags = {json.dumps(hosted_flags)}, '
-        f"modules = {json.dumps(['//compiler:' + name for name in vm_access.values()])}, root_modules = {json.dumps(sorted(vm_access))}, "
-        f'jar_property = "svm.test.CheckSVMInvariants.jars", property_jars = {json.dumps(checked)})\n'
-        f'svm_test_runner(name = "svm_pointsto_junit", test_classpath = [":STANDALONE_POINTSTO_TESTS"], jvm_flags = {json.dumps(pointsto_flags)})\n'
-        f'svm_test_runner(name = "svm_shared_junit", test_classpath = [":SVM_NATIVE_UNITTESTS"], jvm_flags = {json.dumps(concealed)})\n'
-    )
+    rules = ['load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")']
+    for dist, config in configs.items():
+        launcher = SVM_JUNIT_LAUNCHERS[config["config"]]
+        args = [f'name = "{launcher}"', f'test_classpath = [":{dist}"]']
+        flags = list(config["jvm_flags"]) + concealed
+        if launcher == "svm_hosted_junit":
+            flags += ["-Dsvm.invariants.VerifyReflectionUsage.mode=check_exclude_list", *sorted(vmaccess_exports)]
+            args += ["modules = " + json.dumps(["//compiler:" + name for name in vm_access.values()]),
+                     "root_modules = " + json.dumps(sorted(vm_access))]
+        else:
+            flags += ["-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
+                      "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
+                      "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0"]
+        if config["open_packages"]:
+            flags.append("-Drules_mx.junit.openPackages=" + ";".join(config["open_packages"]))
+        for key, jars in config["jar_properties"].items():
+            labels = [":" + name.split(":", 1)[1] if name.startswith("substratevm:") else "//" + name for name in jars]
+            args += ["jar_property = " + json.dumps(key), "property_jars = " + json.dumps(labels)]
+        files = {target: property_name for property_name, target in config["file_properties"].items()}
+        args += ["file_properties = " + json.dumps(files), "jvm_flags = " + json.dumps(list(dict.fromkeys(flags)))]
+        rules.append("svm_test_runner(" + ", ".join(args) + ")")
+    rules.append(f'svm_test_runner(name = "svm_shared_junit", test_classpath = [":SVM_NATIVE_UNITTESTS"], jvm_flags = {json.dumps(concealed)})')
+    return "\n".join(rules) + "\n"
 
 
 def svm_native_unittests(directory):
@@ -2762,7 +2715,6 @@ def prepare_suite(suite, stage, peers=()):
             ]
         )
     if suite == "wasm":
-        export_options.extend(mx_library_rules(directory, ["JMH_1_21"])[1])
         export_options.extend(["--processor-plugin", "mx:JMH_1_21=:jmh_processor"])
         for project in ("testcases", "benchcases"):
             export_options += [
@@ -2826,6 +2778,13 @@ def prepare_suite(suite, stage, peers=()):
             ),
         ]
     if suite == "substratevm":
+        definitions = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+        for dist in definitions["distributions"].values():
+            launcher = SVM_JUNIT_LAUNCHERS.get(dist.get("unittestConfig"))
+            if launcher:
+                for project in dist.get("dependencies", []):
+                    if project in definitions["projects"]:
+                        export_options += ["--test-launcher", f"substratevm:{project}=:{launcher}"]
         export_options += ["--svm-macro", "tflsm", "--svm-macro", "svml", "--svm-unittest-config"]
     with (directory / "mx-graph.json").open("w") as graph:
         subprocess.run(
@@ -3019,7 +2978,7 @@ def prepare_suite(suite, stage, peers=()):
     if suite in PARTIAL_SUITES:
         graph = json.loads((directory / "mx-graph.json").read_text())
         inventory = graph["suite_targets"]
-        rules = [library_rules(directory)] if suite in JAVA_LIBRARIES else []
+        rules = []
         if suite == "web-image":
             rules.extend(mx_library_rules(directory, ["JUNIT-JUPITER-API"])[2])
             metadata = runpy.run_path(str(directory / "mx.web-image/suite.py"))["suite"]
@@ -3121,8 +3080,7 @@ def prepare_suite(suite, stage, peers=()):
         )
     elif suite == "compiler":
         (directory / "BUILD.bazel").write_text(
-            library_rules(directory)
-            + jmh_rules(directory)[1]
+            jmh_rules(directory)[1]
             + compiler_harness(directory)
             + qualified_tests(directory)
             + 'load("@rules_mx//graal:simplelanguage.bzl", "simplelanguage")\n'
@@ -3142,7 +3100,6 @@ def prepare_suite(suite, stage, peers=()):
                 }.items()
             )
             + "\n"
-            + library_rules(directory)
             + qualified_tests(directory)
             + jmh_rules(directory)[1]
             + truffle_native_projects(directory)
@@ -3171,8 +3128,7 @@ def prepare_suite(suite, stage, peers=()):
         )
     elif suite == "substratevm":
         (directory / "BUILD.bazel").write_text(
-            library_rules(directory)
-            + svm_url_library_rules(directory)[0]
+            svm_url_library_rules(directory)[0]
             + 'load("@rules_mx//graal:svm.bzl", "svm_compiler_flags")\n'
             'svm_compiler_flags(name = "svm-compiler-flags-builder", builder = ":SVM", '
             'linux = select({"@platforms//os:linux": True, "//conditions:default": False}))\n'
@@ -3599,6 +3555,12 @@ def main():
         selected.extend(suite for suite in peer_order if suite not in selected)
         for suite in dict.fromkeys([*providers, *selected]):
             prepare_suite(suite, stage, peers)
+            if suite in (*SUITES, *PARTIAL_SUITES) and suite != "vm":
+                directory = stage / suite
+                imports = library_rules(directory)
+                if imports:
+                    build = directory / "BUILD.bazel"
+                    build.write_text(imports + build.read_text())
         generate_build_files(selected, stage)
         if "substratevm" in selected:
             svm_platform_requires(stage / "substratevm")

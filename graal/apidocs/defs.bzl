@@ -6,6 +6,13 @@ load("@rules_elide//elide:defs.bzl", "elide_apidocs")
 # The public home of the published references: <PUBLIC_ROOT><name>/<version>/.
 PUBLIC_ROOT = "https://static.elideusercontent.com/graalvm/javadoc/"
 
+_NODE_TOOLCHAIN = "@rules_nodejs//nodejs:toolchain_type"
+
+def _doclet_runtime_impl(ctx):
+    return [DefaultInfo(files = depset([ctx.toolchains[_NODE_TOOLCHAIN].nodeinfo.node]))]
+
+doclet_runtime = rule(implementation = _doclet_runtime_impl, toolchains = [_NODE_TOOLCHAIN])
+
 def _setting(target):
     return target[BuildSettingInfo].value
 
@@ -76,11 +83,11 @@ def graal_apidocs(name, title, theme, packages, exclude_packages, deps, problems
     )
     elide_apidocs(
         name = name,
-        data = [":" + name + "_args"],
+        data = [":" + name + "_args", ":renderer_runtime"],
         deps = deps,
-        doclet = "@elide_doclet//:doclet",
+        doclet = Label("@elide_doclet//jar"),
         exclude_packages = exclude_packages,
-        javadoc_opts = ["@$(location :{}_args)".format(name)],
+        javadoc_opts = ["--js-runtime", "$(location :renderer_runtime)", "@$(location :{}_args)".format(name)],
         jvm_flags = ["-Xmx4g"],
         module_name = title,
         offline_links = {"https://docs.oracle.com/en/java/javase/25/docs/api/": "jdk/element-list"},

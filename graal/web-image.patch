@@ -15,6 +15,19 @@ new file mode 100644
 +)
 +
 +java_import(
++    name = "GUAVA_BFS",
++    jars = ["@graal_shaded_inputs//:web-image_GUAVA_BFS.jar"],
++    visibility = ["//visibility:public"],
++)
++
++java_import(
++    name = "JIMFS_BFS",
++    jars = ["@graal_shaded_inputs//:web-image_JIMFS_BFS.jar"],
++    visibility = ["//visibility:public"],
++    deps = [":GUAVA_BFS"],
++)
++
++java_import(
 +    name = "NET_JAVA_HTML",
 +    jars = ["@graal_shaded_inputs//:web-image_NET_JAVA_HTML.jar"],
 +    visibility = ["//visibility:public"],
@@ -35,19 +48,6 @@ new file mode 100644
 +java_import(
 +    name = "NET_JAVA_HTML_JSON_TCK",
 +    jars = ["@graal_shaded_inputs//:web-image_NET_JAVA_HTML_JSON_TCK.jar"],
-+    visibility = ["//visibility:public"],
-+)
-+
-+java_import(
-+    name = "JIMFS_BFS",
-+    jars = ["@graal_shaded_inputs//:web-image_JIMFS_BFS.jar"],
-+    visibility = ["//visibility:public"],
-+    deps = [":GUAVA_BFS"],
-+)
-+
-+java_import(
-+    name = "GUAVA_BFS",
-+    jars = ["@graal_shaded_inputs//:web-image_GUAVA_BFS.jar"],
 +    visibility = ["//visibility:public"],
 +)
 +

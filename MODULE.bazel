@@ -13,9 +13,9 @@ bazel_dep(name = "rules_elide", version = "0.6.1")
 # JavaBuilder processor fixes together. The pin also includes the Python launcher fix in PR 138.
 archive_override(
     module_name = "rules_elide",
-    integrity = "sha256-iZ5Q2F9zkEqBWvHbISCwAO9ukeBNXZxWjh1SBVRpMi8=",
-    strip_prefix = "rules_elide-3cb0e4256e60ff073cc33cc93a104e7d347e130f",
-    urls = ["https://github.com/elide-dev/rules_elide/archive/3cb0e4256e60ff073cc33cc93a104e7d347e130f.tar.gz"],
+    integrity = "sha256-j3RJMAgPgPGVUMFHuXHOo3zu2dCJv2u/dEPGF1vpPOM=",
+    strip_prefix = "rules_elide-23725404492cdbcec97ec0483659372040b6de5a",
+    urls = ["https://github.com/elide-dev/rules_elide/archive/23725404492cdbcec97ec0483659372040b6de5a.tar.gz"],
 )
 
 bazel_dep(name = "rules_foreign_cc", version = "0.17.0")
@@ -69,7 +69,7 @@ elide.install(
     python = True,
     version = "1.6.3",
 )
-use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains", "elide_windows_amd64")
+use_repo(elide, "elide_linux_amd64", "elide_linux_arm64", "elide_macos_arm64", "elide_toolchains")
 
 register_toolchains(
     "@elide_toolchains//:all",
@@ -301,14 +301,6 @@ oracle_ee_file(
     urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_macos-aarch64_bin.tar.gz"],
 )
 
-oracle_ee_file(
-    name = "graal_ee_base_windows_amd64",
-    dev_dependency = True,
-    downloaded_file_path = "oracle-ee.zip",
-    sha256 = "3a6b61e6b5c11feecac82f9b34ba51e2faad1fee29d16beb645f45cb600762e2",
-    urls = ["https://github.com/graalvm/oracle-graalvm-ea-builds/releases/download/jdk-25i6-25.0.5.1-ea.03/graalvm-jdk-25i6-25.0.5.1-ea.03_windows-x64_bin.zip"],
-)
-
 zstd_sources = use_repo_rule("//graal:zstd.bzl", "zstd_sources")
 
 zstd_sources(
@@ -326,16 +318,15 @@ mx_suite.archive(
 )
 use_repo(mx_suite, "labs_openjdk")
 
-http_archive = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive")
-
-# elide-dev/doclet renders the SDK and Truffle API references (//graal/apidocs). It has no
-# release, so build it from a pinned commit: main plus the fix for malformed block tags
-# (elide-dev/doclet, branch fix/erroneous-block-tag). Move the pin to main once that merges.
-http_archive(
+# The release classifiers and the SDK and Truffle sites use the same published renderer.
+http_jar = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_jar")
+http_jar(
     name = "elide_doclet",
-    build_file = "//graal/apidocs:doclet.BUILD.bazel",
-    dev_dependency = True,
-    integrity = "sha256-DFI0X2/eoSEDmGZnbDYD4VIRAsrHVZvCuIKh4JG8tws=",
-    strip_prefix = "doclet-9e1c00741d087297dd9339518cca3d9d9d200edb",
-    urls = ["https://github.com/elide-dev/doclet/archive/9e1c00741d087297dd9339518cca3d9d9d200edb.tar.gz"],
+    sha256 = "4427993424cb80956065d0fb9521d0804206794df6457d194d0f455698893cc1",
+    urls = ["https://maven.elide.dev/dev/elide/elide-doclet/0.7.0/elide-doclet-0.7.0.jar"],
 )
+
+# The published renderer imports the Node zstd API.
+bazel_dep(name = "rules_nodejs", version = "6.7.3")
+doc_node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
+doc_node.toolchain(node_version = "24.13.0")

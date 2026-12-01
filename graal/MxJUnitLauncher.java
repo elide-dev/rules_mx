@@ -17,7 +17,7 @@ public final class MxJUnitLauncher {
         Path commandFile = tmp.resolve("jvm-command");
         boolean strictAttach = Boolean.parseBoolean(args[0]);
         var command = new ArrayList<>(Arrays.asList(args).subList(1, args.length));
-        command.add(1, "-Dbazel.test_suite=" + test);
+        command.addAll(1, List.of("-Dbazel.test_suite=" + test, "-Djava.io.tmpdir=" + tmp));
         if (strictAttach) {
             command.addAll(1, List.of("-Dpolyglot.engine.userResourceCache=" + tmp,
                             "-Dpolyglotimpl.AttachLibraryFailureAction=throw"));

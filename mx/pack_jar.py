@@ -200,7 +200,26 @@ def main():
     parser.add_argument("--system-modules", action="store_true")
     parser.add_argument("--release", type=int)
     parser.add_argument("--java")
+    parser.add_argument("--strip-source-prefix", action="append", default=[])
     args = parser.parse_args()
+    if args.strip_source_prefix:
+        [source] = args.input
+        entries = {}
+        with ZipFile(source) as archive:
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                path = info.filename
+                for prefix in args.strip_source_prefix:
+                    if path.startswith(prefix):
+                        path = path[len(prefix):]
+                        break
+                data = archive.read(info)
+                if path in entries and entries[path] != data:
+                    raise ValueError(f"Conflicting source files at {path}")
+                entries[path] = data
+        write_jar(args.output, entries)
+        return
     entries, services = read_members(args.input, args)
     releases = defaultdict(list)
     for version, jar in args.overlay:
