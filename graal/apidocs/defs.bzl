@@ -91,3 +91,36 @@ def graal_apidocs(name, title, theme, packages, exclude_packages, deps, problems
         title = title,
         visibility = ["//visibility:public"],
     )
+
+_ZSTD = "@bazel_lib//lib:zstd_toolchain_type"
+
+def _release_archives_impl(ctx):
+    version = _setting(ctx.attr._version)
+    if not version:
+        fail("Set --//graal/apidocs:version to the release version")
+    zstd = ctx.toolchains[_ZSTD].zstdinfo.binary
+    archives = []
+    for target, name in ctx.attr.references.items():
+        [source] = target.files.to_list()
+        archive = ctx.actions.declare_file(name + "-" + version + ".tar.zst")
+        ctx.actions.run(
+            executable = ctx.executable._compress,
+            tools = [zstd],
+            inputs = [source],
+            outputs = [archive],
+            arguments = [zstd.path, source.path, archive.path],
+            mnemonic = "GraalApiReferenceArchive",
+            toolchain = _ZSTD,
+        )
+        archives.append(archive)
+    return [DefaultInfo(files = depset(archives))]
+
+graal_api_release_archives = rule(
+    implementation = _release_archives_impl,
+    attrs = {
+        "references": attr.label_keyed_string_dict(allow_files = [".tar.gz"], mandatory = True),
+        "_compress": attr.label(default = ":compress_release", executable = True, cfg = "exec"),
+        "_version": attr.label(default = ":version"),
+    },
+    toolchains = [_ZSTD],
+)
