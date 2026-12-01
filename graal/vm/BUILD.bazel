@@ -38,6 +38,7 @@ mx_archive_layout(
         "//tools/cc:profile_macos_arm64": "macos-aarch64",
     }),
     release_version = ":release_version",
+    use_param_file = True,
     tags = ["manual"],
     visibility = ["//visibility:public"],
 )
