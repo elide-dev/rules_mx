@@ -15,6 +15,17 @@ def component(value):
     return value
 
 
+def write_checksums(path):
+    # Maven Resolver reads SHA-1 sidecars by default. Keep SHA-256 for release verification.
+    hashes = [hashlib.sha1(usedforsecurity=False), hashlib.sha256()]
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            for digest in hashes:
+                digest.update(chunk)
+    for digest in hashes:
+        path.with_name(path.name + "." + digest.name).write_text(digest.hexdigest() + "\n")
+
+
 def stage(manifest, inputs, root):
     version = component(manifest["version"])
     remaining = dict(inputs)
@@ -38,14 +49,7 @@ def stage(manifest, inputs, root):
         elif artifact["packaging"] != "pom":
             raise ValueError("Unsupported packaging " + artifact["packaging"])
         for path in sorted(directory.iterdir()):
-            # Maven Resolver reads SHA-1 sidecars by default. Keep SHA-256 for release verification.
-            hashes = [hashlib.sha1(usedforsecurity=False), hashlib.sha256()]
-            with path.open("rb") as stream:
-                for chunk in iter(lambda: stream.read(1024 * 1024), b""):
-                    for digest in hashes:
-                        digest.update(chunk)
-            for digest in hashes:
-                path.with_name(path.name + "." + digest.name).write_text(digest.hexdigest() + "\n")
+            write_checksums(path)
     if remaining:
         raise ValueError(f"Distributions missing from the Maven manifest: {sorted(remaining)}")
 
