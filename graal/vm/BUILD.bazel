@@ -107,6 +107,7 @@ mx_archive_layout(
 
 filegroup(
     name = "ce_archive",
+    visibility = ["//graal:__pkg__"],
     srcs = [":release_files"],
     output_group = "archive",
     tags = ["manual"],
