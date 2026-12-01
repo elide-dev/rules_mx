@@ -45,6 +45,9 @@ filegroup(
         ":bin",
     ] + SDK_FILES + glob(
         [
+            "addon/include/**",
+            "addon/lib/**",
+            "addon/sysroot/**",
             "lib/clang/**",
             "lib/" + TRIPLE + "/**",
             "sysroot/" + TRIPLE + "/**",
@@ -66,11 +69,18 @@ cc_toolchain_config(
         "-fno-omit-frame-pointer",
     ],
     compiler = "clang",
+    coverage_compile_flags = [
+        "-fprofile-instr-generate",
+        "-fcoverage-mapping",
+        "-fcoverage-compilation-dir=.",
+    ],
+    coverage_link_flags = ["-fprofile-instr-generate"],
     cpu = "darwin_arm64" if DARWIN else "k8" if TRIPLE.startswith("x86_64") else "aarch64",
     # All accepted system headers are part of the selected toolchain.
     cxx_builtin_include_directories = [
         "%package(@@" + repository_name().lstrip("@") + "//)%/lib/clang",
         "%package(@@" + repository_name().lstrip("@") + "//)%/include",
+        "%package(@@" + repository_name().lstrip("@") + "//)%/addon",
         "%package(@@" + repository_name().lstrip("@") + "//)%/sysroot",
     ] + ([
         "%package(@@" + repository_name().lstrip("@") + "//)%/apple-sdk",
@@ -79,13 +89,12 @@ cc_toolchain_config(
         # Bazel's header inclusion check otherwise rejects ("absolute path inclusion(s) found").
         "/buildbuddy-execroot/external/" + repository_name().lstrip("@") + "/" + directory
         for directory in [
+            "addon",
             "lib/clang",
             "include",
             "sysroot",
         ]
     ]),
-    coverage_compile_flags = ["-fprofile-instr-generate", "-fcoverage-mapping", "-fcoverage-compilation-dir=."],
-    coverage_link_flags = ["-fprofile-instr-generate"],
     dbg_compile_flags = ["-g"],
     host_system_name = TRIPLE,
     link_flags = [],
@@ -164,8 +173,8 @@ filegroup(
     name = "llvm_backend_tools",
     srcs = [
         "bin/ld.lld",
-        "bin/lld",
         "bin/llc",
+        "bin/lld",
         "bin/llvm-config",
         "bin/llvm-link",
         "bin/llvm-objcopy",
@@ -173,4 +182,7 @@ filegroup(
     ],
 )
 
-exports_files(["bin/llvm-link", "cc"])
+exports_files([
+    "bin/llvm-link",
+    "cc",
+])
