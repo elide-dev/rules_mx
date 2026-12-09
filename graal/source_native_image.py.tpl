@@ -24,6 +24,11 @@ def main():
     modules = os.pathsep.join(str(path) for path in [root / "lib/graalvm/svm-driver.jar", builder, root / "lib/truffle", upgrade / "nativeimage.jar", upgrade / "nativeimage-libgraal.jar", upgrade / "collections.jar", upgrade / "word.jar"])
     if cwd := os.environ.get("BUILD_WORKING_DIRECTORY"):
         os.chdir(cwd)
+    elif compiler.is_relative_to(Path.cwd()):
+        # In a Bazel action, name the compiler relative to the execution root. The absolute path
+        # differs between sandboxes, and a layered image build requires the C compiler path of
+        # the previous layer.
+        compiler = compiler.relative_to(Path.cwd())
     args = sys.argv[1:]
     if not any(arg in {"--version", "--help", "--help-extra"} for arg in args):
         args = [
