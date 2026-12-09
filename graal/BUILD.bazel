@@ -17,7 +17,6 @@ graal_workspace_targets()
 exports_files([
     "netbeans_maven.json",
     "benchmark_timer.patch",
-    "jfr_allocation_samples.patch",
     "js_regression.py",
     "graalpy_test.py",
     "graalpy_darwin_exports.cmake",

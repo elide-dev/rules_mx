@@ -75,6 +75,12 @@
     "org/capnproto/runtime/0.1.16/runtime-0.1.16.jar",
     "sha512-lKd3ZRHDRNpgoazcNGwTNSKkPCOdBn0NXYbCEpHgJSoZvU+nTksdOpPnXa3UGvZVel0RihWE4500wJJIXOBlsg=="
   ],
+  "substratevm_ELIDE_LLVM_C_FFM.jar": [
+    [
+      "https://github.com/elide-dev/toolchain/releases/download/v2026.12.0/llvm-c-ffm-2026.12.0.jar"
+    ],
+    "sha512-EYZMl4AZW1DQOeO8fEd8DurD21l9fd1SH0r0bh0o7zHlJxqS+p6qTmWWlTmOcR5bLzhxGYIssqyF2IhiA7mq/w=="
+  ],
   "substratevm_ZSTD_JNI.jar": [
     "com/github/luben/zstd-jni/1.5.7-23/zstd-jni-1.5.7-23.jar",
     "sha512-G/8ZQBnb5mPawiksq8c1yDYZqSP2QSf0tV4GboWU2MxYzru+U0dtCPBYC4I9MkhrsRFwdGHT7mL6VXojxqzycA=="

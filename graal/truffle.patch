@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9452 @@
+@@ -0,0 +1,9472 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
@@ -7538,7 +7538,7 @@ new file mode 100644
 +        "21",
 +        "-parameters",
 +        "--add-modules",
-+        "java.logging",
++        "java.logging,java.management",
 +        "-Xep:JUnit4TestNotRun:WARN",
 +    ],
 +    mx_resource_root = "src/com.oracle.truffle.sl.test/src",
@@ -7576,6 +7576,16 @@ new file mode 100644
 +        "--enable-native-access=ALL-UNNAMED",
 +    ],
 +    test_class = "com.oracle.truffle.sl.test.PassItselfBackViaContextTest",
++    runtime_deps = [":TRUFFLE_SL_TEST"],
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.sl.test.com.oracle.truffle.sl.test.SLCodeCacheMXBeanTest",
++    jvm_flags = [
++        "-Dpolyglot.engine.WarnInterpreterOnly=false",
++        "--enable-native-access=ALL-UNNAMED",
++    ],
++    test_class = "com.oracle.truffle.sl.test.SLCodeCacheMXBeanTest",
 +    runtime_deps = [":TRUFFLE_SL_TEST"],
 +)
 +
@@ -7816,6 +7826,16 @@ new file mode 100644
 +        "--enable-native-access=ALL-UNNAMED",
 +    ],
 +    test_class = "com.oracle.truffle.sl.test.SLReadPropertyTest",
++    runtime_deps = [":TRUFFLE_SL_TEST"],
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.sl.test.com.oracle.truffle.sl.test.SLRuntimeCompiledCodeGCTest",
++    jvm_flags = [
++        "-Dpolyglot.engine.WarnInterpreterOnly=false",
++        "--enable-native-access=ALL-UNNAMED",
++    ],
++    test_class = "com.oracle.truffle.sl.test.SLRuntimeCompiledCodeGCTest",
 +    runtime_deps = [":TRUFFLE_SL_TEST"],
 +)
 +
@@ -13470,7 +13490,7 @@ diff --git a/truffle/src/com.oracle.truffle.sl.test/src/com/oracle/truffle/sl/te
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.sl.test/src/com/oracle/truffle/sl/test/BUILD.bazel
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,49 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -13478,6 +13498,7 @@ new file mode 100644
 +    srcs = [
 +        "AbstractSLTest.java",
 +        "PassItselfBackViaContextTest.java",
++        "SLCodeCacheMXBeanTest.java",
 +        "SLCodeSharingTest.java",
 +        "SLDebugALot.java",
 +        "SLDebugDirectTest.java",
@@ -13502,6 +13523,7 @@ new file mode 100644
 +        "SLParseErrorTest.java",
 +        "SLParseInContextTest.java",
 +        "SLReadPropertyTest.java",
++        "SLRuntimeCompiledCodeGCTest.java",
 +        "SLSeparatedClassLoadersTest.java",
 +        "SLSharedCodeSeparatedEnvTest.java",
 +        "SLShenandoahCompilationTest.java",
