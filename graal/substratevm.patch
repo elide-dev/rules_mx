@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7631 @@
+@@ -0,0 +1,7758 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -131,6 +131,14 @@ new file mode 100644
 +)
 +
 +mx_archive_layout(
++    name = "SVM_BITCODE_GRAALVM_SUPPORT",
++    archive_imports = {},
++    format = "tar",
++    members = {"mx.substratevm/tool-bitcode.properties": "native-image.properties"},
++    visibility = ["//visibility:public"],
++)
++
++mx_archive_layout(
 +    name = "SVM_NFI_GRAALVM_SUPPORT",
 +    archive_imports = {
 +        "//truffle:LIBFFI_DIST": "=builder/clibraries-libffi/",
@@ -180,6 +188,8 @@ new file mode 100644
 +        ":NATIVE_IMAGE_LICENSE_GRAALVM_SUPPORT",
 +        ":STANDALONE_POINTSTO",
 +        ":SVM_AGENT",
++        ":SVM_BITCODE",
++        ":SVM_BITCODE_GRAALVM_SUPPORT",
 +        ":SVM_DIAGNOSTICS_AGENT",
 +        ":SVM_FOREIGN",
 +        ":SVM_GRAALOS_SUPPORT",
@@ -2229,6 +2239,63 @@ new file mode 100644
 +        ":SVM_SHARED",
 +        ":com.oracle.svm.core",
 +        ":com.oracle.svm.core.genscavenge",
++        "//compiler:GRAAL",
++        "//compiler:GRAAL_OPTIONS",
++        "//sdk:COLLECTIONS",
++        "//sdk:NATIVEIMAGE",
++        "//sdk:WORD",
++    ],
++)
++
++mx_jvmci_library(
++    name = "com.oracle.svm.core.graal.bitcode",
++    srcs = [
++        "//substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode:com.oracle.svm.core.graal.bitcode.srcs",
++        "//substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/ir:com.oracle.svm.core.graal.bitcode.srcs",
++    ],
++    add_exports = [
++        "java.base/jdk.internal.misc",
++        "jdk.internal.vm.ci/jdk.vm.ci.meta",
++        "jdk.internal.vm.ci/jdk.vm.ci.meta.annotation",
++        "jdk.internal.vm.ci/jdk.vm.ci.code",
++        "jdk.internal.vm.ci/jdk.vm.ci.code.site",
++    ],
++    javacopts = [
++        "-source",
++        "24",
++        "-target",
++        "24",
++        "-parameters",
++    ],
++    mx_resource_root = "src/com.oracle.svm.core.graal.bitcode/src",
++    plugins = [
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.replacements.processor.ReplacementsAnnotationProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.nodeinfo.processor.GraphNodeProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.lir.processor.IntrinsicStubProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.lir.processor.SyncPortProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.core.match.processor.MatchProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.options.processor.OptionProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.serviceprovider.processor.ServiceProviderProcessor",
++        "//compiler:mx_plugin.GRAAL_PROCESSOR.jdk.graal.compiler.libgraal.truffle.TruffleFromLibGraalProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.AutomaticallyRegisteredFeatureProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.AutomaticallyRegisteredImageSingletonProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.BasedOnJDKFileProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.LayeredAnnotationProcessor",
++        ":mx_plugin.SVM_PROCESSOR.com.oracle.svm.processor.GenerateAnnotationWrapperProcessor",
++    ],
++    resources = ["//substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode:com.oracle.svm.core.graal.bitcode.resources"],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":ELIDE_LLVM_C_FFM",
++        ":NATIVE_IMAGE_BASE",
++        ":SVM_JVMCI_SHARED",
++        ":SVM_SHARED",
++        ":com.oracle.graal.pointsto",
++        ":com.oracle.objectfile",
++        ":com.oracle.svm.core",
++        ":com.oracle.svm.core.graal.llvm",
++        ":com.oracle.svm.hosted",
++        ":com.oracle.svm.util",
 +        "//compiler:GRAAL",
 +        "//compiler:GRAAL_OPTIONS",
 +        "//sdk:COLLECTIONS",
@@ -6792,6 +6859,66 @@ new file mode 100644
 +        "//compiler:GRAAL",
 +        "//sdk:COLLECTIONS",
 +        "//sdk:NATIVEIMAGE",
++    ],
++)
++
++mx_jar_dist(
++    name = "SVM_BITCODE",
++    archived_libraries = [":ELIDE_LLVM_C_FFM"],
++    contents = [
++        ":ELIDE_LLVM_C_FFM",
++        ":com.oracle.svm.core.graal.bitcode",
++    ],
++    directives = [
++        "exports * to org.graalvm.nativeimage.builder, org.graalvm.nativeimage.base",
++        "requires jdk.internal.vm.ci",
++        "requires static com.oracle.svm.shadowed.org.bytedeco.javacpp",
++        "requires static com.oracle.svm.shadowed.org.bytedeco.llvm",
++        "requires transitive jdk.graal.compiler",
++        "requires transitive jdk.graal.compiler.options",
++        "requires transitive org.graalvm.collections",
++        "requires transitive org.graalvm.espresso.shared.svm",
++        "requires transitive org.graalvm.nativeimage",
++        "requires transitive org.graalvm.nativeimage.base",
++        "requires transitive org.graalvm.nativeimage.builder",
++        "requires transitive org.graalvm.nativeimage.guest.staging",
++        "requires transitive org.graalvm.nativeimage.jvmci.shared",
++        "requires transitive org.graalvm.nativeimage.llvm",
++        "requires transitive org.graalvm.nativeimage.objectfile",
++        "requires transitive org.graalvm.nativeimage.pointsto",
++        "requires transitive org.graalvm.nativeimage.shared",
++        "requires transitive org.graalvm.word",
++    ],
++    platform_directives = select({
++        ":svm.darwin-aarch64": [],
++        ":svm.linux-aarch64": [
++            "requires static com.oracle.svm.shadowed.org.bytedeco.javacpp.linux.arm64",
++            "requires static com.oracle.svm.shadowed.org.bytedeco.llvm.linux.arm64",
++        ],
++        ":svm.linux-amd64": [
++            "requires static com.oracle.svm.shadowed.org.bytedeco.javacpp.linux.x86_64",
++            "requires static com.oracle.svm.shadowed.org.bytedeco.llvm.linux.x86_64",
++        ],
++        ":svm.windows-amd64": [],
++        "//conditions:default": [],
++    }),
++    graal_services = True,
++    module_exports = [
++        "java.base/jdk.internal.misc",
++        "jdk.internal.vm.ci/jdk.vm.ci.code",
++        "jdk.internal.vm.ci/jdk.vm.ci.code.site",
++        "jdk.internal.vm.ci/jdk.vm.ci.meta",
++        "jdk.internal.vm.ci/jdk.vm.ci.meta.annotation",
++    ],
++    module_name = "org.graalvm.nativeimage.bitcode",
++    release = 21,
++    source_prefixes = ["com.oracle.svm.core.graal.bitcode/src/"],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":JAVACPP_PLATFORM_SPECIFIC_SHADOWED",
++        ":LLVM_PLATFORM_SPECIFIC_SHADOWED",
++        ":LLVM_WRAPPER_SHADOWED",
++        ":SVM_LLVM",
 +    ],
 +)
 +
@@ -12893,6 +13020,52 @@ new file mode 100644
 +        "SubstrateAMD64RegisterConfig.java",
 +        "SubstrateAMD64SuitesCreatorProvider.java",
 +        "VerifyFramePointerPhase.java",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/BUILD.bazel b/substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/BUILD.bazel
+@@ -0,0 +1,20 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.core.graal.bitcode.srcs",
++    srcs = [
++        "BitcodeFeature.java",
++        "BitcodeGenerator.java",
++        "BitcodeOptions.java",
++        "LLVMLibrary.java",
++        "NodeBitcodeBuilder.java",
++        "SubstrateBitcodeBackend.java",
++    ],
++    visibility = ["//substratevm:__pkg__"],
++)
++
++mx_files(
++    name = "com.oracle.svm.core.graal.bitcode.resources",
++    srcs = ["BitcodeBackend.md"],
++    visibility = ["//substratevm:__pkg__"],
++)
+diff --git a/substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/ir/BUILD.bazel b/substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/ir/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/substratevm/src/com.oracle.svm.core.graal.bitcode/src/com/oracle/svm/core/graal/bitcode/ir/BUILD.bazel
+@@ -0,0 +1,16 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.svm.core.graal.bitcode.srcs",
++    srcs = [
++        "BitcodeHelperFunctions.java",
++        "BitcodeIRBuilder.java",
++        "BitcodeUtils.java",
++        "LLVMBasicBlockRef.java",
++        "LLVMCall.java",
++        "LLVMInProcessCompiler.java",
++        "LLVMTypeRef.java",
++        "LLVMValueRef.java",
 +    ],
 +    visibility = ["//substratevm:__pkg__"],
 +)

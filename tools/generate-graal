@@ -47,6 +47,7 @@ SVM_SUPPORT_JARS = (
     "SVM_GRAALOS_SUPPORT",
     "JUNIT_SUPPORT",
     "SVM_LLVM",
+    "SVM_BITCODE",
 )
 
 SVM_NATIVE_UNITTEST_IGNORED = (
@@ -86,6 +87,9 @@ OPTIONAL = {
         "SVM_TRUFFLE_TESTS": "SVM_TRUFFLE_TESTS",
         "com.oracle.svm.truffle.test": "SVM_TRUFFLE_TESTS",
         "ZSTD_JNI": "ZSTD_JNI",
+        # The fork's bitcode backend, which authors LLVM bitcode through elide-toolchain's libLLVM-C.
+        "SVM_BITCODE": "SVM_BITCODE",
+        "SVM_BITCODE_GRAALVM_SUPPORT": "SVM_BITCODE_GRAALVM_SUPPORT",
     },
 }
 
@@ -2437,10 +2441,12 @@ def svm_support_layouts(directory):
         "NATIVE_IMAGE_LICENSE_GRAALVM_SUPPORT",
         "NATIVE_IMAGE_JUNIT_SUPPORT",
         "SVM_LLVM_GRAALVM_SUPPORT",
+        "SVM_BITCODE_GRAALVM_SUPPORT",
         "SVM_NFI_GRAALVM_SUPPORT",
         "SVM_TRUFFLE_RUNTIME_GRAALVM_SUPPORT",
         "TRUFFLE_LANGUAGE_LIBRARY_COMMUNITY_GRAALVM_SUPPORT",
     )
+    names = present(directory, names)
     metadata = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
     version_name = "TRUFFLE_RUNTIME_SVM_VERSION"
     ((destination, source),) = metadata["distributions"][version_name]["layout"].items()
