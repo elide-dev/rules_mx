@@ -1996,10 +1996,30 @@ def svm_platform_requires(directory):
         used = [name for name in modules if f'        ":{name}",\n' in block]
         if not block.startswith("mx_jar_dist(") or not used:
             continue
+        head, marker, tail = block.partition("    directives = [\n")
+        if not marker:
+            raise ValueError("Expected module directives in " + block.splitlines()[1])
+        listing, end, rest = tail.partition("    ],\n")
+        # An explicit moduleInfo "requires" overrides the qualifiers mx derives for a dependency.
+        # A suite hook can add one for a platform library, such as SubstrateVM's `requires static`
+        # of the shadowed JavaCPP natives, but it names the module for the host that ran the
+        # exporter. Move it into the select() and keep its qualifiers on every platform.
+        qualifiers = {name: "" for name in used}
+        kept = []
+        for line in listing.splitlines(keepends=True):
+            match = re.fullmatch(r'        "requires ((?:\w+ )*)([\w.]+)",\n', line)
+            owner = match and next(
+                (name for name in used if match[2] in modules[name].values()), None
+            )
+            if owner:
+                qualifiers[owner] = match[1]
+            else:
+                kept.append(line)
+        listing = "".join(kept)
         entries = []
         for _, _, setting in sorted(SVM_INPUT_PLATFORMS.values(), key=lambda v: v[2]):
             directives = sorted(
-                f'            "requires {modules[name][setting]}",\n'
+                f'            "requires {qualifiers[name]}{modules[name][setting]}",\n'
                 for name in used
                 if setting in modules[name]
             )
@@ -2014,10 +2034,6 @@ def svm_platform_requires(directory):
             + '        "//conditions:default": [],\n'
             + "    }),\n"
         )
-        head, marker, tail = block.partition("    directives = [\n")
-        if not marker:
-            raise ValueError("Expected module directives in " + block.splitlines()[1])
-        listing, end, rest = tail.partition("    ],\n")
         blocks[index] = head + marker + listing + end + select + rest
     build.write_text("".join(blocks))
 
