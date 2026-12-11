@@ -1416,7 +1416,8 @@ def _thin_launcher_recipe(project):
         supported[system] = copts
     sdk = mx.suite("sdk")
     src_dir = Path(project.dir) / "src"
-    sources = sorted(src_dir.glob("*.cc"))
+    # GR-35792 rewrote the C++ launcher (launcher.cc) in C (launcher.c).
+    sources = sorted(src_dir.glob("*.c")) or sorted(src_dir.glob("*.cc"))
     if not sources:
         raise _UnsupportedLowering(
             f"{project.name}: thin launcher sources are missing from {src_dir}"

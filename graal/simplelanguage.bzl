@@ -147,14 +147,18 @@ def compiler_test_runner(name, jvm_flags):
         testonly = True,
     )
 
-def truffle_test_runner(name, jvm_flags):
-    """Run each test class with the Truffle mx subprocess command-file contract."""
+def truffle_test_runner(name, jvm_flags, extra_classpath = []):
+    """Run each test class with the Truffle mx subprocess command-file contract.
+
+    extra_classpath lists distributions that mx's Truffle unittest configuration adds, such as
+    TRUFFLE_ISOLATE on JDK 22 and later.
+    """
     _sl_main(
         name = name + ".main",
         out = name + ".py",
         modules = [],
         classpath_junit = True,
-        test_classpath = [":TRUFFLE_TEST", Label("//graal:compiler_junit")],
+        test_classpath = [":TRUFFLE_TEST", Label("//graal:compiler_junit")] + extra_classpath,
         jvm_flags = jvm_flags,
         testonly = True,
     )

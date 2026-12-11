@@ -1,12 +1,12 @@
 {
   "commit": {
     "commit.committer": "GitHub <noreply@github.com>",
-    "commit.committer-ts": 1796843442,
-    "commit.rev": "eb22940649d5713aeec3cef7ae22495090aec994"
+    "commit.committer-ts": 1797013693,
+    "commit.rev": "75c9036ab4922abc3d35c014dc7bd2082de44f7b"
   },
-  "sha256": "61dcde9810911d82535a602cb740d4502ec561d6ca228eb53c6606194857ed33",
-  "strip_prefix": "graal-eb22940649d5713aeec3cef7ae22495090aec994",
+  "sha256": "ddbee505fc15339d1d8360f0755624a01ad797dc6ed92e89ab3ca8f57ef2abd2",
+  "strip_prefix": "graal-75c9036ab4922abc3d35c014dc7bd2082de44f7b",
   "urls": [
-    "https://codeload.github.com/elide-dev/graal/tar.gz/eb22940649d5713aeec3cef7ae22495090aec994"
+    "https://codeload.github.com/elide-dev/graal/tar.gz/75c9036ab4922abc3d35c014dc7bd2082de44f7b"
   ]
 }

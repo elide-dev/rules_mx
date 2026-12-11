@@ -20,7 +20,7 @@ public class BridgeModuleTest {
     public void processorTestArchivePublishesEveryGeneratedJniProvider() throws Exception {
         try (var jar = new JarFile(System.getenv("NATIVEBRIDGE_PROCESSOR_TEST"))) {
             var entries = jar.stream().map(entry -> entry.getName()).toList();
-            assertFalse(entries.stream().anyMatch(name -> name.contains("META-INF/jni-entry-points/")));
+            assertFalse(entries.stream().anyMatch(name -> name.contains("-entry-points/")));
             var classes = entries.stream().filter(name -> name.endsWith("JNIProvider.class"))
                     .map(name -> name.substring(0, name.length() - 6).replace('/', '.')).collect(Collectors.toSet());
             assertEquals(22, classes.size());

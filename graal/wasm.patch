@@ -2,7 +2,7 @@ diff --git a/wasm/BUILD.bazel b/wasm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/wasm/BUILD.bazel
-@@ -0,0 +1,1521 @@
+@@ -0,0 +1,1523 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +
 +# gazelle:resolve java org.openjdk.jol.info //wasm:JOL
@@ -137,6 +137,7 @@ new file mode 100644
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.regress.GR54505Test",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.regress.WasiRegressionTests",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.WasmImplementationLimitationsSuite",
++        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.WasmJsStringSuite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.arithmetic.Float32Suite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.arithmetic.Float64Suite",
 +        ":org.graalvm.wasm.test.org.graalvm.wasm.test.suites.arithmetic.Integer32Suite",
@@ -213,6 +214,7 @@ new file mode 100644
 +        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined:org.graalvm.wasm.srcs",
 +        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/emscripten:org.graalvm.wasm.srcs",
 +        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/go:org.graalvm.wasm.srcs",
++        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/jsstring:org.graalvm.wasm.srcs",
 +        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/spectest:org.graalvm.wasm.srcs",
 +        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/testutil:org.graalvm.wasm.srcs",
 +        "//wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/wasi:org.graalvm.wasm.srcs",
@@ -409,6 +411,7 @@ new file mode 100644
 +        "//wasm/src/org.graalvm.wasm.test/src/test/tail-call/tail_call_import_export:org.graalvm.wasm.test.resources",
 +        "//wasm/src/org.graalvm.wasm.test/src/test/threads:org.graalvm.wasm.test.resources",
 +        "//wasm/src/org.graalvm.wasm.test/src/test/wasi:org.graalvm.wasm.test.resources",
++        "//wasm/src/org.graalvm.wasm.test/src/test/wasm-js-string:org.graalvm.wasm.test.resources",
 +    ],
 +    visibility = ["//visibility:public"],
 +    deps = [
@@ -499,6 +502,12 @@ new file mode 100644
 +    name = "org.graalvm.wasm.test.org.graalvm.wasm.test.suites.WasmImplementationLimitationsSuite",
 +    launcher = ":wasm_junit",
 +    test_class = "org.graalvm.wasm.test.suites.WasmImplementationLimitationsSuite",
++)
++
++mx_test_class(
++    name = "org.graalvm.wasm.test.org.graalvm.wasm.test.suites.WasmJsStringSuite",
++    launcher = ":wasm_junit",
++    test_class = "org.graalvm.wasm.test.suites.WasmJsStringSuite",
 +)
 +
 +mx_test_class(
@@ -862,7 +871,6 @@ new file mode 100644
 +        "requires static jdk.incubator.vector",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -906,7 +914,6 @@ new file mode 100644
 +        ":org.graalvm.wasm.benchcases.bench",
 +    ],
 +    jmh_metadata = True,
-+    jni_services = True,
 +    manifest = {
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
@@ -951,7 +958,6 @@ new file mode 100644
 +        "requires transitive org.graalvm.word",
 +    ],
 +    jmh_metadata = True,
-+    jni_services = True,
 +    manifest = {
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
@@ -1014,7 +1020,6 @@ new file mode 100644
 +        "requires org.graalvm.wasm.test",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    module_name = "org.graalvm.wasm.testcases",
 +    release = 21,
 +    source_prefixes = ["org.graalvm.wasm.testcases.test/src/"],
@@ -1062,7 +1067,6 @@ new file mode 100644
 +        "requires org.graalvm.wasm",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    module_name = "org.graalvm.wasm.test",
 +    release = 21,
 +    source_prefixes = [
@@ -1092,7 +1096,7 @@ new file mode 100644
 +
 +mx_thin_launcher(
 +    name = "graalwasm_thin_launcher",
-+    srcs = ["//sdk:src/org.graalvm.launcher.native/src/launcher.cc"],
++    srcs = ["//sdk:src/org.graalvm.launcher.native/src/launcher.c"],
 +    platform_copts = {
 +        "linux": [
 +            "-DGRAALVM_VERSION=25.6.0-dev",
@@ -1126,7 +1130,7 @@ new file mode 100644
 +mx_native_image_library(
 +    name = "libwasmvm",
 +    image_args = [
-+        "-march=compatibility",
++        "-march=x86-64-v3",
 +        "--link-at-build-time",
 +        "-Dorg.graalvm.version=25.6.0-dev",
 +        "-H:+UnlockExperimentalVMOptions",
@@ -1163,7 +1167,6 @@ new file mode 100644
 +        "//sdk:JLINE3",
 +        "//sdk:LAUNCHER_COMMON",
 +        "//truffle:TRUFFLE_API",
-+        "//sdk:JNIUTILS",
 +        ":WASM",
 +        "//truffle:TRUFFLE_RUNTIME",
 +        "//truffle:TRUFFLE_COMPILER",
@@ -1455,7 +1458,6 @@ new file mode 100644
 +    members = {
 +        "//sdk:COLLECTIONS": "modules/collections.jar",
 +        "//sdk:JLINE3": "modules/jline3.jar",
-+        "//sdk:JNIUTILS": "modules/jniutils.jar",
 +        "//sdk:LAUNCHER_COMMON": "modules/launcher-common.jar",
 +        "//sdk:NATIVEIMAGE": "modules/nativeimage.jar",
 +        "//sdk:POLYGLOT": "modules/polyglot.jar",
@@ -1540,7 +1542,7 @@ diff --git a/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/BUILD.bazel b/wasm/s
 new file mode 100644
 --- /dev/null
 +++ b/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/BUILD.bazel
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,47 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -1561,6 +1563,7 @@ new file mode 100644
 +        "SymbolTable.java",
 +        "WasmArguments.java",
 +        "WasmCodeEntry.java",
++        "WasmCompileTimeImport.java",
 +        "WasmConstant.java",
 +        "WasmContext.java",
 +        "WasmContextOptions.java",
@@ -1577,6 +1580,7 @@ new file mode 100644
 +        "WasmNamesObject.java",
 +        "WasmOptions.java",
 +        "WasmScope.java",
++        "WasmSourceOptions.java",
 +        "WasmStore.java",
 +        "WasmTable.java",
 +        "WasmTag.java",
@@ -2026,14 +2030,17 @@ diff --git a/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/BUILD.baz
 new file mode 100644
 --- /dev/null
 +++ b/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/BUILD.bazel
-@@ -0,0 +1,10 @@
+@@ -0,0 +1,13 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "org.graalvm.wasm.srcs",
 +    srcs = [
 +        "BuiltinModule.java",
++        "WasmBuiltin.java",
++        "WasmBuiltinRegistry.java",
 +        "WasmBuiltinRootNode.java",
++        "WasmBuiltinSet.java",
 +    ],
 +    visibility = ["//wasm:__pkg__"],
 +)
@@ -2077,6 +2084,22 @@ new file mode 100644
 +    srcs = [
 +        "GoFunctionNode.java",
 +        "GoModule.java",
++    ],
++    visibility = ["//wasm:__pkg__"],
++)
+diff --git a/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/jsstring/BUILD.bazel b/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/jsstring/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/wasm/src/org.graalvm.wasm/src/org/graalvm/wasm/predefined/jsstring/BUILD.bazel
+@@ -0,0 +1,11 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "org.graalvm.wasm.srcs",
++    srcs = [
++        "JSStringBuiltin.java",
++        "JSStringBuiltinRootNode.java",
++        "JSStringBuiltinSet.java",
 +    ],
 +    visibility = ["//wasm:__pkg__"],
 +)
@@ -2503,12 +2526,15 @@ diff --git a/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/BUI
 new file mode 100644
 --- /dev/null
 +++ b/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/BUILD.bazel
-@@ -0,0 +1,7 @@
+@@ -0,0 +1,10 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "org.graalvm.wasm.test.srcs",
-+    srcs = ["WasmImplementationLimitationsSuite.java"],
++    srcs = [
++        "WasmImplementationLimitationsSuite.java",
++        "WasmJsStringSuite.java",
++    ],
 +    visibility = ["//wasm:__pkg__"],
 +)
 diff --git a/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/arithmetic/BUILD.bazel b/wasm/src/org.graalvm.wasm.test/src/org/graalvm/wasm/test/suites/arithmetic/BUILD.bazel
@@ -3721,6 +3747,21 @@ new file mode 100644
 +        "sched_yield.result",
 +        "sched_yield.wat",
 +        "wasm_test_index",
++    ],
++    visibility = ["//wasm:__pkg__"],
++)
+diff --git a/wasm/src/org.graalvm.wasm.test/src/test/wasm-js-string/BUILD.bazel b/wasm/src/org.graalvm.wasm.test/src/test/wasm-js-string/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/wasm/src/org.graalvm.wasm.test/src/test/wasm-js-string/BUILD.bazel
+@@ -0,0 +1,10 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "org.graalvm.wasm.test.resources",
++    srcs = [
++        "builtins.wasm",
++        "builtins.wat",
 +    ],
 +    visibility = ["//wasm:__pkg__"],
 +)

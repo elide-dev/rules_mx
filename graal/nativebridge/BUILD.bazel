@@ -25,9 +25,13 @@ py_test(
     ],
     data = [
         ":roundtrip",
+        "//tools:labs_runtime",
         "@graal//sdk:NATIVEBRIDGE_LAUNCHER_RESOURCES",
     ],
+    # NATIVEBRIDGE_BENCHMARK needs Java 22 (GR-35792), which the default runtime predates.
+    env = {"JAVABIN": "$(JAVA)"},
     main = "roundtrip_test.py",
+    toolchains = ["//tools:labs_runtime"],
 )
 
 native_image(
@@ -50,9 +54,12 @@ py_test(
     data = [
         ":benchmark_isolate",
         ":roundtrip",
+        "//tools:labs_runtime",
         "@graal//sdk:NATIVEBRIDGE_LAUNCHER_RESOURCES",
     ],
+    env = {"JAVABIN": "$(JAVA)"},
     main = "roundtrip_test.py",
+    toolchains = ["//tools:labs_runtime"],
     tags = ["manual"],
 )
 

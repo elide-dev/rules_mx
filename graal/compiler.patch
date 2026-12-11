@@ -2,7 +2,7 @@ diff --git a/compiler/BUILD.bazel b/compiler/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/compiler/BUILD.bazel
-@@ -0,0 +1,14304 @@
+@@ -0,0 +1,14393 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
@@ -1309,6 +1309,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.core.test.ArrayRegionCompareToEmptyTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.core.test.ArrayRegionCompareToEmptyTest",
++)
++
++mx_test_class(
 +    name = "jdk.graal.compiler.test.jdk.graal.compiler.core.test.BasePhaseBinaryGraphTest",
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
@@ -2251,6 +2258,13 @@ new file mode 100644
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.core.test.LoadFieldPiCanonicalizationTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.core.test.LoadHubOrNullPiTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.core.test.LoadHubOrNullPiTest",
 +)
 +
 +mx_test_class(
@@ -3308,6 +3322,13 @@ new file mode 100644
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.core.test.ea.PartialEscapeAnalysisTreesTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.core.test.ea.PartialEscapeIdReuseTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.core.test.ea.PartialEscapeIdReuseTest",
 +)
 +
 +mx_test_class(
@@ -10465,6 +10486,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.loop.test.OffsetAddressExitValueTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.loop.test.OffsetAddressExitValueTest",
++)
++
++mx_test_class(
 +    name = "jdk.graal.compiler.test.jdk.graal.compiler.loop.test.OptimizeLoopAccessesPhaseTest",
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
@@ -10542,10 +10570,24 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.loop.test.StripMiningHeaderGuardTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.loop.test.StripMiningHeaderGuardTest",
++)
++
++mx_test_class(
 +    name = "jdk.graal.compiler.test.jdk.graal.compiler.loop.test.StripMiningProfileTest",
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.loop.test.StripMiningProfileTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.loop.test.UnsignedDownLoopTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.loop.test.UnsignedDownLoopTest",
 +)
 +
 +mx_test_class(
@@ -10700,6 +10742,13 @@ new file mode 100644
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.nodes.test.MembarNodeTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.nodes.test.MemoryKillNoLocationTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.nodes.test.MemoryKillNoLocationTest",
 +)
 +
 +mx_test_class(
@@ -11064,6 +11113,13 @@ new file mode 100644
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.phases.schedule.test.PartialRedundancyTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.replacements.test.AArch64AsimdFeatureContractTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.replacements.test.AArch64AsimdFeatureContractTest",
 +)
 +
 +mx_test_class(
@@ -11487,10 +11543,24 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.replacements.test.SnippetFoldingPolicyTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.replacements.test.SnippetFoldingPolicyTest",
++)
++
++mx_test_class(
 +    name = "jdk.graal.compiler.test.jdk.graal.compiler.replacements.test.SnippetParsingContextTest",
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.replacements.test.SnippetParsingContextTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.replacements.test.SnippetTemplateRegistryTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.replacements.test.SnippetTemplateRegistryTest",
 +)
 +
 +mx_test_class(
@@ -11830,6 +11900,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.truffle.test.BytecodeDSLContinuationTagInvalidationTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.truffle.test.BytecodeDSLContinuationTagInvalidationTest",
++)
++
++mx_test_class(
 +    name = "jdk.graal.compiler.test.jdk.graal.compiler.truffle.test.BytecodeDSLOSRTest",
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
@@ -12145,6 +12222,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.truffle.test.FrameTagLocationIdentityTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.truffle.test.FrameTagLocationIdentityTest",
++)
++
++mx_test_class(
 +    name = "jdk.graal.compiler.test.jdk.graal.compiler.truffle.test.GR35581Test",
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
@@ -12254,6 +12338,13 @@ new file mode 100644
 +    launcher = ":compiler_junit",
 +    tags = ["manual"],
 +    test_class = "jdk.graal.compiler.truffle.test.HostInliningTest",
++)
++
++mx_test_class(
++    name = "jdk.graal.compiler.test.jdk.graal.compiler.truffle.test.HostToGuestContextEntryTest",
++    launcher = ":compiler_junit",
++    tags = ["manual"],
++    test_class = "jdk.graal.compiler.truffle.test.HostToGuestContextEntryTest",
 +)
 +
 +mx_test_class(
@@ -13916,7 +14007,6 @@ new file mode 100644
 +    ],
 +    graal_services = True,
 +    jmh_metadata = True,
-+    jni_services = True,
 +    manifest = {
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
@@ -14045,7 +14135,6 @@ new file mode 100644
 +    contents = [":jdk.graal.compiler.test"],
 +    graal_services = True,
 +    graal_test_services = True,
-+    jni_services = True,
 +    snippets_pattern = ".*JavadocSnippets.*",
 +    source_prefixes = ["jdk.graal.compiler.test/src/"],
 +    truffle_services = True,
@@ -17811,7 +17900,7 @@ diff --git a/compiler/src/jdk.graal.compiler/src/jdk/graal/compiler/replacements
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler/src/jdk/graal/compiler/replacements/BUILD.bazel
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,48 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -17847,6 +17936,7 @@ new file mode 100644
 +        "SnippetSubstitutionInvocationPlugin.java",
 +        "SnippetSubstitutionNode.java",
 +        "SnippetTemplate.java",
++        "SnippetTemplateRegistry.java",
 +        "Snippets.java",
 +        "StandardGraphBuilderPlugins.java",
 +        "StringHelperIntrinsics.java",
@@ -19581,7 +19671,7 @@ diff --git a/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/core/te
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/core/test/BUILD.bazel
-@@ -0,0 +1,329 @@
+@@ -0,0 +1,331 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -19595,6 +19685,7 @@ new file mode 100644
 +        "ArrayCompareToIdentityTest.java",
 +        "ArrayCopyVirtualizationTest.java",
 +        "ArrayLengthProviderTest.java",
++        "ArrayRegionCompareToEmptyTest.java",
 +        "BasePhaseBinaryGraphTest.java",
 +        "BciBlockMappingTest.java",
 +        "BoxingEliminationTest.java",
@@ -19736,6 +19827,7 @@ new file mode 100644
 +        "IsArrayTest.java",
 +        "JTTPhasePlanFuzzingTest.java",
 +        "LoadFieldPiCanonicalizationTest.java",
++        "LoadHubOrNullPiTest.java",
 +        "LoadIndexedSimplificationTest.java",
 +        "LockEliminationTest.java",
 +        "LoggingCFGDecoratorTest.java",
@@ -19949,7 +20041,7 @@ diff --git a/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/core/te
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/core/test/ea/BUILD.bazel
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,41 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -19972,6 +20064,7 @@ new file mode 100644
 +        "PartialEscapeAnalysisIterationTest.java",
 +        "PartialEscapeAnalysisTest.java",
 +        "PartialEscapeAnalysisTreesTest.java",
++        "PartialEscapeIdReuseTest.java",
 +        "PartialEscapeOptimizationLogTest.java",
 +        "PartialEscapeUnsafeStoreTest.java",
 +        "PartialEscapeWithExceptionTest.java",
@@ -21424,7 +21517,7 @@ diff --git a/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/loop/te
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/loop/test/BUILD.bazel
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,44 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -21450,6 +21543,7 @@ new file mode 100644
 +        "LoopSafepointEliminationTest.java",
 +        "LoopsDataTest.java",
 +        "NonCountedStripMiningTest.java",
++        "OffsetAddressExitValueTest.java",
 +        "OptimizeLoopAccessesPhaseTest.java",
 +        "RangeCheckEliminationIVTest.java",
 +        "RangeCheckEliminationOverflowPreconditionTest.java",
@@ -21461,7 +21555,9 @@ new file mode 100644
 +        "SimulationBasedLoopPeelingRegressionTest.java",
 +        "SimulationBasedLoopPeelingSwitchTest.java",
 +        "SimulationBasedLoopPeelingTest.java",
++        "StripMiningHeaderGuardTest.java",
 +        "StripMiningProfileTest.java",
++        "UnsignedDownLoopTest.java",
 +        "WrappingRootPreLoopTest.java",
 +    ],
 +    visibility = ["//compiler:__pkg__"],
@@ -21470,7 +21566,7 @@ diff --git a/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/nodes/t
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/nodes/test/BUILD.bazel
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,61 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -21498,6 +21594,7 @@ new file mode 100644
 +        "LoopLivenessTest.java",
 +        "LoopPhiCanonicalizerTest.java",
 +        "MembarNodeTest.java",
++        "MemoryKillNoLocationTest.java",
 +        "MulNodeTest.java",
 +        "NarrowPreservesOrderTest.java",
 +        "NarrowTest.java",
@@ -21615,12 +21712,13 @@ diff --git a/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/replace
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/replacements/test/BUILD.bazel
-@@ -0,0 +1,107 @@
+@@ -0,0 +1,110 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "jdk.graal.compiler.test.srcs",
 +    srcs = [
++        "AArch64AsimdFeatureContractTest.java",
 +        "ArrayCloneRuntimeClassTest.java",
 +        "ArrayCopyExceptionSeenTest.java",
 +        "ArrayCopyInterfaceStampTest.java",
@@ -21685,7 +21783,9 @@ new file mode 100644
 +        "PointerTrackingTest.java",
 +        "ReplacementsTest.java",
 +        "SnippetCountersTest.java",
++        "SnippetFoldingPolicyTest.java",
 +        "SnippetParsingContextTest.java",
++        "SnippetTemplateRegistryTest.java",
 +        "SnippetsTest.java",
 +        "StandardMethodSubstitutionsTest.java",
 +        "StringCompareToAVX512Test.java",
@@ -21761,7 +21861,7 @@ diff --git a/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/truffle
 new file mode 100644
 --- /dev/null
 +++ b/compiler/src/jdk.graal.compiler.test/src/jdk/graal/compiler/truffle/test/BUILD.bazel
-@@ -0,0 +1,181 @@
+@@ -0,0 +1,184 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -21785,6 +21885,7 @@ new file mode 100644
 +        "BytecodeDSLCompilationTest.java",
 +        "BytecodeDSLConstantOperandGuardTest.java",
 +        "BytecodeDSLContinuationCompilationTest.java",
++        "BytecodeDSLContinuationTagInvalidationTest.java",
 +        "BytecodeDSLOSRTest.java",
 +        "BytecodeDSLPartialEvaluationTest.java",
 +        "BytecodeDSLUnwindPartialEvaluationTest.java",
@@ -21832,6 +21933,7 @@ new file mode 100644
 +        "FrameAssertionsChecker.java",
 +        "FrameDescriptorTest.java",
 +        "FrameHostReadsTest.java",
++        "FrameTagLocationIdentityTest.java",
 +        "GR35581Test.java",
 +        "GR36613Test.java",
 +        "GR42688Test.java",
@@ -21848,6 +21950,7 @@ new file mode 100644
 +        "HostInliningBytecodeInterpreterExampleTest.java",
 +        "HostInliningBytecodeInterpreterTest.java",
 +        "HostInliningTest.java",
++        "HostToGuestContextEntryTest.java",
 +        "HotSpotHostInliningTest.java",
 +        "IndirectCallSiteTest.java",
 +        "InsertProxyReProxyTest.java",

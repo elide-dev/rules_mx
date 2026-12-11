@@ -2,7 +2,7 @@ diff --git a/web-image/BUILD.bazel b/web-image/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/web-image/BUILD.bazel
-@@ -0,0 +1,1112 @@
+@@ -0,0 +1,1118 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_jvmci_library", "mx_processed_java", "mx_test_class")
@@ -126,6 +126,7 @@ new file mode 100644
 +        ":com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.CanonicalizePathTest",
 +        ":com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.MoveResolverTest",
 +        ":com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.WasmActiveDataTest",
++        ":com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.WasmGCSingleThreadedAtomicsTest",
 +        ":com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.WasmLMSingleThreadedAtomicsTest",
 +    ],
 +    visibility = ["//visibility:public"],
@@ -437,6 +438,12 @@ new file mode 100644
 +    name = "com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.WasmActiveDataTest",
 +    launcher = ":webimage_junit",
 +    test_class = "com.oracle.svm.hosted.webimage.test.unit.WasmActiveDataTest",
++)
++
++mx_test_class(
++    name = "com.oracle.svm.hosted.webimage.test.com.oracle.svm.hosted.webimage.test.unit.WasmGCSingleThreadedAtomicsTest",
++    launcher = ":webimage_junit",
++    test_class = "com.oracle.svm.hosted.webimage.test.unit.WasmGCSingleThreadedAtomicsTest",
 +)
 +
 +mx_test_class(
@@ -1016,7 +1023,6 @@ new file mode 100644
 +    testonly = True,
 +    contents = [":com.oracle.svm.hosted.webimage.test"],
 +    graal_services = True,
-+    jni_services = True,
 +    source_prefixes = ["com.oracle.svm.hosted.webimage.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -2371,7 +2377,7 @@ diff --git a/web-image/src/com.oracle.svm.hosted.webimage.test/src/com/oracle/sv
 new file mode 100644
 --- /dev/null
 +++ b/web-image/src/com.oracle.svm.hosted.webimage.test/src/com/oracle/svm/hosted/webimage/test/unit/BUILD.bazel
-@@ -0,0 +1,12 @@
+@@ -0,0 +1,13 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -2380,6 +2386,7 @@ new file mode 100644
 +        "CanonicalizePathTest.java",
 +        "MoveResolverTest.java",
 +        "WasmActiveDataTest.java",
++        "WasmGCSingleThreadedAtomicsTest.java",
 +        "WasmLMSingleThreadedAtomicsTest.java",
 +    ],
 +    visibility = ["//web-image:__pkg__"],

@@ -2,7 +2,7 @@ diff --git a/espresso-shared/BUILD.bazel b/espresso-shared/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/espresso-shared/BUILD.bazel
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,115 @@
 +load("@rules_mx//graal:espresso.bzl", "espresso_svm")
 +load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_whole_java")
 +
@@ -98,7 +98,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",

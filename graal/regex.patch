@@ -2,7 +2,7 @@ diff --git a/regex/BUILD.bazel b/regex/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/regex/BUILD.bazel
-@@ -0,0 +1,430 @@
+@@ -0,0 +1,427 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_processed_java", "mx_test_class")
@@ -347,7 +347,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -376,7 +375,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    module_name = "com.oracle.truffle.regex.test.dummylang",
 +    release = 21,
 +    source_prefixes = ["com.oracle.truffle.regex.test.dummylang/src/"],
@@ -402,7 +400,6 @@ new file mode 100644
 +        ":com.oracle.truffle.regex.test",
 +    ],
 +    jmh_metadata = True,
-+    jni_services = True,
 +    manifest = {
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },

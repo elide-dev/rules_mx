@@ -23,7 +23,6 @@ exports_files([
     "graalpy_windows_sdk.cmake",
     "graalpy_standalone_test.py",
     "profiler_sample_timeout.patch",
-    "wasm_exports_test.patch",
     "compiler.patch",
     "espresso-shared.patch",
     "espresso.patch",
@@ -34,7 +33,6 @@ exports_files([
     "sdk_llvm.json",
     "sdk_musl.json",
     "packed_sources.json",
-    "sulong_stock_javac.patch",
     "sulong_external_tests.patch",
     "sulong_setjmp.patch",
     "sl.py.tpl",
@@ -323,6 +321,8 @@ java_test(
         "@contrib_rules_jvm_deps//:junit_junit",
         "@graal//sdk:POLYGLOT",
         "@graal//truffle:com.oracle.truffle.polyglot",
+        # GR-35792 moved the generated isolate factory into its own project.
+        "@graal//truffle:com.oracle.truffle.polyglot.isolate",
     ],
 )
 
@@ -609,8 +609,14 @@ java_test(
     name = "truffle_archive_test",
     size = "small",
     srcs = ["TruffleArchiveTest.java"],
-    data = ["@graal//truffle:TRUFFLE_API"],
-    env = {"TRUFFLE_API": "$(rootpath @graal//truffle:TRUFFLE_API)"},
+    data = [
+        "@graal//truffle:TRUFFLE_API",
+        "@graal//truffle:TRUFFLE_ISOLATE",
+    ],
+    env = {
+        "TRUFFLE_API": "$(rootpath @graal//truffle:TRUFFLE_API)",
+        "TRUFFLE_ISOLATE": "$(rootpath @graal//truffle:TRUFFLE_ISOLATE)",
+    },
     test_class = "graal.TruffleArchiveTest",
     deps = ["@contrib_rules_jvm_deps//:junit_junit"],
 )

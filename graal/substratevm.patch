@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7758 @@
+@@ -0,0 +1,7772 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -749,7 +749,7 @@ new file mode 100644
 +        "-Djava.util.concurrent.ForkJoinPool.common.threadFactory=com.oracle.graal.pointsto.standalone.StandaloneCommonPoolWorkerThreadFactory",
 +        "-Dcom.oracle.graal.pointsto.standalone.vmaccess.name=host",
 +        "-Dcom.oracle.graal.pointsto.standalone.test.analysis.option.count=0",
-+        "-Drules_mx.junit.openPackages=jdk.internal.vm.ci/*=jdk.graal.compiler,ALL-UNNAMED;org.graalvm.nativeimage/*=ALL-UNNAMED",
++        "-Drules_mx.junit.openPackages=jdk.internal.vm.ci/*=jdk.graal.compiler,ALL-UNNAMED;jdk.graal.compiler/*=ALL-UNNAMED;org.graalvm.nativeimage/*=ALL-UNNAMED",
 +    ],
 +    test_classpath = [":STANDALONE_POINTSTO_TESTS"],
 +)
@@ -865,7 +865,7 @@ new file mode 100644
 +        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=jdk.graal.compiler.hostvmaccess",
 +        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.meta=jdk.graal.compiler.vmaccess",
 +        "--add-exports=jdk.internal.vm.ci/jdk.vm.ci.runtime=jdk.graal.compiler.hostvmaccess",
-+        "-Drules_mx.junit.openPackages=org.graalvm.nativeimage/*=ALL-UNNAMED;org.graalvm.espresso.shared.svm/*=ALL-UNNAMED;jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=jdk.graal.compiler.vmaccess;java.base/jdk.internal.module=jdk.graal.compiler.vmaccess;org.graalvm.truffle/*=ALL-UNNAMED;org.graalvm.truffle.compiler/*=ALL-UNNAMED;org.graalvm.truffle.runtime/*=ALL-UNNAMED;org.graalvm.polyglot/*=ALL-UNNAMED;org.graalvm.sl/*=ALL-UNNAMED;org.graalvm.truffle/*=org.graalvm.sl;org.graalvm.shadowed.jcodings/*=ALL-UNNAMED",
++        "-Drules_mx.junit.openPackages=org.graalvm.nativeimage/*=ALL-UNNAMED;org.graalvm.espresso.shared.svm/*=ALL-UNNAMED;jdk.internal.vm.ci/jdk.vm.ci.meta.annotation=jdk.graal.compiler.vmaccess;java.base/jdk.internal.module=jdk.graal.compiler.vmaccess;org.graalvm.truffle/*=ALL-UNNAMED;org.graalvm.truffle.isolate/*=ALL-UNNAMED;org.graalvm.truffle.compiler/*=ALL-UNNAMED;org.graalvm.truffle.runtime/*=ALL-UNNAMED;org.graalvm.polyglot/*=ALL-UNNAMED;org.graalvm.sl/*=ALL-UNNAMED;org.graalvm.truffle/*=org.graalvm.sl;org.graalvm.shadowed.jcodings/*=ALL-UNNAMED",
 +    ],
 +    modules = [
 +        "//compiler:VMACCESS",
@@ -1170,6 +1170,12 @@ new file mode 100644
 +    name = "com.oracle.graal.pointsto.standalone.test.com.oracle.graal.pointsto.standalone.test.ConstantFieldTest",
 +    launcher = ":svm_pointsto_junit",
 +    test_class = "com.oracle.graal.pointsto.standalone.test.ConstantFieldTest",
++)
++
++mx_test_class(
++    name = "com.oracle.graal.pointsto.standalone.test.com.oracle.graal.pointsto.standalone.test.InlineBeforeAnalysisAccountingTest",
++    launcher = ":svm_pointsto_junit",
++    test_class = "com.oracle.graal.pointsto.standalone.test.InlineBeforeAnalysisAccountingTest",
 +)
 +
 +mx_test_class(
@@ -3171,6 +3177,7 @@ new file mode 100644
 +        "//substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/hosted:com.oracle.svm.interpreter.srcs",
 +    ],
 +    add_exports = [
++        "jdk.internal.vm.ci/jdk.vm.ci.amd64",
 +        "jdk.internal.vm.ci/jdk.vm.ci.meta",
 +        "jdk.internal.vm.ci/jdk.vm.ci.meta.annotation",
 +        "jdk.internal.vm.ci/jdk.vm.ci.code",
@@ -4067,6 +4074,7 @@ new file mode 100644
 +    ],
 +    add_exports = [
 +        "java.base/jdk.internal.module",
++        "jdk.internal.vm.ci/jdk.vm.ci.code",
 +        "jdk.internal.vm.ci/jdk.vm.ci.meta",
 +        "jdk.internal.vm.ci/jdk.vm.ci.meta.annotation",
 +    ],
@@ -4180,6 +4188,12 @@ new file mode 100644
 +    name = "com.oracle.svm.test.junit.hosted.com.oracle.svm.test.junit.hosted.HeapBlobProfileFormatTest",
 +    launcher = ":svm_hosted_junit",
 +    test_class = "com.oracle.svm.test.junit.hosted.HeapBlobProfileFormatTest",
++)
++
++mx_test_class(
++    name = "com.oracle.svm.test.junit.hosted.com.oracle.svm.test.junit.hosted.InterproceduralPartialEscapeAnalysisIterationTest",
++    launcher = ":svm_hosted_junit",
++    test_class = "com.oracle.svm.test.junit.hosted.InterproceduralPartialEscapeAnalysisIterationTest",
 +)
 +
 +mx_test_class(
@@ -5487,7 +5501,6 @@ new file mode 100644
 +mx_test_class(
 +    name = "com.oracle.svm.test.junit.shared.com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
 +    launcher = ":svm_shared_junit",
-+    tags = ["manual"],
 +    test_class = "com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
 +)
 +
@@ -5643,6 +5656,7 @@ new file mode 100644
 +        "//sdk:NATIVEIMAGE",
 +        "//sdk:WORD",
 +        "//truffle:TRUFFLE_API",
++        "//truffle:TRUFFLE_ISOLATE",
 +        "//truffle:TRUFFLE_RUNTIME",
 +    ],
 +)
@@ -7235,7 +7249,6 @@ new file mode 100644
 +        ":com.oracle.svm.configure.test",
 +    ],
 +    graal_services = True,
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -7614,7 +7627,6 @@ new file mode 100644
 +        ":com.oracle.svm.truffle.test",
 +    ],
 +    graal_services = True,
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -7680,6 +7692,7 @@ new file mode 100644
 +        "requires org.graalvm.truffle.compiler",
 +        "requires static org.graalvm.jniutils",
 +        "requires static org.graalvm.nativebridge",
++        "requires static org.graalvm.truffle.isolate",
 +        "requires static org.graalvm.truffle.runtime",
 +        "requires transitive jdk.graal.compiler.options",
 +        "requires transitive org.graalvm.espresso.shared.svm",
@@ -7718,6 +7731,7 @@ new file mode 100644
 +        ":OBJECTFILE",
 +        ":POINTSTO",
 +        ":SVM",
++        "//truffle:TRUFFLE_ISOLATE",
 +        "//truffle:TRUFFLE_RUNTIME",
 +    ],
 +)
@@ -8317,7 +8331,7 @@ diff --git a/substratevm/src/com.oracle.graal.pointsto.standalone.test/src/com/o
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.graal.pointsto.standalone.test/src/com/oracle/graal/pointsto/standalone/test/BUILD.bazel
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,32 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -8327,6 +8341,7 @@ new file mode 100644
 +        "ClassEqualityTest.java",
 +        "ClassInitializationPolicyTest.java",
 +        "ConstantFieldTest.java",
++        "InlineBeforeAnalysisAccountingTest.java",
 +        "LargeReachabilityTest.java",
 +        "MissingPermittedSubclassTest.java",
 +        "PointstoOptionsTest.java",
@@ -8381,7 +8396,7 @@ diff --git a/substratevm/src/com.oracle.graal.pointsto.standalone.test.classes/s
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.graal.pointsto.standalone.test.classes/src/com/oracle/graal/pointsto/standalone/test/classes/BUILD.bazel
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,28 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -8392,6 +8407,7 @@ new file mode 100644
 +        "ClassEqualityCase.java",
 +        "ClassInitializationPolicyCase.java",
 +        "ConstantFieldCase.java",
++        "InlineBeforeAnalysisAccountingCase.java",
 +        "MissingPermittedSubclassCase.java",
 +        "RuntimeInitializedStaticFieldCase.java",
 +        "SmallReachabilityCase.java",
@@ -14197,7 +14213,7 @@ new file mode 100644
 +    name = "com.oracle.svm.guest.staging.srcs",
 +    srcs = [
 +        "ArgsSupport.java",
-+        "GuestImageLayerBuildingSupport.java",
++        "BuilderImageLayerBuildingSupport.java",
 +        "GuestStagingDependencyBridge.java",
 +        "HeapSizeVerifier.java",
 +        "IsolateArgumentAccess.java",
@@ -14796,6 +14812,7 @@ new file mode 100644
 +        "AbstractAnalysisMetadataTrackingNode.java",
 +        "AnalyzeJavaHomeAccessFeature.java",
 +        "AnalyzeJavaHomeAccessSupport.java",
++        "AnnotationExtractorProxyTarget.java",
 +        "ApplicationLayerImageFeature.java",
 +        "ApplicationModules.java",
 +        "ApplyNativeImageClassLoaderOptions.java",
@@ -14833,7 +14850,6 @@ new file mode 100644
 +        "ForeignAccessImpl.java",
 +        "ForeignHostedSupport.java",
 +        "GlobalDataSupportImpl.java",
-+        "GuestAnnotationExtractorProxy.java",
 +        "GuestFeatureDispatchFeature.java",
 +        "GuestImageGeneratorSupport.java",
 +        "GuestTypes.java",
@@ -15246,7 +15262,7 @@ diff --git a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/cod
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/code/BUILD.bazel
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,64 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -15293,6 +15309,7 @@ new file mode 100644
 +        "RestrictHeapAccessCalleesImpl.java",
 +        "RuntimeMetadataEncoderImpl.java",
 +        "SharedRuntimeConfigurationBuilder.java",
++        "SnippetCompilationPolicy.java",
 +        "SortByMethodNameCodeSectionLayouter.java",
 +        "SubstrateCompilationDirectives.java",
 +        "SubstrateGraphMaker.java",
@@ -15567,8 +15584,8 @@ new file mode 100644
 +mx_files(
 +    name = "com.oracle.svm.hosted.srcs",
 +    srcs = [
-+        "BuilderImageHeapCollectionSupport.java",
 +        "EconomicMapTrimFeature.java",
++        "GuestImageHeapCollectionSupport.java",
 +        "HeapDumpFeature.java",
 +        "ImageHeapCollectionFeature.java",
 +        "ImageHeapObjectAdder.java",
@@ -15881,7 +15898,7 @@ diff --git a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/met
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/meta/BUILD.bazel
-@@ -0,0 +1,33 @@
+@@ -0,0 +1,34 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -15898,6 +15915,7 @@ new file mode 100644
 +        "HostedInterface.java",
 +        "HostedMemoryAccessProvider.java",
 +        "HostedMetaAccess.java",
++        "HostedMetaAccessExtensionProvider.java",
 +        "HostedMethod.java",
 +        "HostedMethodNameFactory.java",
 +        "HostedPrimitiveType.java",
@@ -16682,7 +16700,7 @@ diff --git a/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/inter
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.interpreter/src/com/oracle/svm/interpreter/BUILD.bazel
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,50 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -16705,12 +16723,14 @@ new file mode 100644
 +        "DebuggerFeature.java",
 +        "DebuggerSupport.java",
 +        "FailedCallSiteLink.java",
++        "HeapInterpreterFrame.java",
 +        "Interpreter.java",
 +        "InterpreterDirectives.java",
 +        "InterpreterDirectivesSupport.java",
 +        "InterpreterDirectivesSupportImpl.java",
 +        "InterpreterFeature.java",
 +        "InterpreterFrame.java",
++        "InterpreterFrameAccess.java",
 +        "InterpreterKnownCompiledEntryPoints.java",
 +        "InterpreterOperandStack.java",
 +        "InterpreterOptions.java",
@@ -16720,6 +16740,7 @@ new file mode 100644
 +        "InterpreterToVM.java",
 +        "InterpreterUtil.java",
 +        "MethodHandleLinkage.java",
++        "ProfileBitCountSupport.java",
 +        "ResolvedInvokeDynamicConstant.java",
 +        "ReturnAddress.java",
 +        "RistrettoInterpreterSupport.java",
@@ -18049,7 +18070,7 @@ diff --git a/substratevm/src/com.oracle.svm.test.junit.hosted/src/com/oracle/svm
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/src/com.oracle.svm.test.junit.hosted/src/com/oracle/svm/test/junit/hosted/BUILD.bazel
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,29 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -18057,6 +18078,7 @@ new file mode 100644
 +    srcs = [
 +        "CheckSVMInvariants.java",
 +        "HeapBlobProfileFormatTest.java",
++        "InterproceduralPartialEscapeAnalysisIterationTest.java",
 +        "RistrettoInvocationPluginPolicyTest.java",
 +        "ShenandoahOptionFieldsTest.java",
 +        "VerifyJavaTypeGetNameUsage.java",

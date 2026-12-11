@@ -2,7 +2,7 @@ diff --git a/vm/BUILD.bazel b/vm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/vm/BUILD.bazel
-@@ -0,0 +1,457 @@
+@@ -0,0 +1,458 @@
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +mx_archive_layout(
 +    name = "VM_GRAALVM_SUPPORT",
@@ -80,6 +80,7 @@ new file mode 100644
 +        "org.graalvm.nativeimage.shared",
 +        "org.graalvm.truffle",
 +        "org.graalvm.truffle.compiler",
++        "org.graalvm.truffle.isolate",
 +        "org.graalvm.truffle.runtime",
 +        "org.graalvm.truffle.runtime.svm",
 +        "org.graalvm.wrapped.google.closure",

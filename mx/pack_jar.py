@@ -37,14 +37,15 @@ def read_members(inputs, args):
                     continue
                 data = src.read(name)
                 marker = re.fullmatch(
-                    r"(?:META-INF/versions/([1-9][0-9]*)/)?META-INF/(jni-entry-points|truffle-registrations|providers)/([^/]+)",
+                    # GR-35792 renamed jni-entry-points to nativebridge-entry-points.
+                    r"(?:META-INF/versions/([1-9][0-9]*)/)?META-INF/(jni-entry-points|nativebridge-entry-points|truffle-registrations|providers)/([^/]+)",
                     name,
                 )
                 if marker and marker[2] == "providers" and args.graal_test_services:
                     continue
                 if marker and (
                     (args.graal_services and marker[2] == "providers")
-                    or (args.jni_services and marker[2] == "jni-entry-points")
+                    or (args.jni_services and marker[2] in ("jni-entry-points", "nativebridge-entry-points"))
                     or (args.truffle_services and marker[2] == "truffle-registrations")
                 ):
                     version, _, provider = marker.groups()
