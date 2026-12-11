@@ -561,6 +561,9 @@ SUITES = {
         "substratevm:TRUFFLE_RUNTIME_SVM_VERSION=:TRUFFLE_RUNTIME_SVM_VERSION",
         "--java-dep",
         "truffle:TRUFFLE_RUNTIME=//truffle:TRUFFLE_RUNTIME",
+        # GR-35792 moved Truffle's polyglot isolate support into TRUFFLE_ISOLATE.
+        "--java-dep",
+        "truffle:TRUFFLE_ISOLATE=//truffle:TRUFFLE_ISOLATE",
         "--java-dep",
         "sdk:NATIVEBRIDGE=//sdk:NATIVEBRIDGE",
         "--java-dep",
@@ -907,6 +910,23 @@ def library_rules(directory):
         f'java_import(name = "{name}", jars = ["@graal_shaded_inputs//:{suite}_{name}.jar"]{", deps = " + json.dumps(deps[name]) if deps[name] else ""}, visibility = ["//visibility:public"])\n'
         for name in names
     )
+
+
+def compliance_releases(directory):
+    """Keep the minimum release of projects that need JDK 22, like mx does.
+
+    The export compiles at --release 21. GR-35792 moved NATIVEBRIDGE and Truffle's polyglot
+    isolate support to "22+".
+    """
+    if directory.name not in ("sdk", "truffle"):
+        return []
+    metadata = runpy.run_path(str(directory / f"mx.{directory.name}/suite.py"))["suite"]
+    return [
+        arg
+        for name, project in metadata["projects"].items()
+        if project.get("javaCompliance") == "22+" and "multiReleaseJarVersion" not in project
+        for arg in ("--project-release", f"{name}=22")
+    ]
 
 
 def harness_options(directory):
@@ -2832,6 +2852,7 @@ def prepare_suite(suite, stage, peers=()):
             "21",
             *shading_inputs(directory)[1],
             *harness_options(directory),
+            *compliance_releases(directory),
             *export_options,
         ],
         cwd=ROOT,
@@ -3101,7 +3122,7 @@ def prepare_suite(suite, stage, peers=()):
             print(f"  {reason}: {', '.join(names)}", file=sys.stderr)
     elif suite == "sdk":
         (directory / "BUILD.bazel").write_text(
-            'exports_files(glob(["src/org.graalvm.launcher.native/src/*.cc"]))\n'
+            'exports_files(glob(["src/org.graalvm.launcher.native/src/*.c", "src/org.graalvm.launcher.native/src/*.cc"], allow_empty = True))\n'
             + sdk_native_projects(directory)
             + sdk_llvm_rules(directory)
             + sdk_descriptor_rules(directory)
