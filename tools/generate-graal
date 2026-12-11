@@ -1729,7 +1729,10 @@ def truffle_native_projects(directory):
         + '"-Dpolyglot.engine.WarnInterpreterOnly=false", '
         # mx's Truffle unittest configuration keeps the expensive assertions enabled.
         + '"-Dtruffle.DetailedAssertions=true", '
-        + '"-Dpolyglot.ConstantOptionsLanguage.ConstantOption1=configuredValue"])\n'
+        + '"-Dpolyglot.ConstantOptionsLanguage.ConstantOption1=configuredValue"]'
+        # mx's Truffle unittest configuration adds TRUFFLE_ISOLATE on JDK 22 and later (GR-35792).
+        + (', extra_classpath = [":TRUFFLE_ISOLATE"]' if "TRUFFLE_ISOLATE" in suite["distributions"] else "")
+        + ")\n"
         + 'modular_test_runner(name = "modular_junit")\n'
         + "".join(
             f'panama_test(name = "panama.{cls.rsplit(".", 1)[-1]}", test_class = "{cls}")\n'

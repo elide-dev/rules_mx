@@ -22,7 +22,9 @@ public class TruffleArchiveTest {
     }
 
     @Test
-    public void bothDescriptorsKeepQualifiedExportsAndGeneratedProviders() throws IOException {
+    public void bothDescriptorsLeaveIsolateSupportToTruffleIsolate() throws IOException {
+        // GR-35792 moved the polyglot isolate package and its generated entry points out of
+        // TRUFFLE_API. Truffle finds them through PolyglotIsolateAccessProvider.
         try (var jar = new JarFile(System.getenv("TRUFFLE_API"))) {
             assertTrue(jar.isMultiRelease());
             assertNull(jar.getJarEntry("module-info.class"));
@@ -30,14 +32,29 @@ public class TruffleArchiveTest {
                 String path = "META-INF/versions/" + version + "/module-info.class";
                 var descriptor = ModuleDescriptor.read(java.nio.ByteBuffer.wrap(contents(jar, path)));
                 assertEquals("org.graalvm.truffle", descriptor.name());
-                var isolate = descriptor.exports().stream()
-                        .filter(e -> e.source().equals("com.oracle.truffle.polyglot.isolate"))
-                        .findFirst().orElseThrow();
-                assertEquals(Set.of("org.graalvm.truffle.runtime.svm"), isolate.targets());
-                assertTrue(descriptor.provides().stream().anyMatch(p ->
-                        p.service().equals("org.graalvm.jniutils.JNIEntryPointProvider")));
+                assertFalse(descriptor.exports().stream()
+                        .anyMatch(e -> e.source().equals("com.oracle.truffle.polyglot.isolate")));
+                assertTrue(descriptor.uses().contains("com.oracle.truffle.api.impl.PolyglotIsolateAccessProvider"));
             }
             assertFalse(jar.stream().anyMatch(e -> e.getName().contains("Snippets")));
+        }
+    }
+
+    @Test
+    public void isolateDescriptorKeepsQualifiedExportAndGeneratedProviders() throws IOException {
+        try (var jar = new JarFile(System.getenv("TRUFFLE_ISOLATE"))) {
+            var descriptor = ModuleDescriptor.read(java.nio.ByteBuffer.wrap(contents(jar, "module-info.class")));
+            assertEquals("org.graalvm.truffle.isolate", descriptor.name());
+            var isolate = descriptor.exports().stream()
+                    .filter(e -> e.source().equals("com.oracle.truffle.polyglot.isolate"))
+                    .findFirst().orElseThrow();
+            assertEquals(Set.of("org.graalvm.truffle.runtime.svm"), isolate.targets());
+            var services = descriptor.provides().stream()
+                    .map(ModuleDescriptor.Provides::service).collect(java.util.stream.Collectors.toSet());
+            assertEquals(Set.of("com.oracle.truffle.api.impl.PolyglotIsolateAccessProvider",
+                            "org.graalvm.jniutils.JNIEntryPointProvider",
+                            "org.graalvm.nativebridge.PanamaEntryPointProvider"), services);
+            assertFalse(jar.stream().anyMatch(e -> e.getName().contains("-entry-points/")));
         }
     }
 

@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9587 @@
+@@ -0,0 +1,9588 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
@@ -674,6 +674,7 @@ new file mode 100644
 +
 +truffle_test_runner(
 +    name = "truffle_junit",
++    extra_classpath = [":TRUFFLE_ISOLATE"],
 +    jvm_flags = [
 +        "--enable-native-access=ALL-UNNAMED",
 +        "--add-exports=java.base/jdk.internal.module=ALL-UNNAMED",
