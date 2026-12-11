@@ -138,6 +138,27 @@ class PackJarTest(unittest.TestCase):
                     jar.read("META-INF/services/p.Provider"), b"p.Language\n"
                 )
 
+    def test_consumes_nativebridge_entry_point_markers(self):
+        # GR-35792 renamed META-INF/jni-entry-points to META-INF/nativebridge-entry-points.
+        with tempfile.TemporaryDirectory() as directory:
+            jar = Path(directory) / "members.jar"
+            marker = "META-INF/nativebridge-entry-points/"
+            with ZipFile(jar, "w") as archive:
+                archive.writestr(marker + "p.Jni", b"p.JniService")
+                archive.writestr(marker + "p.Panama", b"p.PanamaService")
+            out = jar.with_name("out.jar")
+            cmd = [PACKER, "--jni-services", "--input", jar, "--output", out]
+            subprocess.run(cmd, check=True)
+            with ZipFile(out) as archive:
+                result = {name: archive.read(name) for name in archive.namelist()}
+            self.assertEqual(
+                result,
+                {
+                    "META-INF/services/p.JniService": b"p.Jni\n",
+                    "META-INF/services/p.PanamaService": b"p.Panama\n",
+                },
+            )
+
     def test_accumulates_versioned_providers_and_consumes_markers(self):
         with tempfile.TemporaryDirectory() as directory:
             jar = Path(directory) / "members.jar"
