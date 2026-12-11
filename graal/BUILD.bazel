@@ -321,6 +321,8 @@ java_test(
         "@contrib_rules_jvm_deps//:junit_junit",
         "@graal//sdk:POLYGLOT",
         "@graal//truffle:com.oracle.truffle.polyglot",
+        # GR-35792 moved the generated isolate factory into its own project.
+        "@graal//truffle:com.oracle.truffle.polyglot.isolate",
     ],
 )
 
