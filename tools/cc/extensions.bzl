@@ -78,7 +78,13 @@ def _cc_bundle_impl(ctx):
     elif darwin and ctx.os.name == "mac os x":
         ctx.symlink(_installed_apple_sdk(ctx), "apple-sdk")
     elif darwin:
-        fail("Configure llvm.darwin_sdk in the root module to build for Darwin from this host")
+        # `bazel query` loads every select() branch, so Linux hosts fetch this
+        # repository without targeting Darwin. Fail when it compiles, not here.
+        ctx.file("sdk_files.bzl", "SDK_FILES = []\n")
+        ctx.file("cc", "#!/bin/sh\necho 'Configure llvm.darwin_sdk in the root module to build for Darwin from this host' >&2\nexit 1\n")
+        ctx.file("target.bzl", "TRIPLE = " + repr(ctx.attr.triple) + "\n")
+        ctx.symlink(ctx.attr._build, "BUILD.bazel")
+        return ctx.repo_metadata(reproducible = False)
     sdk = ctx.path("apple-sdk")
     files = []
     if sdk.exists:

@@ -2,7 +2,7 @@ diff --git a/vm/BUILD.bazel b/vm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/vm/BUILD.bazel
-@@ -0,0 +1,456 @@
+@@ -0,0 +1,457 @@
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +mx_archive_layout(
 +    name = "VM_GRAALVM_SUPPORT",
@@ -60,6 +60,7 @@ new file mode 100644
 +        "org.graalvm.nativeimage.agent.jvmtibase",
 +        "org.graalvm.nativeimage.agent.tracing",
 +        "org.graalvm.nativeimage.base",
++        "org.graalvm.nativeimage.bitcode",
 +        "org.graalvm.nativeimage.builder",
 +        "org.graalvm.nativeimage.configure",
 +        "org.graalvm.nativeimage.driver",
