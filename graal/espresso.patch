@@ -2,7 +2,7 @@ diff --git a/espresso/BUILD.bazel b/espresso/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/espresso/BUILD.bazel
-@@ -0,0 +1,1932 @@
+@@ -0,0 +1,1930 @@
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_jvmci_library", "mx_pom_dist", "mx_processed_java", "mx_processor", "mx_project", "mx_shaded_java", "mx_whole_java")
 +load("@rules_mx//mx:java_template.bzl", "mx_java_template")
 +load("@rules_mx//mx:jvmci.bzl", "mx_patch_module")
@@ -241,7 +241,7 @@ new file mode 100644
 +        "25",
 +        "-parameters",
 +        "--add-modules",
-+        "java.logging,jdk.unsupported,java.management,jdk.management",
++        "java.logging,jdk.unsupported,java.management,jdk.management,jdk.nio.mapmode",
 +    ],
 +    mx_resource_root = "src/com.oracle.truffle.espresso/src",
 +    plugins = [
@@ -447,7 +447,10 @@ new file mode 100644
 +
 +mx_whole_java(
 +    name = "com.oracle.truffle.espresso.memory.panama",
-+    srcs = ["//espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/memory/panama:com.oracle.truffle.espresso.memory.panama.srcs"],
++    srcs = [
++        "//espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/ffi/memory:com.oracle.truffle.espresso.memory.panama.srcs",
++        "//espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/libs/libnio/impl:com.oracle.truffle.espresso.memory.panama.srcs",
++    ],
 +    javac_opts = [
 +        "--release",
 +        "22",
@@ -459,6 +462,7 @@ new file mode 100644
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        ":com.oracle.truffle.espresso",
++        "//sdk:POLYGLOT",
 +        "//truffle:TRUFFLE_API",
 +    ],
 +)
@@ -619,7 +623,6 @@ new file mode 100644
 +        ":com.oracle.truffle.espresso.jdwp",
 +        ":com.oracle.truffle.espresso.shadowed.asm",
 +        ":com.oracle.truffle.espresso",
-+        ":com.oracle.truffle.espresso.memory.panama",
 +    ],
 +    directives = [
 +        "exports com.oracle.truffle.espresso.runtime.staticobject",
@@ -627,6 +630,7 @@ new file mode 100644
 +        "requires java.logging",
 +        "requires java.management",
 +        "requires jdk.management",
++        "requires jdk.nio.mapmode",
 +        "requires jdk.unsupported",
 +        "requires org.graalvm.collections",
 +        "requires org.graalvm.espresso.shared",
@@ -637,7 +641,6 @@ new file mode 100644
 +        "uses com.oracle.truffle.espresso.ffi.NativeAccess.Provider",
 +        "uses com.oracle.truffle.espresso.ffi.memory.NativeMemory.Provider",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -646,6 +649,9 @@ new file mode 100644
 +        "Specification-Version": "25.6.0-dev",
 +    },
 +    module_name = "org.graalvm.espresso",
++    overlays = {
++        ":com.oracle.truffle.espresso.memory.panama": "22",
++    },
 +    release = 21,
 +    source_prefixes = [
 +        "com.oracle.truffle.espresso.jdwp/src/",
@@ -734,7 +740,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -824,7 +829,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1250,7 +1254,7 @@ new file mode 100644
 +
 +mx_thin_launcher(
 +    name = "espresso",
-+    srcs = ["//sdk:src/org.graalvm.launcher.native/src/launcher.cc"],
++    srcs = ["//sdk:src/org.graalvm.launcher.native/src/launcher.c"],
 +    platform_copts = {
 +        "linux": [
 +            "-DGRAALVM_VERSION=25.6.0-dev",
@@ -1293,7 +1297,6 @@ new file mode 100644
 +        "//sdk:COLLECTIONS",
 +        "//sdk:WORD",
 +        "//sdk:NATIVEIMAGE",
-+        "//sdk:JNIUTILS",
 +        "//sdk:POLYGLOT",
 +        "//espresso-shared:ESPRESSO_SHARED",
 +        ":ESPRESSO",
@@ -1324,8 +1327,6 @@ new file mode 100644
 +            "org.graalvm.word",
 +            "--add-modules",
 +            "org.graalvm.nativeimage",
-+            "--add-modules",
-+            "org.graalvm.jniutils",
 +            "--add-modules",
 +            "org.graalvm.polyglot",
 +            "--add-modules",
@@ -1360,7 +1361,7 @@ new file mode 100644
 +            "com.oracle.truffle.tools.coverage",
 +            "--add-modules",
 +            "org.graalvm.espresso.resources.runtime.openjdk25",
-+            "-march=compatibility",
++            "-march=x86-64-v3",
 +            "--link-at-build-time",
 +            "-Dorg.graalvm.version=25.6.0-dev",
 +            "-H:+UnlockExperimentalVMOptions",
@@ -1394,8 +1395,6 @@ new file mode 100644
 +            "--add-modules",
 +            "org.graalvm.nativeimage",
 +            "--add-modules",
-+            "org.graalvm.jniutils",
-+            "--add-modules",
 +            "org.graalvm.polyglot",
 +            "--add-modules",
 +            "org.graalvm.espresso.shared",
@@ -1429,7 +1428,7 @@ new file mode 100644
 +            "com.oracle.truffle.tools.coverage",
 +            "--add-modules",
 +            "org.graalvm.espresso.resources.runtime.openjdk25",
-+            "-march=compatibility",
++            "-march=x86-64-v3",
 +            "--link-at-build-time",
 +            "-Dorg.graalvm.version=25.6.0-dev",
 +            "-H:+UnlockExperimentalVMOptions",
@@ -1515,7 +1514,6 @@ new file mode 100644
 +        "//espresso-shared:ESPRESSO_SHARED": "languages/java/espresso/espresso-shared.jar",
 +        "//sdk:COLLECTIONS": "languages/java/espresso/collections.jar",
 +        "//sdk:JLINE3": "languages/java/espresso/jline3.jar",
-+        "//sdk:JNIUTILS": "languages/java/espresso/jniutils.jar",
 +        "//sdk:LAUNCHER_COMMON": "languages/java/espresso/launcher-common.jar",
 +        "//sdk:NATIVEIMAGE": "languages/java/espresso/nativeimage.jar",
 +        "//sdk:POLYGLOT": "languages/java/espresso/polyglot.jar",
@@ -2287,7 +2285,7 @@ diff --git a/espresso/src/com.oracle.truffle.espresso/src/com/oracle/truffle/esp
 new file mode 100644
 --- /dev/null
 +++ b/espresso/src/com.oracle.truffle.espresso/src/com/oracle/truffle/espresso/ffi/memory/BUILD.bazel
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,18 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -2295,7 +2293,10 @@ new file mode 100644
 +    srcs = [
 +        "ByteArrayChunkedMemory.java",
 +        "ChunkedNativeMemory.java",
++        "GuestMemoryMap.java",
++        "HostMemoryMap.java",
 +        "MemoryBuffer.java",
++        "MemorySegmentChunkedMemoryProvider.java",
 +        "NativeMemory.java",
 +        "TruffleByteArrayChunkedMemoryImpl.java",
 +        "UnsafeByteArrayChunkedMemoryImpl.java",
@@ -2836,12 +2837,13 @@ diff --git a/espresso/src/com.oracle.truffle.espresso/src/com/oracle/truffle/esp
 new file mode 100644
 --- /dev/null
 +++ b/espresso/src/com.oracle.truffle.espresso/src/com/oracle/truffle/espresso/libs/libnio/impl/BUILD.bazel
-@@ -0,0 +1,20 @@
+@@ -0,0 +1,21 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "com.oracle.truffle.espresso.srcs",
 +    srcs = [
++        "Target_java_nio_MappedMemoryUtils.java",
 +        "Target_sun_nio_ch_FileDispatcherImpl.java",
 +        "Target_sun_nio_ch_IOUtil.java",
 +        "Target_sun_nio_ch_Net.java",
@@ -4369,16 +4371,32 @@ new file mode 100644
 +    srcs = ["com.oracle.truffle.espresso.ffi.memory.NativeMemory$Provider"],
 +    visibility = ["//espresso:__pkg__"],
 +)
-diff --git a/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/memory/panama/BUILD.bazel b/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/memory/panama/BUILD.bazel
+diff --git a/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/ffi/memory/BUILD.bazel b/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/ffi/memory/BUILD.bazel
 new file mode 100644
 --- /dev/null
-+++ b/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/memory/panama/BUILD.bazel
++++ b/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/ffi/memory/BUILD.bazel
+@@ -0,0 +1,11 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.truffle.espresso.memory.panama.srcs",
++    srcs = [
++        "HostMemoryMap.java",
++        "MemorySegmentChunkedMemoryImpl.java",
++        "MemorySegmentChunkedMemoryProvider.java",
++    ],
++    visibility = ["//espresso:__pkg__"],
++)
+diff --git a/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/libs/libnio/impl/BUILD.bazel b/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/libs/libnio/impl/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/espresso/src/com.oracle.truffle.espresso.memory.panama/src/com/oracle/truffle/espresso/libs/libnio/impl/BUILD.bazel
 @@ -0,0 +1,7 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "com.oracle.truffle.espresso.memory.panama.srcs",
-+    srcs = ["MemorySegmentChunkedMemoryImpl.java"],
++    srcs = ["Target_java_nio_MappedMemoryUtils.java"],
 +    visibility = ["//espresso:__pkg__"],
 +)
 diff --git a/espresso/src/com.oracle.truffle.espresso.polyglot/src/BUILD.bazel b/espresso/src/com.oracle.truffle.espresso.polyglot/src/BUILD.bazel

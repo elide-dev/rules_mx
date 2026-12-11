@@ -506,7 +506,7 @@ new file mode 100644
 +        ":SANDBOXED_TOOLCHAIN_LAUNCHERS",
 +    ],
 +    image_args = [
-+        "-march=compatibility",
++        "-march=x86-64-v3",
 +        "--link-at-build-time",
 +        "-Dorg.graalvm.version=25.6.0-dev",
 +        "-H:+UnlockExperimentalVMOptions",
@@ -544,7 +544,7 @@ new file mode 100644
 +        ":SANDBOXED_TOOLCHAIN_LAUNCHERS",
 +    ],
 +    image_args = [
-+        "-march=compatibility",
++        "-march=x86-64-v3",
 +        "--link-at-build-time",
 +        "-Dorg.graalvm.version=25.6.0-dev",
 +        "-H:+UnlockExperimentalVMOptions",
@@ -582,7 +582,7 @@ new file mode 100644
 +        ":SANDBOXED_TOOLCHAIN_LAUNCHERS",
 +    ],
 +    image_args = [
-+        "-march=compatibility",
++        "-march=x86-64-v3",
 +        "--link-at-build-time",
 +        "-Dorg.graalvm.version=25.6.0-dev",
 +        "-H:+UnlockExperimentalVMOptions",

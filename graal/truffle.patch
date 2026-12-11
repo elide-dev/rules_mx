@@ -2,7 +2,7 @@ diff --git a/truffle/BUILD.bazel b/truffle/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/truffle/BUILD.bazel
-@@ -0,0 +1,9472 @@
+@@ -0,0 +1,9587 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_java//java:java_plugin.bzl", "java_plugin")
 +load("@rules_mx//graal:attach.bzl", "truffle_attach")
@@ -60,6 +60,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.GR71154Test",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.GR77540Test",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.GR77658Test",
++        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.GR82437Test",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.IllegalLocalExceptionTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.ImportStaticTest",
 +        ":com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.InheritanceTest",
@@ -345,6 +346,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.LocationTest",
 +        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.MergedLibraryTest",
 +        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.ObjectModelRegressionTest",
++        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.ObsoleteWriteShapeTest",
 +        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.PolymorphicPrimitivesTest",
 +        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.PropertyGetterTest",
 +        ":com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.PropertyMapTest",
@@ -590,6 +592,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.ProxySPITest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.RequireContextTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.RetainedSizeContextBoundaryTest",
++        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.RetainedSizeInnerContextTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.SLHostClassLoadingTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.SandboxPolicyTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.SeparatedClassLoadersTest",
@@ -602,8 +605,6 @@ new file mode 100644
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.ValueHostConversionTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.ValueHostInteropTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.ValueScopingTest",
-+        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateSandboxPolicyTest",
-+        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.profiles.BinaryConditionProfileTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.profiles.BranchProfileTest",
 +        ":com.oracle.truffle.api.test.com.oracle.truffle.api.test.profiles.ByteValueProfileTest",
@@ -1221,6 +1222,8 @@ new file mode 100644
 +        ":com.oracle.truffle.nfi.test.native.isolation",
 +        ":com.oracle.truffle.object",
 +        ":com.oracle.truffle.polyglot",
++        ":com.oracle.truffle.polyglot.isolate",
++        ":com.oracle.truffle.polyglot.isolate.test",
 +        ":com.oracle.truffle.polyglot.jdk22",
 +        ":com.oracle.truffle.runtime",
 +        ":com.oracle.truffle.sandbox",
@@ -1450,6 +1453,8 @@ new file mode 100644
 +        ":TRUFFLE_DSL_PROCESSOR",
 +        ":TRUFFLE_ICU4J",
 +        ":TRUFFLE_ICU4J_GRAALVM_SUPPORT",
++        ":TRUFFLE_ISOLATE",
++        ":TRUFFLE_ISOLATE_TEST",
 +        ":TRUFFLE_JCODINGS",
 +        ":TRUFFLE_JSON",
 +        ":TRUFFLE_JSON_GRAALVM_SUPPORT",
@@ -1761,6 +1766,13 @@ new file mode 100644
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
 +    test_class = "com.oracle.truffle.api.bytecode.test.GR77658Test",
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.api.bytecode.test.com.oracle.truffle.api.bytecode.test.GR82437Test",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.bytecode.test.GR82437Test",
 +)
 +
 +mx_test_class(
@@ -2207,6 +2219,7 @@ new file mode 100644
 +        ":com.oracle.truffle.api.interop",
 +        ":com.oracle.truffle.api.library",
 +        ":com.oracle.truffle.api.profiles",
++        ":com.oracle.truffle.api.utilities",
 +        ":com.oracle.truffle.polyglot",
 +        "//sdk:COLLECTIONS",
 +        "//sdk:POLYGLOT",
@@ -4276,6 +4289,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.ObsoleteWriteShapeTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.object.test.ObsoleteWriteShapeTest",
++)
++
++mx_test_class(
 +    name = "com.oracle.truffle.api.object.test.com.oracle.truffle.api.object.test.PolymorphicPrimitivesTest",
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
@@ -5097,7 +5117,6 @@ new file mode 100644
 +        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/option:com.oracle.truffle.api.test.srcs",
 +        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/parser:com.oracle.truffle.api.test.srcs",
 +        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot:com.oracle.truffle.api.test.srcs",
-+        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot/isolate:com.oracle.truffle.api.test.srcs",
 +        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/profiles:com.oracle.truffle.api.test.srcs",
 +        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/source:com.oracle.truffle.api.test.srcs",
 +        "//truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/utilities:com.oracle.truffle.api.test.srcs",
@@ -5139,7 +5158,6 @@ new file mode 100644
 +        ":TRUFFLE_TCK_TESTS",
 +        ":VISUALVM-LIB-JFLUID-HEAP",
 +        "//sdk:COLLECTIONS",
-+        "//sdk:NATIVEBRIDGE",
 +        "//sdk:NATIVEIMAGE",
 +        "//sdk:POLYGLOT",
 +        "@contrib_rules_jvm_deps//:junit_junit",
@@ -6205,6 +6223,13 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.RetainedSizeInnerContextTest",
++    launcher = ":truffle_junit",
++    tags = ["manual"],
++    test_class = "com.oracle.truffle.api.test.polyglot.RetainedSizeInnerContextTest",
++)
++
++mx_test_class(
 +    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.SLHostClassLoadingTest",
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
@@ -6286,20 +6311,6 @@ new file mode 100644
 +    launcher = ":truffle_junit",
 +    tags = ["manual"],
 +    test_class = "com.oracle.truffle.api.test.polyglot.ValueScopingTest",
-+)
-+
-+mx_test_class(
-+    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateSandboxPolicyTest",
-+    launcher = ":truffle_junit",
-+    tags = ["manual"],
-+    test_class = "com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateSandboxPolicyTest",
-+)
-+
-+mx_test_class(
-+    name = "com.oracle.truffle.api.test.com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateTest",
-+    launcher = ":truffle_junit",
-+    tags = ["manual"],
-+    test_class = "com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateTest",
 +)
 +
 +mx_test_class(
@@ -7251,10 +7262,7 @@ new file mode 100644
 +
 +mx_processed_java(
 +    name = "com.oracle.truffle.polyglot",
-+    srcs = [
-+        "//truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot:com.oracle.truffle.polyglot.srcs",
-+        "//truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot/isolate:com.oracle.truffle.polyglot.srcs",
-+    ],
++    srcs = ["//truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot:com.oracle.truffle.polyglot.srcs"],
 +    abi_after_javac = True,
 +    add_exports = [
 +        "java.base/jdk.internal.module",
@@ -7274,7 +7282,6 @@ new file mode 100644
 +    ],
 +    mx_resource_root = "src/com.oracle.truffle.polyglot/src",
 +    plugins = [
-+        "//sdk:mx_plugin.NATIVEBRIDGE_PROCESSOR.org.graalvm.nativebridge.processor.NativeBridgeProcessor",
 +        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.TruffleProcessor",
 +        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.verify.VerifyTruffleProcessor",
 +        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.LanguageRegistrationProcessor",
@@ -7299,11 +7306,94 @@ new file mode 100644
 +        ":com.oracle.truffle.api.strings",
 +        ":com.oracle.truffle.api.utilities",
 +        "//sdk:COLLECTIONS",
++        "//sdk:NATIVEIMAGE",
++        "//sdk:POLYGLOT",
++    ],
++)
++
++mx_processed_java(
++    name = "com.oracle.truffle.polyglot.isolate",
++    srcs = ["//truffle/src/com.oracle.truffle.polyglot.isolate/src/com/oracle/truffle/polyglot/isolate:com.oracle.truffle.polyglot.isolate.srcs"],
++    abi_after_javac = True,
++    javacopts = [
++        "--release",
++        "22",
++        "-parameters",
++        "--add-modules",
++        "java.logging",
++    ],
++    mx_resource_root = "src/com.oracle.truffle.polyglot.isolate/src",
++    plugins = [
++        "//sdk:mx_plugin.NATIVEBRIDGE_PROCESSOR.org.graalvm.nativebridge.processor.NativeBridgeProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.TruffleProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.verify.VerifyTruffleProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.LanguageRegistrationProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.InstrumentRegistrationProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.OptionalResourceRegistrationProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.InstrumentableProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.verify.VerifyCompilationFinalProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.OptionProcessor",
++    ],
++    resources = [
++        "//truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate:com.oracle.truffle.polyglot.isolate.resources",
++        "//truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/services:com.oracle.truffle.polyglot.isolate.resources",
++    ],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":TRUFFLE_API",
++        "//sdk:COLLECTIONS",
 +        "//sdk:JNIUTILS",
 +        "//sdk:NATIVEBRIDGE",
 +        "//sdk:NATIVEIMAGE",
 +        "//sdk:POLYGLOT",
 +    ],
++)
++
++mx_processed_java(
++    name = "com.oracle.truffle.polyglot.isolate.test",
++    testonly = True,
++    srcs = ["//truffle/src/com.oracle.truffle.polyglot.isolate.test/src/com/oracle/truffle/api/test/polyglot/isolate:com.oracle.truffle.polyglot.isolate.test.srcs"],
++    abi_after_javac = True,
++    javacopts = [
++        "--release",
++        "22",
++        "-parameters",
++        "--add-modules",
++        "java.logging,jdk.management",
++    ],
++    mx_resource_root = "src/com.oracle.truffle.polyglot.isolate.test/src",
++    plugins = [
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.TruffleProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.verify.VerifyTruffleProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.LanguageRegistrationProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.InstrumentRegistrationProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.OptionalResourceRegistrationProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.InstrumentableProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.verify.VerifyCompilationFinalProcessor",
++        ":mx_plugin.TRUFFLE_DSL_PROCESSOR.com.oracle.truffle.dsl.processor.OptionProcessor",
++    ],
++    resources = ["//truffle/src/com.oracle.truffle.polyglot.isolate.test/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate-test:com.oracle.truffle.polyglot.isolate.test.resources"],
++    visibility = ["//visibility:public"],
++    deps = [
++        ":TRUFFLE_API",
++        ":TRUFFLE_TCK_TESTS",
++        ":com.oracle.truffle.api.test",
++        "//sdk:NATIVEBRIDGE",
++        "//sdk:NATIVEIMAGE",
++        "//sdk:POLYGLOT",
++    ],
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.polyglot.isolate.test.com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateSandboxPolicyTest",
++    test_class = "com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateSandboxPolicyTest",
++    runtime_deps = [":TRUFFLE_ISOLATE_TEST"],
++)
++
++mx_test_class(
++    name = "com.oracle.truffle.polyglot.isolate.test.com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateTest",
++    test_class = "com.oracle.truffle.api.test.polyglot.isolate.PolyglotIsolateTest",
++    runtime_deps = [":TRUFFLE_ISOLATE_TEST"],
 +)
 +
 +mx_project(
@@ -7427,6 +7517,7 @@ new file mode 100644
 +    deps = [
 +        ":TRUFFLE_API",
 +        ":TRUFFLE_TCK_TESTS",
++        ":com.oracle.truffle.api",
 +        ":com.oracle.truffle.api.instrumentation.test",
 +        ":com.oracle.truffle.api.test",
 +        "//sdk:NATIVEIMAGE",
@@ -8521,7 +8612,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "PMH",
 +    contents = [":org.graalvm.polybench.micro"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["org.graalvm.polybench.micro/src/"],
 +    truffle_services = True,
@@ -8555,7 +8645,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "POLYBENCH_INSTRUMENTS",
 +    contents = [":org.graalvm.polybench.instruments"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["org.graalvm.polybench.instruments/src/"],
 +    truffle_services = True,
@@ -8633,21 +8722,19 @@ new file mode 100644
 +        "exports com.oracle.truffle.api.utilities",
 +        "exports com.oracle.truffle.object to com.oracle.truffle.enterprise, org.graalvm.truffle.runtime, org.graalvm.truffle.runtime.svm, com.oracle.truffle.enterprise.svm",
 +        "exports com.oracle.truffle.object.enterprise to com.oracle.truffle.enterprise",
-+        "exports com.oracle.truffle.polyglot.isolate to org.graalvm.truffle.runtime.svm",
 +        "opens com.oracle.truffle.polyglot to org.graalvm.truffle.runtime",
 +        "requires java.logging",
 +        "requires java.management",
 +        "requires jdk.management",
 +        "requires jdk.unsupported",
 +        "requires org.graalvm.collections",
-+        "requires org.graalvm.jniutils",
 +        "requires org.graalvm.nativeimage",
 +        "requires org.graalvm.polyglot",
 +        "requires static java.desktop",
 +        "requires static java.sql",
-+        "requires static org.graalvm.nativebridge",
 +        "requires transitive org.graalvm.word",
 +        "uses com.oracle.truffle.api.TruffleRuntimeAccess",
++        "uses com.oracle.truffle.api.impl.PolyglotIsolateAccessProvider",
 +        "uses com.oracle.truffle.api.instrumentation.provider.TruffleInstrumentProvider",
 +        "uses com.oracle.truffle.api.library.provider.DefaultExportProvider",
 +        "uses com.oracle.truffle.api.library.provider.EagerExportProvider",
@@ -8655,9 +8742,7 @@ new file mode 100644
 +        "uses com.oracle.truffle.api.provider.TruffleLanguageProvider",
 +        "uses com.oracle.truffle.api.strings.provider.JCodingsProvider",
 +        "uses java.nio.file.spi.FileTypeDetector",
-+        "uses org.graalvm.jniutils.JNIEntryPointProvider",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -8706,8 +8791,6 @@ new file mode 100644
 +    visibility = ["//visibility:public"],
 +    deps = [
 +        "//sdk:COLLECTIONS",
-+        "//sdk:JNIUTILS",
-+        "//sdk:NATIVEBRIDGE",
 +        "//sdk:POLYGLOT",
 +    ],
 +)
@@ -8803,6 +8886,57 @@ new file mode 100644
 +)
 +
 +mx_jar_dist(
++    name = "TRUFFLE_ISOLATE",
++    contents = [":com.oracle.truffle.polyglot.isolate"],
++    directives = [
++        "exports com.oracle.truffle.polyglot.isolate to org.graalvm.truffle.runtime.svm",
++        "requires java.logging",
++        "requires org.graalvm.collections",
++        "requires org.graalvm.jniutils",
++        "requires org.graalvm.nativebridge",
++        "requires org.graalvm.nativeimage",
++        "requires org.graalvm.polyglot",
++        "requires org.graalvm.truffle",
++        "requires transitive org.graalvm.word",
++        "uses org.graalvm.jniutils.JNIEntryPointProvider",
++        "uses org.graalvm.nativebridge.PanamaEntryPointProvider",
++    ],
++    jni_services = True,
++    manifest = {
++        "Implementation-Vendor": "Oracle Corporation",
++        "Implementation-Version": "25.6.0-dev",
++        "Name": "truffle-isolate",
++        "Specification-Vendor": "Oracle Corporation",
++        "Specification-Version": "25.6.0-dev",
++    },
++    module_name = "org.graalvm.truffle.isolate",
++    release = 21,
++    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.polyglot.isolate/src/"],
++    truffle_services = True,
++    visibility = ["//visibility:public"],
++    deps = [
++        ":TRUFFLE_API",
++        "//sdk:NATIVEBRIDGE",
++    ],
++)
++
++mx_jar_dist(
++    name = "TRUFFLE_ISOLATE_TEST",
++    testonly = True,
++    contents = [":com.oracle.truffle.polyglot.isolate.test"],
++    jni_services = True,
++    snippets_pattern = ".*(Snippets|doc-files).*",
++    source_prefixes = ["com.oracle.truffle.polyglot.isolate.test/src/"],
++    truffle_services = True,
++    visibility = ["//visibility:public"],
++    deps = [
++        ":TRUFFLE_TEST",
++        "//sdk:NATIVEBRIDGE",
++    ],
++)
++
++mx_jar_dist(
 +    name = "TRUFFLE_JCODINGS",
 +    contents = [":org.graalvm.shadowed.org.jcodings"],
 +    directives = [
@@ -8818,7 +8952,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -8870,7 +9003,6 @@ new file mode 100644
 +        ":org.graalvm.truffle.benchmark",
 +    ],
 +    jmh_metadata = True,
-+    jni_services = True,
 +    manifest = {
 +        "Main-Class": "org.openjdk.jmh.Main",
 +    },
@@ -8900,7 +9032,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    module_name = "com.oracle.trufflemodtest",
 +    release = 21,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
@@ -8946,7 +9077,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -8980,7 +9110,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9005,7 +9134,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9032,7 +9160,6 @@ new file mode 100644
 +    name = "TRUFFLE_NFI_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.nfi.test"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["com.oracle.truffle.nfi.test/src/"],
 +    truffle_services = True,
@@ -9082,7 +9209,6 @@ new file mode 100644
 +        "uses com.oracle.truffle.runtime.jfr.EventFactory.Provider",
 +        "uses org.graalvm.home.HomeFinder",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9123,7 +9249,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9168,7 +9293,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "TRUFFLE_SL_TCK",
 +    contents = [":com.oracle.truffle.sl.tck"],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9191,7 +9315,6 @@ new file mode 100644
 +    name = "TRUFFLE_SL_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.sl.test"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["com.oracle.truffle.sl.test/src/"],
 +    truffle_services = True,
@@ -9208,7 +9331,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "TRUFFLE_ST",
 +    contents = [":com.oracle.truffle.st"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["com.oracle.truffle.st/src/"],
 +    truffle_services = True,
@@ -9223,7 +9345,6 @@ new file mode 100644
 +    name = "TRUFFLE_ST_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.st.test"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["com.oracle.truffle.st.test/src/"],
 +    truffle_services = True,
@@ -9238,7 +9359,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "TRUFFLE_TCK",
 +    contents = [":com.oracle.truffle.tck"],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9276,7 +9396,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "TRUFFLE_TCK_INSTRUMENTATION",
 +    contents = [":com.oracle.truffle.tck.instrumentation"],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9298,7 +9417,6 @@ new file mode 100644
 +mx_jar_dist(
 +    name = "TRUFFLE_TCK_TESTS",
 +    contents = [":com.oracle.truffle.tck.tests"],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -9322,7 +9440,6 @@ new file mode 100644
 +    name = "TRUFFLE_TCK_TESTS_LANGUAGE",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tck.tests.language"],
-+    jni_services = True,
 +    snippets_pattern = ".*(Snippets|doc-files).*",
 +    source_prefixes = ["com.oracle.truffle.tck.tests.language/src/"],
 +    truffle_services = True,
@@ -9345,7 +9462,6 @@ new file mode 100644
 +        ":com.oracle.truffle.api.staticobject.test",
 +        ":com.oracle.truffle.sandbox.test",
 +    ],
-+    jni_services = True,
 +    overlays = {
 +        ":com.oracle.truffle.api.test.jdk22": "22",
 +    },
@@ -9377,7 +9493,6 @@ new file mode 100644
 +        ":TRUFFLE_TCK_INSTRUMENTATION",
 +        ":TRUFFLE_TCK_TESTS",
 +        ":VISUALVM-LIB-JFLUID-HEAP",
-+        "//sdk:NATIVEBRIDGE",
 +        "@contrib_rules_jvm_deps//:junit_junit",
 +        "@contrib_rules_jvm_deps//:org_hamcrest_hamcrest_core",
 +    ],
@@ -9561,7 +9676,7 @@ diff --git a/truffle/src/com.oracle.truffle.api/src/com/oracle/truffle/api/impl/
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api/src/com/oracle/truffle/api/impl/BUILD.bazel
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,41 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -9578,6 +9693,7 @@ new file mode 100644
 +        "DefaultDirectCallNode.java",
 +        "DefaultIndirectCallNode.java",
 +        "DefaultLoopNode.java",
++        "DefaultPolyglotIsolateSupport.java",
 +        "DefaultRuntimeAccessor.java",
 +        "DefaultTVMCI.java",
 +        "DefaultThreadLocalHandshake.java",
@@ -9589,6 +9705,7 @@ new file mode 100644
 +        "FrameWithoutBoxing.java",
 +        "ImplAccessor.java",
 +        "JDKAccessor.java",
++        "PolyglotIsolateAccessProvider.java",
 +        "PolyglotIsolateLanguages.java",
 +        "ReadOnlyArrayList.java",
 +        "ReadOnlyFrame.java",
@@ -9838,7 +9955,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.bytecode.test/src/com/oracle/tru
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.bytecode.test/src/com/oracle/truffle/api/bytecode/test/BUILD.bazel
-@@ -0,0 +1,64 @@
+@@ -0,0 +1,65 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -9865,6 +9982,7 @@ new file mode 100644
 +        "GR71154Test.java",
 +        "GR77540Test.java",
 +        "GR77658Test.java",
++        "GR82437Test.java",
 +        "GenerateInstructionRewriter.java",
 +        "IllegalLocalExceptionTest.java",
 +        "ImportStaticTest.java",
@@ -10881,7 +10999,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.object.test/src/com/oracle/truff
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.object.test/src/com/oracle/truffle/api/object/test/BUILD.bazel
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,40 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -10904,6 +11022,7 @@ new file mode 100644
 +        "LocationTest.java",
 +        "MergedLibraryTest.java",
 +        "ObjectModelRegressionTest.java",
++        "ObsoleteWriteShapeTest.java",
 +        "ParametrizedDynamicObjectTest.java",
 +        "PolymorphicPrimitivesTest.java",
 +        "PropertyGetterTest.java",
@@ -11485,7 +11604,7 @@ diff --git a/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/
 new file mode 100644
 --- /dev/null
 +++ b/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot/BUILD.bazel
-@@ -0,0 +1,117 @@
+@@ -0,0 +1,118 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -11581,6 +11700,7 @@ new file mode 100644
 +        "RegisterTestClassesForReflectionFeature.java",
 +        "RequireContextTest.java",
 +        "RetainedSizeContextBoundaryTest.java",
++        "RetainedSizeInnerContextTest.java",
 +        "SLHostClassLoadingTest.java",
 +        "SandboxPolicyTest.java",
 +        "SeparatedClassLoadersTest.java",
@@ -11601,33 +11721,6 @@ new file mode 100644
 +mx_files(
 +    name = "com.oracle.truffle.api.test.resources",
 +    srcs = ["duplicate_id_registration.txt"],
-+    visibility = ["//truffle:__pkg__"],
-+)
-diff --git a/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot/isolate/BUILD.bazel b/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot/isolate/BUILD.bazel
-new file mode 100644
---- /dev/null
-+++ b/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/polyglot/isolate/BUILD.bazel
-@@ -0,0 +1,22 @@
-+load("@rules_mx//mx:graph.bzl", "mx_files")
-+
-+mx_files(
-+    name = "com.oracle.truffle.api.test.srcs",
-+    srcs = [
-+        "AssociativeArray.java",
-+        "CallbackObject.java",
-+        "ExecuteException.java",
-+        "ExecutionInterruptedException.java",
-+        "FileTypeDetector.java",
-+        "HostReflection.java",
-+        "InstrumentException.java",
-+        "ParseException.java",
-+        "PolyglotIsolateSandboxPolicyTest.java",
-+        "PolyglotIsolateSingleThreadedTestLanguage.java",
-+        "PolyglotIsolateTest.java",
-+        "PolyglotIsolateTestFeature.java",
-+        "PolyglotIsolateTestInstrument.java",
-+        "PolyglotIsolateTestLanguage.java",
-+    ],
 +    visibility = ["//truffle:__pkg__"],
 +)
 diff --git a/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/profiles/BUILD.bazel b/truffle/src/com.oracle.truffle.api.test/src/com/oracle/truffle/api/test/profiles/BUILD.bazel
@@ -12752,15 +12845,39 @@ new file mode 100644
 +    ],
 +    visibility = ["//truffle:__pkg__"],
 +)
-diff --git a/truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot/isolate/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot/isolate/BUILD.bazel
+diff --git a/truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate/BUILD.bazel
 new file mode 100644
 --- /dev/null
-+++ b/truffle/src/com.oracle.truffle.polyglot/src/com/oracle/truffle/polyglot/isolate/BUILD.bazel
-@@ -0,0 +1,85 @@
++++ b/truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate/BUILD.bazel
+@@ -0,0 +1,7 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
-+    name = "com.oracle.truffle.polyglot.srcs",
++    name = "com.oracle.truffle.polyglot.isolate.resources",
++    srcs = ["native-image.properties"],
++    visibility = ["//truffle:__pkg__"],
++)
+diff --git a/truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/services/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/services/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/truffle/src/com.oracle.truffle.polyglot.isolate/src/META-INF/services/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.truffle.polyglot.isolate.resources",
++    srcs = ["com.oracle.truffle.api.impl.PolyglotIsolateAccessProvider"],
++    visibility = ["//truffle:__pkg__"],
++)
+diff --git a/truffle/src/com.oracle.truffle.polyglot.isolate/src/com/oracle/truffle/polyglot/isolate/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot.isolate/src/com/oracle/truffle/polyglot/isolate/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/truffle/src/com.oracle.truffle.polyglot.isolate/src/com/oracle/truffle/polyglot/isolate/BUILD.bazel
+@@ -0,0 +1,91 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.truffle.polyglot.isolate.srcs",
 +    srcs = [
 +        "BinaryProtocol.java",
 +        "CleanableWeakReference.java",
@@ -12816,12 +12933,18 @@ new file mode 100644
 +        "IsolateDeathHandlerSupport.java",
 +        "IsolateSourceCache.java",
 +        "JNIIsolatePlatform.java",
-+        "NativeReflectionLibrarySupport.java",
++        "JNIPolyglotNativeIsolateHandler.java",
++        "JNIReflectionLibrarySupport.java",
 +        "NativeTruffleException.java",
 +        "NativeTruffleObject.java",
++        "PanamaIsolatePlatform.java",
++        "PanamaPolyglotNativeIsolateHandler.java",
++        "PanamaReflectionLibrarySupport.java",
 +        "PolyglotHostServices.java",
++        "PolyglotIsolateAccessProviderImpl.java",
 +        "PolyglotIsolateAccessor.java",
 +        "PolyglotIsolateBridgeSupport.java",
++        "PolyglotIsolateCreateException.java",
 +        "PolyglotIsolateForeignFactory.java",
 +        "PolyglotIsolateGuestFeatureEnabled.java",
 +        "PolyglotIsolateGuestSupport.java",
@@ -12839,6 +12962,45 @@ new file mode 100644
 +        "StackPointerRetriever.java",
 +        "SuppressFBWarnings.java",
 +        "SymbolTable.java",
++    ],
++    visibility = ["//truffle:__pkg__"],
++)
+diff --git a/truffle/src/com.oracle.truffle.polyglot.isolate.test/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate-test/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot.isolate.test/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate-test/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/truffle/src/com.oracle.truffle.polyglot.isolate.test/src/META-INF/native-image/org.graalvm.truffle/truffle-isolate-test/BUILD.bazel
+@@ -0,0 +1,7 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.truffle.polyglot.isolate.test.resources",
++    srcs = ["native-image.properties"],
++    visibility = ["//truffle:__pkg__"],
++)
+diff --git a/truffle/src/com.oracle.truffle.polyglot.isolate.test/src/com/oracle/truffle/api/test/polyglot/isolate/BUILD.bazel b/truffle/src/com.oracle.truffle.polyglot.isolate.test/src/com/oracle/truffle/api/test/polyglot/isolate/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/truffle/src/com.oracle.truffle.polyglot.isolate.test/src/com/oracle/truffle/api/test/polyglot/isolate/BUILD.bazel
+@@ -0,0 +1,22 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "com.oracle.truffle.polyglot.isolate.test.srcs",
++    srcs = [
++        "AssociativeArray.java",
++        "CallbackObject.java",
++        "ExecuteException.java",
++        "ExecutionInterruptedException.java",
++        "FileTypeDetector.java",
++        "HostReflection.java",
++        "InstrumentException.java",
++        "ParseException.java",
++        "PolyglotIsolateSandboxPolicyTest.java",
++        "PolyglotIsolateSingleThreadedTestLanguage.java",
++        "PolyglotIsolateTest.java",
++        "PolyglotIsolateTestFeature.java",
++        "PolyglotIsolateTestInstrument.java",
++        "PolyglotIsolateTestLanguage.java",
 +    ],
 +    visibility = ["//truffle:__pkg__"],
 +)

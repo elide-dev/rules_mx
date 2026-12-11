@@ -526,11 +526,6 @@ SUITES = {
         # "SVM invariants" task fails the same way.
         "--manual-test-class",
         "com.oracle.svm.test.junit.hosted.CheckSVMInvariants",
-        # elide-dev/graal elide-25.6.x: testReusePortSupportedAfterLazyNetLoading (fork #31) calls
-        # Platform.includedIn, which needs ImageSingletons, in a project that also runs on the JVM,
-        # so `mx unittest` fails the same way. The native unit tests still run the class.
-        "--manual-test-class",
-        "com.oracle.svm.test.junit.shared.net.ReusePortAvailableTest",
         # GitHub1398 needs a multicast-capable network interface, which BuildBuddy's remote
         # executors lack; the native unit tests run it on the host (local_classes below).
         "--manual-test-class",

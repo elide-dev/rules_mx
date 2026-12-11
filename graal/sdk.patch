@@ -2,14 +2,20 @@ diff --git a/sdk/BUILD.bazel b/sdk/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sdk/BUILD.bazel
-@@ -0,0 +1,1277 @@
+@@ -0,0 +1,1296 @@
 +load("@rules_mx//graal:nativebridge.bzl", "nativebridge_launcher")
 +load("@rules_mx//graal:sdk_llvm.bzl", "sdk_llvm_distributions", "sdk_toolchain_descriptors")
 +load("@rules_mx//graal:toolchain_test.bzl", "sdk_toolchain_test")
 +load("@rules_mx//mx:graph.bzl", "mx_jar_dist", "mx_processed_java", "mx_processor", "mx_project", "mx_resource_layout", "mx_shaded_java", "mx_test_class", "mx_whole_java")
 +load("@rules_mx//mx:project_files.bzl", "mx_source_archive")
 +
-+exports_files(glob(["src/org.graalvm.launcher.native/src/*.cc"]))
++exports_files(glob(
++    [
++        "src/org.graalvm.launcher.native/src/*.c",
++        "src/org.graalvm.launcher.native/src/*.cc",
++    ],
++    allow_empty = True,
++))
 +
 +sdk_toolchain_test(
 +    name = "org.graalvm.toolchain.test",
@@ -435,7 +441,7 @@ new file mode 100644
 +    srcs = ["//sdk/src/org.graalvm.nativebridge/src/org/graalvm/nativebridge:org.graalvm.nativebridge.srcs"],
 +    javacopts = [
 +        "--release",
-+        "21",
++        "22",
 +        "-parameters",
 +        "-Xep:ReturnValueIgnored:OFF",
 +    ],
@@ -452,7 +458,7 @@ new file mode 100644
 +    srcs = ["//sdk/src/org.graalvm.nativebridge.benchmark/src/org/graalvm/nativebridge/benchmark:org.graalvm.nativebridge.benchmark.srcs"],
 +    javacopts = [
 +        "--release",
-+        "21",
++        "22",
 +        "-parameters",
 +    ],
 +    mx_resource_root = "src/org.graalvm.nativebridge.benchmark/src",
@@ -485,6 +491,7 @@ new file mode 100644
 +        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test:org.graalvm.nativebridge.processor.test.srcs",
 +        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/common:org.graalvm.nativebridge.processor.test.srcs",
 +        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/common/invalid:org.graalvm.nativebridge.processor.test.srcs",
++        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/handwritten:org.graalvm.nativebridge.processor.test.srcs",
 +        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/marshaller:org.graalvm.nativebridge.processor.test.srcs",
 +        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/nativetonative:org.graalvm.nativebridge.processor.test.srcs",
 +        "//sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/overload:org.graalvm.nativebridge.processor.test.srcs",
@@ -493,7 +500,7 @@ new file mode 100644
 +    ],
 +    javacopts = [
 +        "--release",
-+        "21",
++        "22",
 +        "-parameters",
 +    ],
 +    plugins = [":mx_plugin.NATIVEBRIDGE_PROCESSOR.org.graalvm.nativebridge.processor.NativeBridgeProcessor"],
@@ -505,8 +512,20 @@ new file mode 100644
 +)
 +
 +mx_test_class(
++    name = "org.graalvm.nativebridge.processor.test.org.graalvm.nativebridge.processor.test.BinaryInputTest",
++    test_class = "org.graalvm.nativebridge.processor.test.BinaryInputTest",
++    runtime_deps = [":NATIVEBRIDGE_PROCESSOR_TEST"],
++)
++
++mx_test_class(
 +    name = "org.graalvm.nativebridge.processor.test.org.graalvm.nativebridge.processor.test.BinaryOutputTest",
 +    test_class = "org.graalvm.nativebridge.processor.test.BinaryOutputTest",
++    runtime_deps = [":NATIVEBRIDGE_PROCESSOR_TEST"],
++)
++
++mx_test_class(
++    name = "org.graalvm.nativebridge.processor.test.org.graalvm.nativebridge.processor.test.PeerTest",
++    test_class = "org.graalvm.nativebridge.processor.test.PeerTest",
 +    runtime_deps = [":NATIVEBRIDGE_PROCESSOR_TEST"],
 +)
 +
@@ -1080,7 +1099,7 @@ new file mode 100644
 +        "exports org.graalvm.home.impl",
 +        "exports org.graalvm.options",
 +        "exports org.graalvm.polyglot",
-+        "exports org.graalvm.polyglot.impl to org.graalvm.truffle, com.oracle.truffle.enterprise",
++        "exports org.graalvm.polyglot.impl to org.graalvm.truffle, org.graalvm.truffle.isolate, com.oracle.truffle.enterprise",
 +        "exports org.graalvm.polyglot.io",
 +        "exports org.graalvm.polyglot.management",
 +        "exports org.graalvm.polyglot.proxy",
@@ -1586,7 +1605,7 @@ diff --git a/sdk/src/org.graalvm.nativebridge/src/org/graalvm/nativebridge/BUILD
 new file mode 100644
 --- /dev/null
 +++ b/sdk/src/org.graalvm.nativebridge/src/org/graalvm/nativebridge/BUILD.bazel
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,90 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -1635,15 +1654,31 @@ new file mode 100644
 +        "MarshalledException.java",
 +        "MarshallerAnnotation.java",
 +        "MarshallerConfig.java",
++        "MarshallingBuffers.java",
 +        "MutablePeer.java",
 +        "NativeIsolate.java",
 +        "NativeIsolateConfig.java",
 +        "NativeIsolateHandler.java",
 +        "NativeIsolateThread.java",
 +        "NativePeer.java",
++        "NativePeerCleaner.java",
 +        "NoImplementation.java",
 +        "NullableBinaryMarshaller.java",
 +        "Out.java",
++        "PanamaEntryPoint.java",
++        "PanamaEntryPointProvider.java",
++        "PanamaHSIsolate.java",
++        "PanamaHSIsolateThread.java",
++        "PanamaHSPeer.java",
++        "PanamaHostAccess.java",
++        "PanamaIsolateAccess.java",
++        "PanamaIsolateStack.java",
++        "PanamaNativeIsolate.java",
++        "PanamaNativeIsolateConfig.java",
++        "PanamaNativeIsolateHandler.java",
++        "PanamaNativeIsolateThread.java",
++        "PanamaNativePeer.java",
++        "PanamaUtil.java",
 +        "Peer.java",
 +        "ProcessIsolate.java",
 +        "ProcessIsolateConfig.java",
@@ -1653,6 +1688,8 @@ new file mode 100644
 +        "ProcessPeer.java",
 +        "ReceiverMethod.java",
 +        "ReferenceHandles.java",
++        "RetainableSegmentAllocator.java",
++        "Services.java",
 +        "StackTraceElementMarshaller.java",
 +        "StringMarshaller.java",
 +        "TypeLiteral.java",
@@ -1717,7 +1754,7 @@ diff --git a/sdk/src/org.graalvm.nativebridge.processor/src/org/graalvm/nativebr
 new file mode 100644
 --- /dev/null
 +++ b/sdk/src/org.graalvm.nativebridge.processor/src/org/graalvm/nativebridge/processor/BUILD.bazel
-@@ -0,0 +1,40 @@
+@@ -0,0 +1,70 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -1725,34 +1762,64 @@ new file mode 100644
 +    srcs = [
 +        "AbstractBridgeGenerator.java",
 +        "AbstractBridgeParser.java",
++        "AbstractEntryPointGenerator.java",
++        "AbstractEntryPointParser.java",
++        "AbstractFactoryGenerator.java",
 +        "AbstractFactoryParser.java",
++        "AbstractHotSpotToNativeFactoryGenerator.java",
++        "AbstractJNIServiceGenerator.java",
 +        "AbstractNativeServiceGenerator.java",
 +        "AbstractNativeServiceParser.java",
++        "AbstractPanamaServiceGenerator.java",
 +        "AbstractProcessor.java",
 +        "AbstractServiceGenerator.java",
 +        "AbstractServiceParser.java",
 +        "CodeBuilder.java",
++        "CompositeBridgeGenerator.java",
++        "CompositeDefinition.java",
++        "CompositeFactoryDefinition.java",
++        "CompositeParser.java",
++        "CompositeServiceDefinition.java",
 +        "ExpectError.java",
-+        "HotSpotToNativeFactoryGenerator.java",
 +        "HotSpotToNativeFactoryParser.java",
-+        "HotSpotToNativeServiceGenerator.java",
++        "HotSpotToNativeJNIFactoryGenerator.java",
++        "HotSpotToNativeJNIFactoryParser.java",
++        "HotSpotToNativeJNIServiceGenerator.java",
++        "HotSpotToNativeJNIServiceParser.java",
++        "HotSpotToNativePanamaFactoryGenerator.java",
++        "HotSpotToNativePanamaFactoryParser.java",
++        "HotSpotToNativePanamaServiceGenerator.java",
++        "HotSpotToNativePanamaServiceParser.java",
 +        "HotSpotToNativeServiceParser.java",
-+        "HotSpotToNativeTypeCache.java",
 +        "JNIEntryPointGenerator.java",
 +        "JNIEntryPointParser.java",
 +        "NativeBridgeProcessor.java",
 +        "NativeBridgeTypeCache.java",
-+        "NativeToHotSpotServiceGenerator.java",
++        "NativeToHotSpotJNIServiceGenerator.java",
++        "NativeToHotSpotJNIServiceParser.java",
++        "NativeToHotSpotPanamaServiceGenerator.java",
++        "NativeToHotSpotPanamaServiceParser.java",
 +        "NativeToHotSpotServiceParser.java",
-+        "NativeToNativeFactoryGenerator.java",
 +        "NativeToNativeFactoryParser.java",
-+        "NativeToNativeServiceGenerator.java",
++        "NativeToNativeJNIFactoryGenerator.java",
++        "NativeToNativeJNIFactoryParser.java",
++        "NativeToNativeJNIServiceGenerator.java",
++        "NativeToNativeJNIServiceParser.java",
++        "NativeToNativePanamaFactoryGenerator.java",
++        "NativeToNativePanamaFactoryParser.java",
++        "NativeToNativePanamaServiceGenerator.java",
++        "NativeToNativePanamaServiceParser.java",
 +        "NativeToNativeServiceParser.java",
++        "NativeTypeCache.java",
++        "PanamaEntryPointGenerator.java",
++        "PanamaEntryPointParser.java",
++        "PanamaTypeCache.java",
 +        "ProcessToProcessFactoryGenerator.java",
 +        "ProcessToProcessFactoryParser.java",
 +        "ProcessToProcessServiceGenerator.java",
 +        "ProcessToProcessServiceParser.java",
 +        "ProcessToProcessTypeCache.java",
++        "ServicesParser.java",
 +        "SuppressFBWarnings.java",
 +        "Utilities.java",
 +    ],
@@ -1762,18 +1829,20 @@ diff --git a/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nat
 new file mode 100644
 --- /dev/null
 +++ b/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/BUILD.bazel
-@@ -0,0 +1,18 @@
+@@ -0,0 +1,20 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "org.graalvm.nativebridge.processor.test.srcs",
 +    srcs = [
 +        "AbstractService.java",
++        "BinaryInputTest.java",
 +        "BinaryOutputTest.java",
 +        "CustomMarshallerService.java",
 +        "CustomReceiverService.java",
 +        "ExpectError.java",
 +        "LocalService.java",
++        "PeerTest.java",
 +        "Service.java",
 +        "Service2.java",
 +        "ServiceAPI.java",
@@ -1860,19 +1929,35 @@ diff --git a/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nat
 new file mode 100644
 --- /dev/null
 +++ b/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/common/invalid/BUILD.bazel
+@@ -0,0 +1,11 @@
++load("@rules_mx//mx:graph.bzl", "mx_files")
++
++mx_files(
++    name = "org.graalvm.nativebridge.processor.test.srcs",
++    srcs = [
++        "InvalidPackageService.java",
++        "InvalidServicesRegistration.java",
++        "UnregisteredNativeToHotSpotService.java",
++    ],
++    visibility = ["//sdk:__pkg__"],
++)
+diff --git a/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/handwritten/BUILD.bazel b/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/handwritten/BUILD.bazel
+new file mode 100644
+--- /dev/null
++++ b/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/handwritten/BUILD.bazel
 @@ -0,0 +1,7 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
 +    name = "org.graalvm.nativebridge.processor.test.srcs",
-+    srcs = ["InvalidPackageService.java"],
++    srcs = ["HandWrittenServices.java"],
 +    visibility = ["//sdk:__pkg__"],
 +)
 diff --git a/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/marshaller/BUILD.bazel b/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/marshaller/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sdk/src/org.graalvm.nativebridge.processor.test/src/org/graalvm/nativebridge/processor/test/marshaller/BUILD.bazel
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,17 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -1882,6 +1967,7 @@ new file mode 100644
 +        "ForeignOutParameterService.java",
 +        "ForeignPointTest.java",
 +        "ForeignServiceFactory.java",
++        "InvalidArrayRangeTest.java",
 +        "LocalCustomMarshallerService.java",
 +        "OutParameterService.java",
 +        "Point.java",

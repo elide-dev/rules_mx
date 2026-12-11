@@ -2,7 +2,7 @@ diff --git a/tools/BUILD.bazel b/tools/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/tools/BUILD.bazel
-@@ -0,0 +1,1601 @@
+@@ -0,0 +1,1587 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:visualvm.bzl", "visualvm_support")
 +load("@rules_mx//mx:graph.bzl", "mx_exported_tar", "mx_jar_dist", "mx_pom_dist", "mx_processed_java", "mx_project", "mx_shaded_java", "mx_test_class")
@@ -1136,7 +1136,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1163,7 +1162,6 @@ new file mode 100644
 +    name = "CHROMEINSPECTOR_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.chromeinspector.test"],
-+    jni_services = True,
 +    source_prefixes = ["com.oracle.truffle.tools.chromeinspector.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -1199,7 +1197,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1233,7 +1230,6 @@ new file mode 100644
 +    name = "DAP_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.dap.test"],
-+    jni_services = True,
 +    source_prefixes = ["com.oracle.truffle.tools.dap.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -1270,7 +1266,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1299,7 +1294,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1333,7 +1327,6 @@ new file mode 100644
 +    name = "INSIGHT_TEST",
 +    testonly = True,
 +    contents = [":org.graalvm.tools.insight.test"],
-+    jni_services = True,
 +    source_prefixes = ["org.graalvm.tools.insight.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -1369,7 +1362,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1397,7 +1389,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1428,7 +1419,6 @@ new file mode 100644
 +    name = "LSP_TEST",
 +    testonly = True,
 +    contents = [":org.graalvm.tools.lsp.test"],
-+    jni_services = True,
 +    source_prefixes = ["org.graalvm.tools.lsp.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -1461,7 +1451,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1484,7 +1473,6 @@ new file mode 100644
 +    name = "TRUFFLE_COVERAGE_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.coverage.test"],
-+    jni_services = True,
 +    source_prefixes = ["com.oracle.truffle.tools.coverage.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -1507,7 +1495,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1530,7 +1517,6 @@ new file mode 100644
 +    name = "TRUFFLE_PROFILER_TEST",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.tools.profiler.test"],
-+    jni_services = True,
 +    source_prefixes = ["com.oracle.truffle.tools.profiler.test/src/"],
 +    truffle_services = True,
 +    visibility = ["//visibility:public"],
@@ -1743,7 +1729,7 @@ diff --git a/tools/src/com.oracle.truffle.tools.chromeinspector/src/com/oracle/t
 new file mode 100644
 --- /dev/null
 +++ b/tools/src/com.oracle.truffle.tools.chromeinspector/src/com/oracle/truffle/tools/chromeinspector/instrument/BUILD.bazel
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,15 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -1755,7 +1741,6 @@ new file mode 100644
 +        "InspectorWSConnection.java",
 +        "OutputConsumerInstrument.java",
 +        "SuppressFBWarnings.java",
-+        "Token.java",
 +        "TypeProfileInstrument.java",
 +    ],
 +    visibility = ["//tools:__pkg__"],
@@ -1858,7 +1843,7 @@ diff --git a/tools/src/com.oracle.truffle.tools.chromeinspector.test/src/com/ora
 new file mode 100644
 --- /dev/null
 +++ b/tools/src/com.oracle.truffle.tools.chromeinspector.test/src/com/oracle/truffle/tools/chromeinspector/test/BUILD.bazel
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,34 @@
 +load("@rules_mx//mx:graph.bzl", "mx_files")
 +
 +mx_files(
@@ -1887,7 +1872,6 @@ new file mode 100644
 +        "RelativeSourceInspectDebugTest.java",
 +        "SLInspectDebugTest.java",
 +        "SLInspectProfileTest.java",
-+        "SecureInspectorPathGenerator.java",
 +        "TestMemoryLeaks.java",
 +        "TimeoutTest.java",
 +        "UnavailableSectionInspectDebugTest.java",

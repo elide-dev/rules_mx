@@ -2,7 +2,7 @@ diff --git a/sulong/BUILD.bazel b/sulong/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/sulong/BUILD.bazel
-@@ -0,0 +1,6643 @@
+@@ -0,0 +1,6633 @@
 +load("@rules_mx//graal:sulong_fixture_check.bzl", "sulong_fixture_check")
 +load("@rules_mx//mx:bitcode.bzl", "mx_bitcode_suite")
 +load("@rules_mx//mx:cmake_project.bzl", "mx_cmake_project")
@@ -1583,7 +1583,6 @@ new file mode 100644
 +    name = "LLIR_TEST_GEN",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.llvm.tests.llirtestgen"],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1632,7 +1631,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1777,7 +1775,6 @@ new file mode 100644
 +        "uses com.oracle.truffle.llvm.runtime.config.ConfigurationFactory",
 +        "uses com.oracle.truffle.llvm.spi.internal.LLVMResourceProvider",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1832,7 +1829,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1865,7 +1861,6 @@ new file mode 100644
 +        "requires static org.graalvm.nativeimage",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1893,7 +1888,6 @@ new file mode 100644
 +        "requires org.graalvm.truffle",
 +        "requires transitive org.graalvm.word",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1935,7 +1929,6 @@ new file mode 100644
 +        ":com.oracle.truffle.llvm.tests.harness",
 +        ":com.oracle.truffle.llvm.tests",
 +    ],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -1960,7 +1953,6 @@ new file mode 100644
 +    name = "SULONG_TEST_API",
 +    testonly = True,
 +    contents = [":com.oracle.truffle.llvm.tests.api"],
-+    jni_services = True,
 +    manifest = {
 +        "Implementation-Vendor": "Oracle Corporation",
 +        "Implementation-Version": "25.6.0-dev",
@@ -2288,7 +2280,7 @@ new file mode 100644
 +
 +mx_thin_launcher(
 +    name = "sulong_thin_launcher",
-+    srcs = ["//sdk:src/org.graalvm.launcher.native/src/launcher.cc"],
++    srcs = ["//sdk:src/org.graalvm.launcher.native/src/launcher.c"],
 +    platform_copts = {
 +        "linux": [
 +            "-DGRAALVM_VERSION=25.6.0-dev",
@@ -2322,7 +2314,7 @@ new file mode 100644
 +mx_native_image_executable(
 +    name = "graalvm-native-tool",
 +    image_args = [
-+        "-march=compatibility",
++        "-march=x86-64-v3",
 +        "--link-at-build-time",
 +        "-Dorg.graalvm.version=25.6.0-dev",
 +        "-H:+UnlockExperimentalVMOptions",
@@ -2358,7 +2350,7 @@ new file mode 100644
 +mx_native_image_library(
 +    name = "libllvmvm",
 +    image_args = [
-+        "-march=compatibility",
++        "-march=x86-64-v3",
 +        "--link-at-build-time",
 +        "-Dorg.graalvm.version=25.6.0-dev",
 +        "-H:+UnlockExperimentalVMOptions",
@@ -2393,7 +2385,6 @@ new file mode 100644
 +        "//sdk:JLINE3",
 +        "//sdk:LAUNCHER_COMMON",
 +        "//truffle:TRUFFLE_API",
-+        "//sdk:JNIUTILS",
 +        ":SULONG_API",
 +        ":SULONG_CORE",
 +        "//truffle:TRUFFLE_NFI",
@@ -6302,7 +6293,6 @@ new file mode 100644
 +    members = {
 +        "//sdk:COLLECTIONS": "modules/collections.jar",
 +        "//sdk:JLINE3": "modules/jline3.jar",
-+        "//sdk:JNIUTILS": "modules/jniutils.jar",
 +        "//sdk:LAUNCHER_COMMON": "modules/launcher-common.jar",
 +        "//sdk:NATIVEIMAGE": "modules/nativeimage.jar",
 +        "//sdk:POLYGLOT": "modules/polyglot.jar",
