@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.3.1](https://github.com/elide-dev/rules_mx/compare/v0.3.0...v0.3.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* pin the elide-dev/graal elide-25.6.x tip and drop patches the fork absorbed ([#151](https://github.com/elide-dev/rules_mx/issues/151)) ([24d2265](https://github.com/elide-dev/rules_mx/commit/24d22650679f9a7dacce22f9fa6951e853b3b498))
+* pin the elide-dev/graal elide-25.6.x tip and drop superseded patches ([#149](https://github.com/elide-dev/rules_mx/issues/149)) ([c09be0a](https://github.com/elide-dev/rules_mx/commit/c09be0a5e88a021024159bd56b77dcf38817124b))
+
 ## [0.3.0](https://github.com/elide-dev/rules_mx/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 
