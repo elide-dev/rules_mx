@@ -2533,7 +2533,10 @@ def stage_external_suites(source, stage, suites, peers):
     pins = json.loads(manifest.read_text())
     for name, dep in imports.items():
         pin = pins.get(name, {})
-        if pin.get("revision") != dep["version"] or pin.get("repository") not in [
+        # equivalent_revisions: other revisions of the suite whose pinned files have the same
+        # digests, so one pin serves Graal trees that import either revision.
+        revisions = [pin.get("revision"), *pin.get("equivalent_revisions", [])]
+        if dep["version"] not in revisions or pin.get("repository") not in [
             item["url"] for item in dep["urls"]
         ]:
             raise ValueError(

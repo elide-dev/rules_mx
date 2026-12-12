@@ -8,6 +8,9 @@
     "revision": "3711a202a431d1417eddc824b1bf1a0780b731bd"
   },
   "musl": {
+    "equivalent_revisions": [
+      "19628d552b4ba7ba505595083a57b46d73e6d964"
+    ],
     "files": {
       "mx.musl/suite.py": "0b00db04a0d8789cfdf6df5583cab034024bc0d6a5a19a7be139ace7f5f3e4e8"
     },
