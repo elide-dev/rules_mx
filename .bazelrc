@@ -50,6 +50,11 @@ build:buildbuddy --bes_backend=grpcs://elide-dev.buildbuddy.io
 build:buildbuddy --bes_results_url=https://elide-dev.buildbuddy.io/invocation/
 build:buildbuddy --remote_cache=grpcs://elide-dev.buildbuddy.io
 build:buildbuddy --remote_instance_name=elide-dev/rules_mx
+# Cache hits stay remote: only top-level outputs are downloaded, so the local output base holds
+# what a build asks for rather than every intermediate action output. buildbuddy-rbe narrows this
+# further to minimal through the rbe profile.
+build:buildbuddy --remote_download_outputs=toplevel
+build:buildbuddy --remote_cache_compression
 build:buildbuddy-rbe --config=buildbuddy
 build:buildbuddy-rbe --config=rbe
 build:buildbuddy-rbe --remote_executor=grpcs://elide-dev.buildbuddy.io
