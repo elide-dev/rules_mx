@@ -179,6 +179,16 @@ tools/buildbuddy test --config=buildbuddy-rbe --config=elide-processors //tests/
 
 Both commands use the `elide-dev/rules_mx` cache instance. The RBE profile fixes the target and execution CPU settings so macOS and Linux clients produce the same Linux output paths. The second also sends actions to the tenant's Linux AMD64 executors with automatic pool selection.
 
+To use the cache for every local build without the wrapper, put the profile and your key in the ignored `user.bazelrc`:
+
+```
+build --config=buildbuddy
+build:buildbuddy --remote_header=x-buildbuddy-api-key=<key>
+build:buildbuddy --bes_header=x-buildbuddy-api-key=<key>
+```
+
+The profile downloads only top-level outputs, so cache hits do not fill the local output base. Without a key, leave the profile off: the build event upload fails unauthenticated.
+
 On pushes to `main` and manual runs, the Bazel workflow uses the repository's `BUILDBUDDY_API_KEY` secret and runs the full processor-enabled suite and the exporter tests with Labs JDK and Elide Python on BuildBuddy. Pull requests run the same tests on the GitHub runner without the cluster credential. Open the invocation link in the job log to inspect remote actions and cache hits.
 
 ## Releases
