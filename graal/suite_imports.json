@@ -9,7 +9,8 @@
   },
   "musl": {
     "equivalent_revisions": [
-      "19628d552b4ba7ba505595083a57b46d73e6d964"
+      "19628d552b4ba7ba505595083a57b46d73e6d964",
+      "4f245c3791d54c760ce56a3cf0f2a08c8f8dc48e"
     ],
     "files": {
       "mx.musl/suite.py": "0b00db04a0d8789cfdf6df5583cab034024bc0d6a5a19a7be139ace7f5f3e4e8"
