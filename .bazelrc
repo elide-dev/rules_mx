@@ -39,6 +39,10 @@ build:rbe --extra_execution_platforms=//tools:linux_x86_64
 build:rbe --spawn_strategy=remote,local
 build:rbe --remote_local_fallback=false
 build:rbe --remote_download_outputs=minimal
+# Bazel reads Java dependencies locally when reducing the classpath for a downstream
+# compile. A cached action can skip the in-memory handoff, so keep its small metadata
+# file available even when the intermediate jars stay remote.
+build:rbe --remote_download_regex=.*[.]jdeps$
 
 # Local Java worker optimizations for targets with explicitly modeled processors.
 build:elide-workers --strategy=ElideJavac=worker
