@@ -3574,7 +3574,7 @@ def _junit_classes(project):
     )
     classes = []
     for classname, (source, _) in candidates.items():
-        declarations = abstract.findall(non_code.sub(" ", Path(source).read_text()))
+        declarations = abstract.findall(non_code.sub(" ", Path(source).read_text(encoding="utf-8")))
         if classname.rsplit(".", 1)[-1] not in declarations:
             classes.append(classname)
     return sorted(classes)
