@@ -1,0 +1,79 @@
+name: TruffleCheck
+on:
+  workflow_dispatch:
+    inputs: &revisions
+      graal_commit:
+        required: true
+        type: string
+      graaljs_commit:
+        required: true
+        type: string
+      graalpython_commit:
+        required: true
+        type: string
+  workflow_call:
+    inputs: *revisions
+
+permissions:
+  contents: read
+
+jobs:
+  languages:
+    if: github.repository == 'elide-dev/rules_mx' && (github.event_name == 'workflow_dispatch' || github.event_name == 'push')
+    runs-on: linux-amd64-cipool
+    steps:
+      - name: Install Bazelisk
+        env:
+          BAZELISK_VERSION: v1.30.0
+          BAZELISK_SHA256: a248ae2b2b62b5baebb748f6fba7203bff1a27e5d01b55399a8406744cb539e8
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl --fail --silent --show-error --location --retry 5 --retry-all-errors \
+            -o "$RUNNER_TEMP/bin/bazelisk" \
+            "https://github.com/bazelbuild/bazelisk/releases/download/${BAZELISK_VERSION}/bazelisk-linux-amd64"
+          echo "${BAZELISK_SHA256}  $RUNNER_TEMP/bin/bazelisk" | sha256sum --check --strict
+          chmod +x "$RUNNER_TEMP/bin/bazelisk"
+          ln -sf bazelisk "$RUNNER_TEMP/bin/bazel"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Prepare language sources
+        env:
+          GRAAL: ${{ inputs.graal_commit }}
+          JS: ${{ inputs.graaljs_commit }}
+          PY: ${{ inputs.graalpython_commit }}
+        run: |
+          set -euo pipefail
+          root=$(mktemp -d "$RUNNER_TEMP/languages.XXXXXXXX")
+          echo "RULES_MX_CHECKOUTS=$root" >> "$GITHUB_ENV"
+          fetch_revision() {
+            [[ $2 =~ ^[a-f0-9]{40}$ ]] || exit 1
+            git init -q "$root/$1"
+            git -C "$root/$1" fetch --depth=1 "https://github.com/elide-dev/$1.git" "$2"
+            git -C "$root/$1" checkout --detach "$2"
+          }
+          fetch_revision graal "$GRAAL"
+          fetch_revision graaljs "$JS"
+          fetch_revision graalpython "$PY"
+          python3 tools/generate-graal "$root/graal" \
+            --peer "graalpython=$root/graalpython" --peer "graal-js=$root/graaljs/graal-js"
+      - name: Analyze both languages
+        run: |
+          set -euo pipefail
+          bazelisk build --config=dev --repo_env=RULES_MX_CHECKOUTS \
+            --remote_download_outputs=toplevel \
+            --aspects=//graal/trufflecheck:aspect.bzl%trufflecheck --output_groups=trufflecheck \
+            @graal//graal-js:com.oracle.truffle.js.javac @graal//graalpython:com.oracle.graal.python
+          mkdir -p reports
+          cp bazel-bin/external/*/graal-js/com.oracle.truffle.js.javac.trufflecheck.txt reports/
+          cp bazel-bin/external/*/graalpython/com.oracle.graal.python.trufflecheck.txt reports/
+          for report in reports/*.txt; do
+            count=$(awk '/warning: \[Truffle/{n++} END{print n+0}' "$report")
+            echo "- $(basename "$report") produced $count TruffleCheck warnings" >> "$GITHUB_STEP_SUMMARY"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: trufflecheck
+          path: reports/*.txt
+          if-no-files-found: error

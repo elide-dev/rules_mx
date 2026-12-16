@@ -338,3 +338,16 @@ http_jar(
 bazel_dep(name = "rules_nodejs", version = "6.7.3")
 doc_node = use_extension("@rules_nodejs//nodejs:extensions.bzl", "node")
 doc_node.toolchain(node_version = "24.13.0")
+
+# Loaded only by the opt-in TruffleCheck aspect.
+http_jar(
+    name = "trufflecheck_errorprone",
+    sha256 = "5a2296d8cdad363e1f19991e3805feafc4d55930696e8680218b129fa10f4787",
+    urls = ["https://maven.elide.dev/dev/elide/trufflecheck-errorprone/0.2.0/trufflecheck-errorprone-0.2.0.jar"],
+)
+
+http_jar(
+    name = "trufflecheck_compiler",
+    sha256 = "9a6aee2aa413500ac9314bfb22a30b6a4992aeb1156ddfd5f8d5c3dc280f1af1",
+    urls = ["https://repo.maven.apache.org/maven2/com/google/errorprone/error_prone_core/2.51.0/error_prone_core-2.51.0-with-dependencies.jar"],
+)
