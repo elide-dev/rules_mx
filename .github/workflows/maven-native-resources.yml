@@ -11,6 +11,12 @@ on:
         required: true
         type: string
         default: 25.6.0-elide.6
+      graal_commit:
+        description: Base Graal commit for an independent GraalPy revision
+        type: string
+      graalpython_commit:
+        description: GraalPy commit containing ci/elide/maven-revision
+        type: string
   pull_request:
     paths:
       - .github/workflows/maven-native-resources.yml
@@ -75,9 +81,34 @@ jobs:
         shell: pwsh
         run: |
           @("startup --output_user_root=C:/b", "common --enable_runfiles", "common --repo_env=BAZEL_DO_NOT_DETECT_CPP_TOOLCHAIN=0") | Set-Content user.bazelrc
+      - name: Check out pinned language sources
+        if: inputs.graal_commit || inputs.graalpython_commit
+        shell: bash
+        env:
+          GRAAL_COMMIT: ${{ inputs.graal_commit }}
+          PYTHON_COMMIT: ${{ inputs.graalpython_commit }}
+        run: |
+          set -euo pipefail
+          checkout() {
+            local project=$1 sha=$2 dest="$RUNNER_TEMP/languages/$1"
+            [[ $sha =~ ^[a-f0-9]{40}$ ]] || exit 1
+            git init -q "$dest"
+            git -C "$dest" -c core.longpaths=true -c core.autocrlf=false fetch --depth=1 "https://github.com/elide-dev/$project.git" "$sha"
+            git -C "$dest" -c core.longpaths=true -c core.autocrlf=false checkout --detach "$sha"
+          }
+          checkout graal "$GRAAL_COMMIT"
+          checkout graalpython "$PYTHON_COMMIT"
+          python3 tools/generate-graal "$RUNNER_TEMP/languages/graal" --peer "graalpython=$RUNNER_TEMP/languages/graalpython"
       - name: Build the target platform inputs
         shell: bash
-        run: python3 tools/build-graal-maven --collect-natives --version "$VERSION" --output "maven-natives/$PLATFORM.zip"
+        env:
+          PYTHON_COMMIT: ${{ inputs.graalpython_commit }}
+        run: |
+          args=()
+          if [[ -n "$PYTHON_COMMIT" ]]; then
+            args+=(--language graalpython --checkouts "$RUNNER_TEMP/languages")
+          fi
+          python3 tools/build-graal-maven "${args[@]}" --collect-natives --version "$VERSION" --output "maven-natives/$PLATFORM.zip"
       - uses: actions/upload-artifact@v4
         with:
           name: maven-natives-${{ matrix.platform }}
