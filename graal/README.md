@@ -347,3 +347,22 @@ bazel build -c opt --config=source-native-image \
 ```
 
 The target uses the pinned Oracle 25i6 EA.03 base for the target platform. It checks the GraalVM and JVMCI versions, relinks the fork's open modules with the enterprise modules, merges the native libraries and matching headers, checks enterprise linkage, and rebuilds the Native Image launcher.
+
+## Stage a standalone language release
+
+Each language checkout owns a positive integer in `ci/elide/maven-revision`. Increment it for each new language build on the same GraalVM release. Revision `1` on `25.7.0-elide.7` produces `25.7.0-elide.7.1`. GraalJS and GraalPy can use different revisions. Their Maven dependencies on GraalVM stay at the base version.
+
+Use a dedicated rules_mx worktree. Place the matching GraalVM release sources in `$src/graal` and the language checkouts in `$src/graaljs` and `$src/graalpython`. From the rules_mx root, refresh the generated inputs for these sources and stage each repository separately.
+
+```sh
+out=$(mktemp -d)
+tools/generate-graal "$src/graal" --peer "graal-js=$src/graaljs/graal-js" --peer "graalpython=$src/graalpython"
+tools/build-graal-maven --checkouts "$src" --language graal-js --version 25.7.0-elide.7 --output "$out/js-repository"
+tools/build-graal-maven --checkouts "$src" --language graalpython --version 25.7.0-elide.7 --output "$out/python-repository"
+```
+
+You can omit the unused peer and its checkout. Use a new output directory for each run. Configure Maven consumers with both the staged repository and the existing base repository.
+
+For a portable GraalPy release, run the GraalPy command with `--collect-natives` and a ZIP output path on each supported platform. Run the staging command again with four `--native-bundle PLATFORM=ZIP` arguments for `linux-amd64`, `linux-aarch64`, `macos-aarch64`, and `windows-amd64`. Without those bundles, the staged resources cover the local platform only. The staging command does not upload artifacts.
+
+Publish each verified tree under `gvm-elide/graaljs/<version>/` or `gvm-elide/graalpython/<version>/` in the Elide Maven repository. Check the file inventory against the base release before publishing. In particular, native bundles only add platform resources. Verify the GraalPy standard library separately. For a metadata-only revision with identical language sources, you can reuse the base release's verified JARs and stage the new POMs and checksums. Keep the original SHA-256 digests of the JARs in the release manifest and record the base release.

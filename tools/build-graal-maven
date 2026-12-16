@@ -3,11 +3,14 @@
 
 import argparse
 import json
+import re
 from pathlib import Path
 import runpy
 import shutil
 import subprocess
 import tempfile
+from contextlib import nullcontext
+from xml.etree import ElementTree
 
 ROOT = Path(__file__).resolve().parents[1]
 # The production release adds these non-default Maven distributions from SubstrateVM.
@@ -18,9 +21,34 @@ SVM = (
 )
 
 
+def check_language(repository, version, base):
+    """Language POMs form a partial repository with external GraalVM dependencies."""
+    projects = {}
+    for path in repository.rglob("*.pom"):
+        pom = ElementTree.parse(path)
+        coordinate = (pom.findtext("{*}groupId"), pom.findtext("{*}artifactId"))
+        if pom.findtext("{*}version") != version or coordinate in projects:
+            raise ValueError(f"Unexpected language coordinate in {path}")
+        projects[coordinate] = pom
+    if not projects:
+        raise ValueError("No language POMs staged")
+    groups = {group for group, _ in projects}
+    for pom in projects.values():
+        for dep in pom.findall("./{*}dependencies/{*}dependency"):
+            group, name = dep.findtext("{*}groupId"), dep.findtext("{*}artifactId")
+            if group in groups and (group, name) not in projects:
+                raise ValueError(f"Missing language artifact {group}:{name}")
+            if group.startswith("org.graalvm."):
+                expected = version if (group, name) in projects else base
+                if dep.findtext("{*}version") != expected:
+                    raise ValueError(f"Expected {group}:{name} at {expected}")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--version", required=True)
+    parser.add_argument("--version", required=True, help="Base GraalVM release")
+    parser.add_argument("--language", choices=["graal-js", "graalpython"], help="Stage only this local language")
+    parser.add_argument("--checkouts", type=Path, help="Parent of the graal and language checkouts")
     parser.add_argument("--output", type=Path, required=True, help="A new output Maven repository or platform ZIP")
     remote = parser.add_mutually_exclusive_group()
     remote.add_argument("--buildbuddy", action="store_true", help="Run build actions on Linux AMD64 BuildBuddy executors")
@@ -31,6 +59,19 @@ def main():
     parser.add_argument("--collect-natives", action="store_true",
                         help="Build the target platform's native resource ZIP for a merged Maven release")
     args = parser.parse_args()
+    if bool(args.language) != bool(args.checkouts):
+        parser.error("Supply --language and --checkouts together")
+    version = args.version
+    if args.language:
+        if args.language == "graal-js" and (args.native_bundle or args.collect_natives):
+            parser.error("GraalJS does not require native bundles")
+        spec = json.loads((ROOT / "graal/live_suites.json").read_text())[args.language]
+        checkout = args.checkouts.resolve() / spec["checkout"]
+        suite = checkout / spec["path"]
+        revision = (checkout / "ci/elide/maven-revision").read_text().strip()
+        if not re.fullmatch("[1-9][0-9]*", revision):
+            parser.error("Expected a positive language revision")
+        version += "." + revision
     if args.collect_natives and args.native_bundle:
         parser.error("Collect and merge native bundles in separate invocations")
     bundles = {}
@@ -47,10 +88,13 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     generator = runpy.run_path(str(ROOT / "tools/generate-graal"))
     fetch = generator["fetch_source"]
-    with tempfile.TemporaryDirectory(prefix="mx-maven-sources-", dir=ROOT.parent) as temp:
+    sources = nullcontext(args.checkouts.resolve()) if args.language else tempfile.TemporaryDirectory(
+        prefix="mx-maven-sources-", dir=ROOT.parent)
+    with sources as temp:
         work = Path(temp)
-        for name, lock in (("graal", "source.json"), ("graaljs", "graaljs_source.json"),
-                           ("graalpython", "graalpython_source.json")):
+        locks = [] if args.language else [("graal", "source.json"), ("graaljs", "graaljs_source.json"),
+                                         ("graalpython", "graalpython_source.json")]
+        for name, lock in locks:
             download = work / ("download-" + name)
             download.mkdir()
             source, _ = fetch(json.loads((ROOT / "graal" / lock).read_text()), download)
@@ -63,7 +107,7 @@ def main():
             build.append("--build_event_json_file=" + str(args.build_events.resolve()))
         if args.collect_natives:
             subprocess.run([*build, "--config=dev", f"--repo_env=RULES_MX_CHECKOUTS={work}",
-                            "--//graal/vm:release_version=" + args.version, "--remote_download_outputs=toplevel",
+                            "--//graal/vm:release_version=" + version, "--remote_download_outputs=toplevel",
                             "@graal//graalpython:maven_native_resources"], cwd=ROOT, check=True)
             [archive] = (ROOT / "bazel-bin/external").glob("*/graalpython/maven_native_resources.zip")
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
@@ -76,13 +120,17 @@ def main():
             package = Path(package_dir)
             subprocess.run(["bazelisk", "build", "--config=labsjdk", "//:mx"], cwd=ROOT, check=True)
             [cli] = (ROOT / "bazel-bin/external").glob("*/mx_cli")
-            mx = [cli, "-p", str(work / "graal/vm"),
-                  "--env", "ni-ce", "--dynamicimports", "/graal-js,/graalpython,/wasm", "bazel-maven",
-                  "--all-suites", "--javadoc", "--version", args.version, "--output", str(package / "manifest.json"),
-                  "--build-file", str(package / "BUILD.bazel")]
-            for dist in SVM:
-                mx.extend(["--include", "substratevm:" + dist])
-            subprocess.run(mx, cwd=work / "graal/vm", check=True)
+            if args.language:
+                mx = [cli, "--java-home=lookup:default", "bazel-maven", "--language-revision", revision]
+            else:
+                suite = work / "graal/vm"
+                mx = [cli, "--env", "ni-ce", "--dynamicimports", "/graal-js,/graalpython,/wasm",
+                      "bazel-maven", "--all-suites"]
+                for dist in SVM:
+                    mx.extend(["--include", "substratevm:" + dist])
+            mx.extend(["--javadoc", "--version", args.version, "--output", str(package / "manifest.json"),
+                       "--build-file", str(package / "BUILD.bazel")])
+            subprocess.run(mx, cwd=suite, check=True)
             target = "repository"
             if bundles:
                 mapping = {}
@@ -94,14 +142,17 @@ def main():
                 with (package / "BUILD.bazel").open("a") as file:
                     file.write('\nload("@rules_mx//mx:maven.bzl", "mx_maven_merge_natives")\n')
                     file.write(f'mx_maven_merge_natives(name = "{target}", repository = ":repository", '
-                               f'version = {json.dumps(args.version)}, inputs = {json.dumps(mapping)})\n')
+                               f'version = {json.dumps(version)}, python_only = {bool(args.language)}, inputs = {json.dumps(mapping)})\n')
             subprocess.run([*build, "--keep_going", "--config=dev", "--tool_java_runtime_version=labsjdk_25", "--remote_download_outputs=toplevel",
                             f"--repo_env=RULES_MX_CHECKOUTS={work}", f"//{package.name}:{target}"], cwd=ROOT, check=True)
             with tempfile.TemporaryDirectory(dir=output.parent) as staging:
                 staged = Path(staging) / "repository"
                 shutil.copytree(ROOT / "bazel-bin" / package.name / target, staged)
-                checker = generator["bazel_source"]("@graal_release_tools//:ci/elide/check-maven-closure.py")
-                subprocess.run(["python3", checker, staged], check=True)
+                if args.language:
+                    check_language(staged, version, args.version)
+                else:
+                    checker = generator["bazel_source"]("@graal_release_tools//:ci/elide/check-maven-closure.py")
+                    subprocess.run(["python3", checker, staged], check=True)
                 # Bazel tree artifacts are read-only. Moving a directory between
                 # parents on macOS requires updating its parent entry.
                 staged.chmod(0o755)

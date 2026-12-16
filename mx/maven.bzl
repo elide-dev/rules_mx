@@ -59,7 +59,7 @@ def _natives_impl(ctx):
     inputs.append(mapping)
     if merge:
         output = ctx.actions.declare_directory(ctx.label.name)
-        args = ["merge", ctx.file._recipe.path, ctx.attr.version, mapping.path, ctx.file.repository.path]
+        args = ["merge-python" if ctx.attr.python_only else "merge", ctx.file._recipe.path, ctx.attr.version, mapping.path, ctx.file.repository.path]
         inputs.append(ctx.file.repository)
     else:
         output = ctx.actions.declare_file(ctx.label.name + ".zip")
@@ -96,6 +96,7 @@ mx_maven_merge_natives = rule(
     doc = "Merge all release platform bundles into a staged Maven repository and update checksums.",
     attrs = _NATIVE_TOOLS | {
         "version": attr.string(mandatory = True),
+        "python_only": attr.bool(doc = "Merge only python-resources for standalone GraalPy releases."),
         "repository": attr.label(mandatory = True, allow_single_file = True),
         "inputs": attr.label_keyed_string_dict(allow_files = [".zip"], mandatory = True, doc = "Native resource bundles mapped to release platform names."),
     },

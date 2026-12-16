@@ -25,6 +25,7 @@ def bazel_maven(args):
     """Export the same distribution selection and POMs used by mx maven-deploy."""
     parser = argparse.ArgumentParser(prog="mx bazel-maven")
     parser.add_argument("--version", required=True)
+    parser.add_argument("--language-revision", help="Append a positive revision to the primary language suite only")
     parser.add_argument("--all-suites", action="store_true")
     parser.add_argument("--only", help="Comma-separated distribution globs, as in mx maven-deploy")
     parser.add_argument("--output", required=True, type=Path)
@@ -32,6 +33,17 @@ def bazel_maven(args):
     parser.add_argument("--build-file", type=Path, help="Also write the Bazel staging target next to the manifest")
     parser.add_argument("--include", action="append", default=[], help="Include additional suite:distribution entries")
     options = parser.parse_args(args)
+    version = options.version
+    if options.language_revision is not None:
+        if options.all_suites or mx.primary_suite().name not in ("graal-js", "graalpython"):
+            parser.error("--language-revision requires a single GraalJS or GraalPy suite")
+        if not re.fullmatch("[1-9][0-9]*", options.language_revision):
+            parser.error("Expected a positive language revision")
+        version += "." + options.language_revision
+
+    def version_for(owner):
+        return version if owner is mx.primary_suite() else options.version
+
     extra = set(options.include)
     suites = mx.suites() if options.all_suites else mx.primary_or_specific_suites()
     only = options.only.split(",") if options.only else None
@@ -60,14 +72,14 @@ def bazel_maven(args):
                     "group": dist.maven_group_id(),
                     "artifact": dist.maven_artifact_id(),
                     "packaging": dist.remoteExtension(),
-                    "pom": _genPom(dist, lambda owner: options.version),
+                    "pom": _genPom(dist, version_for),
                 })
     if extra:
         mx.abort("Missing explicit Maven distributions: " + ", ".join(sorted(extra)))
     if not artifacts:
         mx.abort("No Maven distributions selected")
     artifacts.sort(key=lambda item: (item["group"], item["artifact"]))
-    options.output.write_text(json.dumps({"version": options.version, "artifacts": artifacts}, indent=2) + "\n")
+    options.output.write_text(json.dumps({"version": version, "artifacts": artifacts}, indent=2) + "\n")
     if options.build_file:
         if options.build_file.resolve().parent != options.output.resolve().parent:
             mx.abort("Write the BUILD file and the manifest in the same package")
@@ -85,7 +97,7 @@ def bazel_maven(args):
                 name = dist.replace(":", "_") + "_javadoc"
                 packages, opts = documentation[dist] or (None, [])
                 definitions += "mx_maven_doc(name = {}, distribution = {}, packages = {}, version = {}, opts = {})\n".format(
-                    json.dumps(name), json.dumps(label), repr(packages), json.dumps(options.version), json.dumps(opts))
+                    json.dumps(name), json.dumps(label), repr(packages), json.dumps(version), json.dumps(opts))
                 docs[":" + name] = dist
             mapping = ",\n    javadocs = " + json.dumps(docs, indent=4, sort_keys=True)
         options.build_file.write_text(

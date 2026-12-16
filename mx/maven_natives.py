@@ -43,7 +43,7 @@ def collect(recipe, platform, jars, output, version):
                     copy_entry(jar, bundle, info, artifact + "/" + name)
 
 
-def merge(recipe, version, repository, bundles, output):
+def merge(recipe, version, repository, bundles, output, python_only=False):
     platforms = recipe["PLATFORMS"]
     if set(bundles) != set(platforms):
         raise ValueError("Expected exactly these native platforms: " + ", ".join(sorted(platforms)))
@@ -56,6 +56,10 @@ def merge(recipe, version, repository, bundles, output):
                 raise ValueError(f"Native bundle does not match {platform} {version}")
             remaining[platform].remove("release.json")
         for artifact, (group, base) in recipe["ARTIFACTS"].items():
+            if python_only and artifact != "python-resources":
+                for names in remaining.values():
+                    names.difference_update([name for name in names if name.startswith(artifact + "/")])
+                continue
             path = output / group / artifact / version / f"{artifact}-{version}.jar"
             path.parent.chmod(path.parent.stat().st_mode | 0o200)
             tmp = path.with_suffix(".tmp")
@@ -84,7 +88,7 @@ if __name__ == "__main__":
     inputs = json.loads(Path(mapping).read_text())
     if operation == "collect":
         collect(recipe, value, inputs, Path(paths[1]), paths[0])
-    elif operation == "merge":
-        merge(recipe, component(value), Path(paths[0]), inputs, Path(paths[1]))
+    elif operation in ("merge", "merge-python"):
+        merge(recipe, component(value), Path(paths[0]), inputs, Path(paths[1]), python_only=operation == "merge-python")
     else:
         raise ValueError(operation)
