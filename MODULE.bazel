@@ -125,11 +125,10 @@ register_toolchains(
 )
 
 bazel_dep(name = "rules_graalvm", version = "0.12.0")
-archive_override(
+git_override(
     module_name = "rules_graalvm",
-    integrity = "sha256-PMlbz+QTyF1dpZdpMeMp5rHC+Udux9uPXMJ+tbkhf9U=",
-    strip_prefix = "rules_graalvm-76b8d38b633ed8322039bee25b7352c6cfe2dcaf",
-    urls = ["https://github.com/sgammon/rules_graalvm/archive/76b8d38b633ed8322039bee25b7352c6cfe2dcaf.tar.gz"],
+    commit = "dec5c248bcf537423442ed489eb80ef916d20244",
+    remote = "https://github.com/sgammon/rules_graalvm.git",
 )
 
 inject_repo(elide, "rules_graalvm")

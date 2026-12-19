@@ -148,7 +148,7 @@ The Java extension resolves source imports. For whole-project compilations, `--i
 
 ## Consume from another Bzlmod root
 
-Declare `rules_mx` and use a `local_path_override` pointing at this checkout during development. Declare `rules_elide` directly for generated BUILD files. Copy the rules_elide archive override, the Elide installation and its toolchain registration from MODULE.bazel into the consuming root. Bazel applies archive overrides from the root module. For Gazelle, use the pinned Go SDK from MODULE.bazel. For the Python overlay, declare the matching rules_python runtime as shown in tools/BUILD.bazel and select it via `--extra_toolchains`. The CLI is available as `@rules_mx//:mx`. To address the bundled native targets directly, import the mx source repository:
+Declare `rules_mx` and use a `local_path_override` pointing at this checkout during development. Declare `rules_elide` and `rules_graalvm` directly in the consuming root. Copy the `rules_elide` archive override, the `rules_graalvm` Git override, the Elide installation and the toolchain registration from `MODULE.bazel`. Bazel only applies overrides declared in the root module. For Gazelle, use the pinned Go SDK from MODULE.bazel. For the Python overlay, declare the matching rules_python runtime as shown in tools/BUILD.bazel and select it via `--extra_toolchains`. The CLI is available as `@rules_mx//:mx`. To address the bundled native targets directly, import the mx source repository:
 
 ```starlark
 mx_sources = use_extension("@rules_mx//mx:extensions.bzl", "mx_sources")
