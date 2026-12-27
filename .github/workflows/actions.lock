@@ -5,7 +5,9 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/bazel.yml':
         - 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
         - 'actions/upload-artifact@v4'
+        - 'elide-dev/banda@97f8d110c4d88e981ca3c0cb7d75881baa22a33a'
     '.github/workflows/fork-tip.yml':
         - 'actions/checkout@11d5960a326750d5838078e36cf38b85af677262'
     '.github/workflows/maven-native-resources.yml':
@@ -28,6 +30,11 @@ dependencies:
         commit: 'sha1-11d5960a326750d5838078e36cf38b85af677262'
         owner_id: 44036562
         repo_id: 197814629
+    'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1':
+        ref: 'v7.0.1'
+        commit: 'sha1-3d3c42e5aac5ba805825da76410c181273ba90b1'
+        owner_id: 44036562
+        repo_id: 197814629
     'actions/download-artifact@v4':
         ref: 'v4'
         commit: 'sha1-d3f86a106a0bac45b974a628896c90dbdf5c8093'
@@ -48,6 +55,11 @@ dependencies:
         commit: 'sha1-ea165f8d65b6e75b540449e92b4886f43607fa02'
         owner_id: 44036562
         repo_id: 192625955
+    'elide-dev/banda@97f8d110c4d88e981ca3c0cb7d75881baa22a33a':
+        ref: 'v9.4.0-trufflestar.8'
+        commit: 'sha1-97f8d110c4d88e981ca3c0cb7d75881baa22a33a'
+        owner_id: 101684957
+        repo_id: 1497074837
     'googleapis/release-please-action@5c625bfb5d1ff62eadeeb3772007f7f66fdcf071':
         ref: 'v4.4.1'
         commit: 'sha1-5c625bfb5d1ff62eadeeb3772007f7f66fdcf071'

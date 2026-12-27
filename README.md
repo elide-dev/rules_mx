@@ -16,6 +16,11 @@ bazelisk test //mx:export_test
 bazelisk test --config=elide-python //mx:export_test
 ```
 
+Linux CI also runs `//mx:export_test` and `//mx:pack_jar_test` with [Banda Preview 8](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.8).
+To reproduce that check, put the native `bazel` on your path and run
+`bazel test --test_output=errors //mx:export_test //mx:pack_jar_test`.
+The full Bazelisk build keeps the version in `.bazelversion`.
+
 The default Python is managed CPython 3.13. The alternate configuration selects the matching Elide Python runtime for macOS arm64 or Linux x86_64/arm64. Both paths use the same rules_python binary. The checked-in rules_elide archive override provides the overlay support. Elide also compiles the Java targets and supplies JavaInfo and ABI jars. The launcher supplies the file-backed JDK selected by Bazel to mx as JAVA_HOME. Use a downloaded Java runtime in a consuming root, for example with --java_runtime_version=remotejdk_21.
 
 ## Build GraalVM
