@@ -12,9 +12,17 @@ unset BUILDBUDDY_API_KEY
 command=${1:?Usage: tools/buildbuddy build-or-test [options] targets}
 shift
 profile=(--config=buildbuddy)
-for arg in "$@"; do
-  if [[ "$arg" == --config=buildbuddy-rbe || "$arg" == --config=buildbuddy ]]; then profile=(); break; fi
-done
 startup=()
+for arg in "$@"; do
+  case "$arg" in
+    --config=buildbuddy-rbe)
+      # Reuse extracted toolchains without publishing locally produced results.
+      startup+=(--experimental_remote_repo_contents_cache)
+      profile=(--noremote_upload_local_results)
+      break
+      ;;
+    --config=buildbuddy) profile=() ;;
+  esac
+done
 if [[ -n "${BAZEL_OUTPUT_USER_ROOT:-}" ]]; then startup+=("--output_user_root=$BAZEL_OUTPUT_USER_ROOT"); fi
 bazelisk ${startup[@]+"${startup[@]}"} --nohome_rc --bazelrc="$auth" "$command" ${profile[@]+"${profile[@]}"} "$@"

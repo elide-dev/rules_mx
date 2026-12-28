@@ -38,6 +38,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Cache the extracted Linux LLVM toolchain
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
+        run: >-
+          tools/buildbuddy build --config=buildbuddy-rbe --nobuild --remote_upload_local_results
+          @@+llvm+elide_toolchain_linux_amd64_archive//:BUILD.bazel
       - name: Measure JVM line coverage
         env:
           BUILDBUDDY_API_KEY: ${{ secrets.BUILDBUDDY_API_KEY }}
