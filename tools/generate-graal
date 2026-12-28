@@ -3190,14 +3190,17 @@ def prepare_suite(suite, stage, peers=()):
         )
 
 
+def gazelle_command(command):
+    return [*bazel_command(command), "--extra_execution_platforms=//tools:gazelle_host", "//:gazelle"]
+
+
 def generate_build_files(suites, stage):
     suites = [suite for suite in suites if suite != "vm"]
     if not suites:
         return
     subprocess.run(
         [
-            *bazel_command("run"),
-            "//:gazelle",
+            *gazelle_command("run"),
             "--",
             "-repo_root=" + str(stage),
             *(f"-mx_graph={suite}/mx-graph.json" for suite in suites),
@@ -3408,7 +3411,7 @@ def main():
         if live:
             # Bootstrap Gazelle before staging the sources so its cold build and
             # the staged tree do not need temporary disk space at the same time.
-            subprocess.run([*bazel_command("build"), "//:gazelle"], cwd=ROOT, check=True)
+            subprocess.run(gazelle_command("build"), cwd=ROOT, check=True)
         mx_suite = bazel_source("@graal_mx//:mx.mx/suite.py")
         shutil.copyfile(mx_suite, stage / "mx-suite.py")
         for family in ("gcc", "msvc"):
