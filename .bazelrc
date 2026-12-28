@@ -61,7 +61,12 @@ build:buildbuddy --remote_download_outputs=toplevel
 build:buildbuddy --remote_cache_compression
 build:buildbuddy-rbe --config=buildbuddy
 build:buildbuddy-rbe --config=rbe
-build:buildbuddy-rbe --remote_executor=grpcs://elide-dev.buildbuddy.io
+# Request the action pool explicitly, independent of the BuildBuddy organization default.
+build:buildbuddy-rbe --remote_executor=grpcs://rbe.elide.dev
+# Apply after the RBE profile to bypass the gateway while keeping self-hosted execution.
+build:bb-direct --remote_executor=grpcs://elide-dev.buildbuddy.io
+build:buildbuddy-rbe --remote_exec_header=x-buildbuddy-platform.use-self-hosted-executors=true
+build:buildbuddy-rbe --remote_exec_header=x-buildbuddy-platform.Pool=bb-native-standard
 
 build:elide-unified --@rules_elide//elide:unified_jvm_compile
 build:labsjdk --java_runtime_version=labsjdk_25
