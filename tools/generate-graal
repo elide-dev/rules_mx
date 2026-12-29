@@ -468,7 +468,7 @@ SUITES = {
         "--infer-source-deps",
         *[
             arg
-            for name in ("TRUFFLE_API", "TRUFFLE_TEST", "TRUFFLE_SL", "TRUFFLE_JSON")
+            for name in ("TRUFFLE_API", "TRUFFLE_TEST", "TRUFFLE_SL", "TRUFFLE_JSON", "TRUFFLE_REPLAY")
             for arg in ("--java-dep", f"truffle:{name}=//truffle:{name}")
         ],
         "--java-dep",
