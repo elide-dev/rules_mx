@@ -795,6 +795,9 @@ def svm_standalone_projects(directory):
 def suite_args(directory):
     """SUITES arguments for a staged suite, without unsupported optional selections."""
     absent = missing(directory)
+    if directory.name == "tools" and "TRUFFLE_REPLAY" not in declared(directory.parent / "truffle"):
+        # Only the Elide fork's Truffle suite has the replay distribution.
+        absent = absent | {"TRUFFLE_REPLAY"}
     args = []
     for arg in SUITES[directory.name]:
         if arg.split("=", 1)[0].rpartition(":")[2] in absent:
