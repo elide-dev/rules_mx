@@ -717,6 +717,12 @@ WASM_OPEN_TESTS = {
 
 def java_library_names(suite):
     """Resolve JARs used by the suite's projects, distributions and mx layouts."""
+    if suite["name"] == "graal-js":
+        # The peer exports the language, launcher and SDK tests. Keep the Jackson test
+        # libraries out of this graph. The compiler needs excluded optional JARs for
+        # the language module's requires static directives.
+        dist = suite["distributions"]["GRAALJS"]
+        return sorted(set(dist.get("optionalDependencies", ())).intersection(dist.get("exclude", ())))
     libraries = suite.get("libraries", {})
     required = set()
 
@@ -1086,7 +1092,7 @@ def shading_inputs(directory):
                 flags.extend(
                     ["--shaded-input", f"{qualified}=@graal_shaded_inputs//:{filename}"]
                 )
-    imported = java_library_names(suite) if directory.name in (*SUITES, *PARTIAL_SUITES) else []
+    imported = java_library_names(suite) if directory.name in (*SUITES, *PARTIAL_SUITES, "graal-js") else []
     for name in imported:
         lib = suite["libraries"][name]
         if "maven" in lib:
@@ -3661,10 +3667,13 @@ def main():
         selected.extend(suite for suite in peer_order if suite not in selected)
         for suite in dict.fromkeys([*providers, *selected]):
             prepare_suite(suite, stage, peers)
-            if suite in (*SUITES, *PARTIAL_SUITES) and suite != "vm":
+            if suite in (*SUITES, *PARTIAL_SUITES, "graal-js") and suite != "vm":
                 directory = stage / suite
                 imports = library_rules(directory)
                 if imports:
+                    if suite == "graal-js":
+                        emit(output / "graaljs_inputs.json", json.dumps(shading_inputs(directory)[0], indent=2, sort_keys=True) + "\n",
+                             args.check, "Regenerate the GraalJS Maven inputs with tools/generate-graal --peer")
                     build = directory / "BUILD.bazel"
                     build.write_text(imports + build.read_text())
         generate_build_files(selected, stage)
