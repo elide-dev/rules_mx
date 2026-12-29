@@ -33,6 +33,15 @@ register_elide_python_toolchain(
     ],
 )
 
+# Gazelle's Go tool dependencies reset the target's pure Go flag in exec
+# transitions. Keep their standard library independent of the C++ toolchain.
+platform(
+    name = "gazelle_host",
+    constraint_values = ["@rules_go//go/toolchain:cgo_off"],
+    parents = ["@platforms//host"],
+    visibility = ["//visibility:public"],
+)
+
 platform(
     name = "linux_x86_64",
     constraint_values = [
@@ -41,6 +50,7 @@ platform(
     ],
     exec_properties = {
         "network": "off",
+        "workload-isolation-type": "oci",
         "container-image": "docker://gcr.io/flame-public/rbe-ubuntu24-04@sha256:f7db0d4791247f032fdb4451b7c3ba90e567923a341cc6dc43abfc283436791a",
     },
     visibility = ["//visibility:public"],
