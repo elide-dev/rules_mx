@@ -19,6 +19,8 @@ Request packaging or Native Image jobs explicitly. The `:release` target builds 
 
 Keep `rules_mx`, `graal`, and any `graaljs` and `graalpython` checkouts beside each other. Run Bazel from `rules_mx` with `--config=dev`. Bazel locates the sibling checkouts and selects the Elide processor toolchain and Labs JDK 25. Add `common --config=dev` to your local `user.bazelrc` to use the checkouts with plain `bazel` commands.
 
+Only the `graal-js` suite of a GraalJS checkout is used. GraalNode (`graal-nodejs`) is deprecated on the Elide forks: `rules_mx` does not build it, and its tools skip that directory when they unpack a GraalJS source archive.
+
 ```sh
 bazel run --config=dev //graal/graaljs:run -- -e 'print(6 * 7)'
 bazel test --config=dev //graal/graalpy:test
