@@ -36,6 +36,7 @@ jobs:
           repository: elide-dev/graaljs
           ref: elide-25.6.x
           path: .graal-dev/graaljs
+          sparse-checkout: graal-js
           persist-credentials: false
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
