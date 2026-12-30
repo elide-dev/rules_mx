@@ -3269,8 +3269,14 @@ def fetch_source(pin, stage):
             f"{pin['urls'][0]} has SHA-256 {digest.hexdigest()}, expected {pin['sha256']}"
         )
     root = stage / "source"
+    # GraalNode is deprecated on the Elide forks. Never unpack it from a GraalJS archive.
+    excluded = pin["strip_prefix"] + "/graal-nodejs"
     with tarfile.open(archive) as tar:
-        tar.extractall(root, filter="data")
+        tar.extractall(
+            root,
+            members=(m for m in tar if m.name != excluded and not m.name.startswith(excluded + "/")),
+            filter="data",
+        )
     archive.unlink()
     return root / pin["strip_prefix"], digest.hexdigest()
 
