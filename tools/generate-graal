@@ -2928,8 +2928,14 @@ def prepare_suite(suite, stage, peers=()):
     if suite == "graal-js":
         metadata = runpy.run_path(str(directory / "mx.graal-js/suite.py"))["suite"]
         main_class = metadata["distributions"]["GRAALJS_LAUNCHER"]["mainClass"]
+        # Gazelle cannot infer package ownership from the optional java_import.
+        # Older peers do not declare JSpecify, so only resolve an exported library.
+        resolve = ""
+        if "JSPECIFY" in java_library_names(metadata):
+            resolve = "# gazelle:resolve java org.jspecify.annotations //graal-js:JSPECIFY\n"
         (directory / "BUILD.bazel").write_text(
-            'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
+            resolve
+            + 'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_python//python:py_test.bzl", "py_test")\n'
             + "".join(
