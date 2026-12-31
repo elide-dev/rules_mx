@@ -91,6 +91,7 @@ def qualify(args, url):
             workspace.mkdir(parents=True, exist_ok=True)
             (workspace / "MODULE.bazel").write_text(module)
             shutil.copyfile(ROOT / ".bazelversion", workspace / ".bazelversion")
+            shutil.copyfile(ROOT / ".bazeliskrc", workspace / ".bazeliskrc")
             shutil.copyfile(FIXTURE / (workspace.name + ".BUILD"), workspace / "BUILD.bazel")
             if args.buildbuddy:
                 settings = [line.replace("//tools:", "@rules_mx//tools:") for line in (ROOT / ".bazelrc").read_text().splitlines()

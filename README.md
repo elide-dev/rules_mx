@@ -4,7 +4,7 @@ Build mx Java projects as individual Bazel targets. mx loads the suite and resol
 
 ## Try the pinned build
 
-Use Bazelisk from the repository root. The module fetches the exact mx revision used to initialize this repository. It works independently of the location of a developer's mx checkout.
+Use Bazelisk from the repository root. On Apple silicon and Linux, the workspace selects [Banda Preview 11](https://github.com/elide-dev/banda/releases/tag/v9.4.0-trufflestar.11) for Bazel 9.4.0. On Windows, set `BAZELISK_FORMAT_URL=https://releases.bazel.build/%v/release/bazel-%v-%o-%m.exe` for stock Bazel. The module fetches the exact mx revision used to initialize this repository. It works independently of the location of a developer's mx checkout.
 
 ```sh
 bazelisk run //:mx -- --version

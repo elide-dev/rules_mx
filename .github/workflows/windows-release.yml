@@ -35,7 +35,9 @@ permissions:
 jobs:
   layout:
     runs-on: windows-2022
+    # Banda has no Windows build. Fetch the stock version from .bazelversion.
     env:
+      BAZELISK_FORMAT_URL: https://releases.bazel.build/%v/release/bazel-%v-%o-%m.exe
       VERSION: ${{ inputs.version || '25.6.0-elide.6' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
