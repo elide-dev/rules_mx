@@ -14,6 +14,17 @@ concurrency:
   cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 jobs:
+  banda:
+    name: mx export and JAR packaging with Banda
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: elide-dev/banda@97f8d110c4d88e981ca3c0cb7d75881baa22a33a # v9.4.0-trufflestar.8
+      - run: bazel test --test_output=errors //mx:export_test //mx:pack_jar_test
+
   test:
     # Self-hosted pool: pushes, manual runs and same-repository PRs only. Pull requests from forks
     # never run on it.
