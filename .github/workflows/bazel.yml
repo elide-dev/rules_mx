@@ -38,6 +38,13 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: Verify Banda before running Bazel
+        env:
+          BAZELISK_HOME_LINUX: ${{ runner.temp }}/banda-11
+          BAZELISK_VERIFY_SHA256: c5729df71af9bc7dea3610bae11ca628b9ea4801428b65da1732b90d8881e637
+        run: |
+          bazelisk --version | grep -Fx 'bazel 9.4.0-trufflestar.11'
+          echo "BAZELISK_HOME_LINUX=$BAZELISK_HOME_LINUX" >> "$GITHUB_ENV"
       - name: Cache the extracted Linux LLVM toolchain
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:

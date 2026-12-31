@@ -586,7 +586,7 @@
     "//mx:extensions.bzl%mx_sources": {
       "general": {
         "bzlTransitiveDigest": "z6bc9dVliMHr20ONMKNEWT1L/GVh2OgJLfgH3Ga8wmI=",
-        "usagesDigest": "g6HVbyUouCcn1/zNwPUl0AvXkcnXSXMJSw5Wqj2LimE=",
+        "usagesDigest": "XOgQhqnB8nU2zL3t9xoenLWKm4TTdouWFfMmFJit+xs=",
         "recordedInputs": [
           "REPO_MAPPING:,bazel_tools bazel_tools"
         ],
@@ -724,7 +724,7 @@
     "@@rules_nodejs+//nodejs:extensions.bzl%node": {
       "general": {
         "bzlTransitiveDigest": "4pUxCNc22K4I+6+4Nxu52Hur12tFRfa1JMsN5mdDv60=",
-        "usagesDigest": "pSi49bJvKr3i/XY4E9le2jBlwqED37dx+1TVbmxHi8Y=",
+        "usagesDigest": "jldJ9HCDGfDPthXbDZrex9LVUGZRbD7//q2ckkXSurE=",
         "recordedInputs": [],
         "generatedRepoSpecs": {
           "nodejs_linux_amd64": {

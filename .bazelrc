@@ -59,6 +59,8 @@ build:buildbuddy --remote_instance_name=elide-dev/rules_mx
 # further to minimal through the rbe profile.
 build:buildbuddy --remote_download_outputs=toplevel
 build:buildbuddy --remote_cache_compression
+build:buildbuddy --experimental_remote_cache_chunking
+build:buildbuddy --noremote_upload_local_results
 build:buildbuddy-rbe --config=buildbuddy
 build:buildbuddy-rbe --config=rbe
 # Request the action pool explicitly, independent of the BuildBuddy organization default.
