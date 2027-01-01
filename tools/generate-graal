@@ -43,6 +43,7 @@ SVM_SUPPORT_JARS = (
     "SVM_FOREIGN",
     "SVM_JDWP_SERVER",
     "TRUFFLE_RUNTIME_SVM",
+    "SVM_TRUFFLE_CHECKPOINT",
     "SVM_TRUFFLE_TCK",
     "SVM_GRAALOS_SUPPORT",
     "JUNIT_SUPPORT",
@@ -84,6 +85,8 @@ SVM_INPUT_PLATFORMS = {
 OPTIONAL = {
     "substratevm": {
         "SVM_GRAALOS_SUPPORT": "SVM_GRAALOS_SUPPORT",
+        "SVM_TRUFFLE_CHECKPOINT": "SVM_TRUFFLE_CHECKPOINT",
+        "TRUFFLE_REPLAY": "SVM_TRUFFLE_CHECKPOINT",
         "SVM_TRUFFLE_TESTS": "SVM_TRUFFLE_TESTS",
         "com.oracle.svm.truffle.test": "SVM_TRUFFLE_TESTS",
         "ZSTD_JNI": "ZSTD_JNI",
@@ -556,6 +559,8 @@ SUITES = {
         "substratevm:TRUFFLE_RUNTIME_SVM_VERSION=:TRUFFLE_RUNTIME_SVM_VERSION",
         "--java-dep",
         "truffle:TRUFFLE_RUNTIME=//truffle:TRUFFLE_RUNTIME",
+        "--java-dep",
+        "truffle:TRUFFLE_REPLAY=//truffle:TRUFFLE_REPLAY",
         # GR-35792 moved Truffle's polyglot isolate support into TRUFFLE_ISOLATE.
         "--java-dep",
         "truffle:TRUFFLE_ISOLATE=//truffle:TRUFFLE_ISOLATE",
