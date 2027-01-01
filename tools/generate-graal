@@ -83,6 +83,9 @@ SVM_INPUT_PLATFORMS = {
 # The generator drops each one, together with an option that names it, when the
 # selected suite does not declare that name.
 OPTIONAL = {
+    "truffle": {
+        "com.oracle.truffle.tools.replay": "com.oracle.truffle.tools.replay",
+    },
     "substratevm": {
         "SVM_GRAALOS_SUPPORT": "SVM_GRAALOS_SUPPORT",
         "SVM_TRUFFLE_CHECKPOINT": "SVM_TRUFFLE_CHECKPOINT",
@@ -303,6 +306,9 @@ SUITES = {
         "--infer-source-deps",
         "--generated-dep",
         "truffle:com.oracle.truffle.sandbox=:com.oracle.truffle.api.dsl",
+        # InstrumentRegistrationProcessor annotates TimelineInstrumentProvider with @GeneratedBy.
+        "--generated-dep",
+        "truffle:com.oracle.truffle.tools.replay=:com.oracle.truffle.api.dsl",
         "--generated-dep",
         "truffle:com.oracle.truffle.api.object=:com.oracle.truffle.api.utilities",
         # Preserve diagnostics for the pinned upstream sources on stock JavaBuilder.
