@@ -1277,6 +1277,18 @@ def hsdis_inputs(directory):
     return pins
 
 
+def svm_platform_deps(library):
+    """Resolve mx dependency overrides, including the fallback for unlisted OS/CPU pairs."""
+    variants = library.get("os_arch", {})
+    deps = {}
+    for os_name, arch, setting in SVM_INPUT_PLATFORMS.values():
+        arches = variants.get(os_name, variants.get("<others>", {}))
+        config = arches.get(arch, arches.get("<others>", {}))
+        if config.get("dependencies"):
+            deps[setting] = config["dependencies"]
+    return deps
+
+
 def svm_url_inputs(directory):
     """Pins for SVM_URL_LIBRARIES, keyed by repository name suffix."""
     suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
@@ -1298,7 +1310,8 @@ def svm_url_inputs(directory):
     for name in SVM_URL_LIBRARIES:
         if not (library := libraries.get(name)):
             continue
-        if "os_arch" not in library:
+        # LLVM_WRAPPER_SHADOWED ships a common JAR and varies only its dependencies.
+        if "urls" in library:
             pin(name.lower(), library, library)
             continue
         for platform, (os_name, arch, _) in SVM_INPUT_PLATFORMS.items():
@@ -1318,8 +1331,12 @@ def svm_url_library_rules(directory):
         library = suite["libraries"].get(name)
         if not library or name == "LLVM_LLD_STANDALONE":
             continue
-        deps = [":" + dep for dep in library.get("dependencies", [])]
-        if "os_arch" in library:
+        exports = json.dumps([":" + dep for dep in library.get("dependencies", [])])
+        if platform_deps := svm_platform_deps(library):
+            extra = {":" + setting: [":" + dep for dep in deps] for setting, deps in platform_deps.items()}
+            extra["//conditions:default"] = []
+            exports += f" + select({json.dumps(extra)})"
+        if name.lower() not in pins:
             jars = {
                 f":{setting}": [f"@graal_svm_{name.lower()}_{platform}//file"]
                 for platform, (_, _, setting) in SVM_INPUT_PLATFORMS.items()
@@ -1339,11 +1356,11 @@ def svm_url_library_rules(directory):
             compatible = "[]"
         rules.append(
             # mx puts library dependencies on the classpath of every user, as exports do.
-            f'java_import(name = "{name}", jars = {jars_expr}, exports = {json.dumps(deps)}, '
+            f'java_import(name = "{name}", jars = {jars_expr}, exports = {exports}, '
             f'target_compatible_with = {compatible}, visibility = ["//visibility:public"])\n'
         )
         flags.extend(["--java-dep", f"substratevm:{name}=:{name}"])
-        if "os_arch" in library:
+        if name.lower() not in pins:
             # svm_platform_requires adds the module names for each platform.
             flags.extend(["--platform-library", f"substratevm:{name}"])
     # Libraries checked into the suite, such as a JAR whose resource path contains a space.
@@ -2005,9 +2022,12 @@ def svm_platform_requires(directory):
     """
     suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
     modules = {}
+    platform_deps = {}
     for name in SVM_URL_LIBRARIES:
         library = suite["libraries"].get(name, {})
-        if "os_arch" not in library:
+        if deps := svm_platform_deps(library):
+            platform_deps[name] = deps
+        if "os_arch" not in library or "urls" in library:
             continue
         modules[name] = {
             setting: config["moduleName"]
@@ -2018,7 +2038,17 @@ def svm_platform_requires(directory):
     build = directory / "BUILD.bazel"
     blocks = re.split(r"(?m)^(?=\S)", build.read_text())
     for index, block in enumerate(blocks):
-        used = [name for name in modules if f'        ":{name}",\n' in block]
+        # A shared wrapper exposes its per-platform libraries through exports, so they
+        # need the same module directives as direct dependencies of the distribution.
+        direct = {name for name in SVM_URL_LIBRARIES if f'        ":{name}",\n' in block}
+        used = {
+            name: {
+                setting: module for setting, module in variants.items()
+                if name in direct or any(name in platform_deps.get(dep, {}).get(setting, []) for dep in direct)
+            }
+            for name, variants in modules.items()
+        }
+        used = {name: variants for name, variants in used.items() if variants}
         if not block.startswith("mx_jar_dist(") or not used:
             continue
         head, marker, tail = block.partition("    directives = [\n")
@@ -2044,9 +2074,9 @@ def svm_platform_requires(directory):
         entries = []
         for _, _, setting in sorted(SVM_INPUT_PLATFORMS.values(), key=lambda v: v[2]):
             directives = sorted(
-                f'            "requires {qualifiers[name]}{modules[name][setting]}",\n'
-                for name in used
-                if setting in modules[name]
+                f'            "requires {qualifiers[name]}{variants[setting]}",\n'
+                for name, variants in used.items()
+                if setting in variants
             )
             entries.append(
                 f'        ":{setting}": [\n' + "".join(directives) + "        ],\n"
