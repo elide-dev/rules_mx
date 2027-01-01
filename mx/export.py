@@ -890,8 +890,12 @@ def _jar_archive(dist, suite, mappings, pending, release, archives, library_modu
         or dist.buildDependencies
         or any(
             d not in dist.deps
-            or ("static " + getattr(d, "moduleInfo", {}).get("name", ""))
-            not in getattr(dist, "moduleInfo", {}).get("requires", [])
+            # Classpath JARs have no module descriptor to mark the dependency static.
+            or (
+                _module_info(dist)
+                and ("static " + _module_info(d).get("name", ""))
+                not in _module_info(dist).get("requires", [])
+            )
             for d in dist.optionalDependencies if d not in dist.excludedLibs
         )
         or dist.manifestEntries

@@ -567,6 +567,8 @@ SUITES = {
         "--java-dep",
         "sdk:NATIVEBRIDGE=//sdk:NATIVEBRIDGE",
         "--java-dep",
+        "sdk:POLYGLOT=//sdk:POLYGLOT",
+        "--java-dep",
         "sdk:JNIUTILS=//sdk:JNIUTILS",
         "--javac-only-processor",
         "truffle:TRUFFLE_DSL_PROCESSOR",
