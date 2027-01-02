@@ -324,6 +324,7 @@ def svm_native_projects(projects):
         ])
     }
     common_headers["//substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/gc/shared/include:com.oracle.svm.core.resources"] = "include/sharedGCStructs.h"
+    common_headers["//substratevm/src/com.oracle.svm.core/src/com/oracle/svm/core/gc/shenandoah/include:com.oracle.svm.core.resources"] = "include/shenandoahGCStructs.h"
 
     # Native Image reads a symbol manifest next to the libjvm replacement.
     svm_jvm_symbols(
