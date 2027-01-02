@@ -1,6 +1,6 @@
 # Building the SubstrateVM GC libraries
 
-`@labs_openjdk` is the `substratevm-gcs` mx suite from the `elide-25.6.x` line of [elide-dev/labs-openjdk](https://github.com/elide-dev/labs-openjdk). It compiles HotSpot's Shenandoah and G1 collectors into the static libraries that Native Image links for `--gc=shenandoah` and G1. Bazel caches every object file, so a rebuild recompiles only the sources whose inputs changed. [Pinned source tree](https://github.com/elide-dev/labs-openjdk/tree/85551770deb622bc78d713a6ef018519265b44ac)
+`@labs_openjdk` is the `substratevm-gcs` mx suite from the `elide-25.7.x` line of [elide-dev/labs-openjdk](https://github.com/elide-dev/labs-openjdk). It compiles HotSpot's Shenandoah and G1 collectors into the static libraries that Native Image links for `--gc=shenandoah` and G1. Bazel caches every object file, so a rebuild recompiles only the sources whose inputs changed. [Pinned source tree](https://github.com/elide-dev/labs-openjdk/tree/77647f14b44b6e75634324d79e4dadf685967c96)
 
 ```sh
 bazel build @labs_openjdk//:hotspot/libshenandoahgc-cr.a @labs_openjdk//:hotspot/libshenandoahgc-fastdebug-cr.a
@@ -8,7 +8,7 @@ bazel build @labs_openjdk//:SVM_SHENANDOAHGC @labs_openjdk//:SVM_G1GC
 bazel build @labs_openjdk//:SVM_SHENANDOAHGC_GRAALVM_SUPPORT
 ```
 
-`hotspot/ARCHIVE` builds one archive for the target platform. `hotspot/PROFILE/ARCHIVE` names a platform explicitly, for example `hotspot/linux_amd64/libg1gc-ur.a`. Each of the two collectors has product, notproduct, fastdebug and debug archives, with compressed (`-cr`) or uncompressed (`-ur`) references. `hotspot` itself exposes the product archives at mx's output paths, such as `linux-amd64/glibc/libshenandoahgc-cr.a`. The distribution TARs have the same members as mx's, apart from the musl archives.
+`hotspot/ARCHIVE` builds one archive for the target platform. `hotspot/PROFILE/ARCHIVE` names a platform explicitly, for example `hotspot/linux_amd64/libg1gc-ur.a`. Each of the two collectors has product, notproduct, fastdebug and debug archives, with compressed (`-cr`) or uncompressed (`-ur`) references. `hotspot` itself exposes the product archives at mx's output paths, such as `linux-amd64/glibc/libshenandoahgc-cr.a`. The distribution TARs have the same members as mx's, apart from the musl and Cosmopolitan archives.
 
 The Linux CE release includes both GC support distributions under `lib/svm`.
 
