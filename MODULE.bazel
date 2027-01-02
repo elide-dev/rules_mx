@@ -269,10 +269,10 @@ filegroup(
     visibility = ["//visibility:public"],
 )
 """,
-    sha256 = "0932e9e7731fc775c2b2851758dbe95905ef310eb94be6cfad02488b17e99681",
-    strip_prefix = "graal-cdf1f5e282582953af584bc620463da961a37ac9",
+    sha256 = "2066de624ce32675b013ee21aca38883416d0fdc8b74983a6f20bf80f5708a19",
+    strip_prefix = "graalvm-cdf1f5e282582953af584bc620463da961a37ac9",
     type = "tar.gz",
-    urls = ["https://codeload.github.com/elide-dev/graal/tar.gz/cdf1f5e282582953af584bc620463da961a37ac9"],
+    urls = ["https://codeload.github.com/elide-dev/graalvm/tar.gz/cdf1f5e282582953af584bc620463da961a37ac9"],
 )
 
 oracle_ee_file = use_repo_rule("@bazel_tools//tools/build_defs/repo:http.bzl", "http_file")
