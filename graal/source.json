@@ -4,9 +4,9 @@
     "commit.committer-ts": 1797013693,
     "commit.rev": "75c9036ab4922abc3d35c014dc7bd2082de44f7b"
   },
-  "sha256": "ddbee505fc15339d1d8360f0755624a01ad797dc6ed92e89ab3ca8f57ef2abd2",
-  "strip_prefix": "graal-75c9036ab4922abc3d35c014dc7bd2082de44f7b",
+  "sha256": "4918f8a3c88d02df07349fcbe619fa7358303a315db6f89975ac9a2646f4b5bf",
+  "strip_prefix": "graalvm-75c9036ab4922abc3d35c014dc7bd2082de44f7b",
   "urls": [
-    "https://codeload.github.com/elide-dev/graal/tar.gz/75c9036ab4922abc3d35c014dc7bd2082de44f7b"
+    "https://codeload.github.com/elide-dev/graalvm/tar.gz/75c9036ab4922abc3d35c014dc7bd2082de44f7b"
   ]
 }

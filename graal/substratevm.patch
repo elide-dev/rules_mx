@@ -2,7 +2,7 @@ diff --git a/substratevm/BUILD.bazel b/substratevm/BUILD.bazel
 new file mode 100644
 --- /dev/null
 +++ b/substratevm/BUILD.bazel
-@@ -0,0 +1,7772 @@
+@@ -0,0 +1,7775 @@
 +load("@rules_java//java:java_import.bzl", "java_import")
 +load("@rules_mx//graal:layout.bzl", "mx_archive_layout")
 +load("@rules_mx//graal:simplelanguage.bzl", "svm_test_runner")
@@ -5654,6 +5654,7 @@ new file mode 100644
 +        "//sdk:JNIUTILS",
 +        "//sdk:NATIVEBRIDGE",
 +        "//sdk:NATIVEIMAGE",
++        "//sdk:POLYGLOT",
 +        "//sdk:WORD",
 +        "//truffle:TRUFFLE_API",
 +        "//truffle:TRUFFLE_ISOLATE",
@@ -5857,6 +5858,7 @@ new file mode 100644
 +        "//sdk:COLLECTIONS",
 +        "//sdk:NATIVEBRIDGE",
 +        "//sdk:NATIVEIMAGE",
++        "//sdk:POLYGLOT",
 +        "//truffle:TRUFFLE_API",
 +        "//truffle:TRUFFLE_RUNTIME",
 +    ],
@@ -5886,6 +5888,7 @@ new file mode 100644
 +        ":SVM_SHARED",
 +        ":SVM_TEST_API",
 +        "//sdk:NATIVEIMAGE",
++        "//sdk:POLYGLOT",
 +        "//truffle:TRUFFLE_API",
 +        "@contrib_rules_jvm_deps//:junit_junit",
 +    ],

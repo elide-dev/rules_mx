@@ -121,6 +121,12 @@ py_binary(
 )
 
 py_binary(
+    name = "compile_graalpy",
+    srcs = ["compile_graalpy.py"],
+    deps = [":layout_archive"],
+)
+
+py_binary(
     name = "stage_maven",
     srcs = ["stage_maven.py"],
     visibility = ["//visibility:public"],
