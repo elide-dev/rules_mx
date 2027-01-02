@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.3.1](https://github.com/elide-dev/rules_mx/compare/v0.3.0...v0.3.1) (2027-01-02)
+
+
+### Bug Fixes
+
+* accept equivalent revisions of pinned external suite metadata ([#152](https://github.com/elide-dev/rules_mx/issues/152)) ([2dd77fa](https://github.com/elide-dev/rules_mx/commit/2dd77fa58b89d7b891333acf173a90b0b111095e))
+* accept the build-sandbox-llvm revision imported by Graal after oracle/graal 0cad82b8e40 ([#160](https://github.com/elide-dev/rules_mx/issues/160)) ([37e3d17](https://github.com/elide-dev/rules_mx/commit/37e3d17aa9dad22721168586f4462ae07615b8c1))
+* accept the equivalent musl suite metadata imported by Graal 25.7 ([cee7cf7](https://github.com/elide-dev/rules_mx/commit/cee7cf7a1161486d31a1951bca915720790b0c9b))
+* accept the latest Graal 25.7 musl suite revision ([b1517da](https://github.com/elide-dev/rules_mx/commit/b1517dafd492428843311de0fa1d7d2a3d9518fb))
+* **ci:** route Bazel actions to self-hosted BuildBuddy executors ([#158](https://github.com/elide-dev/rules_mx/issues/158)) ([8172b89](https://github.com/elide-dev/rules_mx/commit/8172b8954bc8cddb6abd709c4fc0a01cef65b8cb))
+* export excluded optional libraries for the GraalJS module ([2761ac3](https://github.com/elide-dev/rules_mx/commit/2761ac345e7b15922fdf4e4b78bef677fb1abb4e))
+* generate the Truffle checkpoint JAR for hosted SVM tests ([88c473c](https://github.com/elide-dev/rules_mx/commit/88c473c0e524c494ed888b4e71c9a3a327646a7f))
+* keep shared SubstrateVM wrapper JARs with platform-specific dependencies ([ec0e033](https://github.com/elide-dev/rules_mx/commit/ec0e033cc37179a7aa29a2cbeecbbd48983a0da5))
+* map the DSL dependency of generated Truffle replay providers ([2196dd5](https://github.com/elide-dev/rules_mx/commit/2196dd56aed0552a6891520b795f58fddad9d2a9))
+* pin the elide-dev/graal elide-25.6.x tip and drop patches the fork absorbed ([#151](https://github.com/elide-dev/rules_mx/issues/151)) ([24d2265](https://github.com/elide-dev/rules_mx/commit/24d22650679f9a7dacce22f9fa6951e853b3b498))
+* pin the elide-dev/graal elide-25.6.x tip and drop superseded patches ([#149](https://github.com/elide-dev/rules_mx/issues/149)) ([c09be0a](https://github.com/elide-dev/rules_mx/commit/c09be0a5e88a021024159bd56b77dcf38817124b))
+* resolve JSpecify package imports in the GraalJS peer ([ead7054](https://github.com/elide-dev/rules_mx/commit/ead70547e4b3239903dfd447d9be4fdeed31d8c3))
+* resolve the Truffle replay distribution for the Graal tools suite ([#161](https://github.com/elide-dev/rules_mx/issues/161)) ([101932a](https://github.com/elide-dev/rules_mx/commit/101932aeb18dd7b2e5cd81565cb9f6264d272850))
+* support optional dependencies on nonmodular SVM checkpoint JAR ([7258869](https://github.com/elide-dev/rules_mx/commit/7258869dd33f318512ac07607e4994568827853a))
+
+
+### Performance Improvements
+
+* **ci:** reuse extracted repositories from BuildBuddy ([#159](https://github.com/elide-dev/rules_mx/issues/159)) ([60fc9df](https://github.com/elide-dev/rules_mx/commit/60fc9df5f7f0059abd2f622ffe65b700d681babb))
+
 ## [0.3.0](https://github.com/elide-dev/rules_mx/compare/v0.2.0...v0.3.0) (2026-12-01)
 
 
