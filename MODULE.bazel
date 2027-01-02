@@ -178,6 +178,9 @@ use_repo(
     "visualvm_windows_amd64",
 )
 
+myna_tool = use_repo_rule("//graal:myna.bzl", "myna_tool")
+myna_tool(name = "graal_svm_myna", dev_dependency = True)
+
 svm_inputs = use_extension("//graal:svm_inputs.bzl", "svm_inputs", dev_dependency = True)
 use_repo(
     svm_inputs,

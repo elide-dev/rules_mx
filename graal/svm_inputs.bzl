@@ -5,6 +5,9 @@ load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file"
 def _svm_inputs_impl(ctx):
     pins = json.decode(ctx.read(Label("//graal:svm_inputs.json")))
     for name, pin in pins.items():
+        if name == "myna":
+            # The generator also needs its compile-time annotation library.
+            continue
         if pin.get("archive"):
             # Layouts select single members, such as LLVM_LLD_STANDALONE/bin/ld64.lld.
             http_archive(

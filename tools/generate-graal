@@ -1320,6 +1320,16 @@ def svm_url_inputs(directory):
         if url.endswith((".tar.gz", ".tgz")):
             pins[key]["archive"] = True
 
+    if myna := libraries.get("SVM_MYNA"):
+        pin("myna", myna, myna)
+        revision = pins["myna"]["file"].removesuffix(".tar.gz")
+        path, integrity = maven_pin(libraries["SVM_MYNA_JSPECIFY"])
+        pins["myna"].update(
+            strip_prefix="myna-" + revision,
+            jspecify_url="https://repo.maven.apache.org/maven2/" + path,
+            jspecify_integrity=integrity,
+        )
+
     for name in SVM_URL_LIBRARIES:
         if not (library := libraries.get(name)):
             continue
@@ -2023,6 +2033,35 @@ def svm_native_unittests(directory):
         # executors lack, so the test runs on the host even under the rbe profile.
         f'svm_native_unittest(name = "native_unittest", tests = {json.dumps(discovered)}, suite_config = {json.dumps(config)}, deps = [":SVM_NATIVE_UNITTESTS"], default_group = True, generate_class_tests = True, local_classes = ["com.oracle.svm.test.junit.shared.net.GitHub1398"], tags = ["cpu:4", "no-remote-exec"])\n'
     )
+
+
+def svm_myna_bindings(directory):
+    """Attach the generated sources and notices to the owning Java project."""
+    suite = runpy.run_path(str(directory / "mx.substratevm/suite.py"))["suite"]
+    build = directory / "BUILD.bazel"
+    text = build.read_text()
+    rules = []
+    for name, project in suite["projects"].items():
+        if project.get("type") != "MynaJavaProject":
+            continue
+        if project["buildDependencies"] != ["SVM_MYNA", "SVM_MYNA_JSPECIFY"]:
+            sys.exit(f"{name}: unexpected Myna build dependencies")
+        seams = sorted((directory / project["subDir"] / name / "bindings").glob("*.seam"))
+        if not seams:
+            sys.exit(f"{name}: missing Myna bindings")
+        target = name + ".myna"
+        inputs = [file.relative_to(directory).as_posix() for file in seams]
+        rules.append(f'myna_bindings(name = "{target}", seams = {json.dumps(inputs)})')
+        marker = f'    name = "{name}",\n    srcs = ['
+        if text.count(marker) != 1:
+            sys.exit(f"{name}: expected one generated Java target")
+        text = text.replace(marker, f'''    name = "{name}",
+    mx_resource_root = "{target}",
+    resources = [":{target}.notices"],
+    srcs = [
+        ":{target}",''')
+    if rules:
+        build.write_text('load("@rules_mx//graal:myna.bzl", "myna_bindings")\n' + text + "\n".join(rules) + "\n")
 
 
 def svm_platform_requires(directory):
@@ -3670,6 +3709,7 @@ def main():
         generate_build_files(selected, stage)
         if "substratevm" in selected:
             svm_platform_requires(stage / "substratevm")
+            svm_myna_bindings(stage / "substratevm")
         for suite in selected:
             emit(
                 output / f"{suite}.patch",

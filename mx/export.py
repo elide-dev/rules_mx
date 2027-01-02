@@ -4399,13 +4399,16 @@ def _lower_buildfile(parser, options, bindings, selected, probe=False):
             }
             continue
         shaded = options.gazelle and _is_shaded_project(project)
+        myna = options.gazelle and suite.name == "substratevm" and type(project).__name__ == "MynaJavaProject"
         if (
-            not shaded and type(project).__name__ != "JavaProject"
+            not shaded and not myna and type(project).__name__ != "JavaProject"
         ) or project.suite != suite:
             raise _UnsupportedLowering(
                 f"{project.name}: requires a separate Bazel dependency mapping"
             )
         allowed = _PLAIN_JAVA
+        if myna:
+            allowed = allowed | {"type", "mynaPackage", "buildDependencies"}
         # Preserve mx coverage exclusions as graph metadata.
         excluded_from_jacoco = project._orig_attrs.get("jacoco") == "exclude"
         if options.gazelle:
