@@ -1,12 +1,12 @@
 {
   "commit": {
     "commit.committer": "Sam Gammon <sam@elide.dev>",
-    "commit.committer-ts": 1798876997,
-    "commit.rev": "2309a00d69c59d95601ea236aca43c5a1c9449ca"
+    "commit.committer-ts": 1798877340,
+    "commit.rev": "a7021cfd7461597c5183d6a6ab33eaaacce55229"
   },
-  "sha256": "3986de501d1be0a5c42c516ea2592109082e2bc2726c7a027eb5e038f6f8269b",
-  "strip_prefix": "labs-openjdk-2309a00d69c59d95601ea236aca43c5a1c9449ca",
+  "sha256": "46e6dacd23b2585d454c06952003f55e768042f78b2a0d1bef83624aa7d9602c",
+  "strip_prefix": "labs-openjdk-a7021cfd7461597c5183d6a6ab33eaaacce55229",
   "urls": [
-    "https://codeload.github.com/elide-dev/labs-openjdk/tar.gz/2309a00d69c59d95601ea236aca43c5a1c9449ca"
+    "https://codeload.github.com/elide-dev/labs-openjdk/tar.gz/a7021cfd7461597c5183d6a6ab33eaaacce55229"
   ]
 }
