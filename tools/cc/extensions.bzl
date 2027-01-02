@@ -2,18 +2,18 @@
 
 load("@bazel_tools//tools/build_defs/repo:http.bzl", "http_archive", "http_file")
 
-ELIDE_TOOLCHAIN = "2026.11.8"
+ELIDE_TOOLCHAIN = "2026.12.5"
 
 ELIDE_TOOLCHAIN_BUNDLES = {
-    "darwin_arm64": ("darwin-arm64", "arm64-apple-darwin", "c17a16c5d93e5ff146cf2550b53cb937334aa06f10c598b372e0d8ed69d67a9f"),
-    "linux_amd64": ("linux-amd64", "x86_64-unknown-linux-gnu", "6e4f7ac552af064d92d04b103d7b4904c5d7ab0d054d1ccd4f374c1d4c63dc72"),
-    "linux_arm64": ("linux-arm64", "aarch64-unknown-linux-gnu", "7d5f7c2bf61fbdc9fd1d9a1e89ab732857c4a2ca1693ce9bd5e53c45cfef0045"),
+    "darwin_arm64": ("darwin-arm64", "arm64-apple-darwin", "04e0155ec52aa3631a1a5d5b080ed163debc6ff0d4310f54d243e292a29d75b9"),
+    "linux_amd64": ("linux-amd64", "x86_64-unknown-linux-gnu", "cac208b1788bb0e77a313214fdb68b9407f6f3a2664527239f44bce313618ed9"),
+    "linux_arm64": ("linux-arm64", "aarch64-unknown-linux-gnu", "d594c0642f24b561cc74c845c697fba3aa70ac5b3b0b05d7d686fa00a33a3867"),
 }
 
 _SANITIZERS = {
-    "asan": "98e22ba6fcf1f727cc556b0cdc06f0b05e3da8949d1b86c04b893ee96f63d247",
-    "msan": "4f22c253b18901a9f2cf75eb5a5bf51fce4629ec686a2b9743e62e23c4701819",
-    "tsan": "084b570662bfdbe71520ad3f5b58b4eafa691d6c9370ca6f1d15115a6a724ce3",
+    "asan": "45fdeb2b888e08c051b24ffdcaf43a1bf776c684e4807cf0ac96fd1ee2071fc0",
+    "msan": "02a255f218c4a5ca6d9a2881051ab470cf98009040a9b54097ead315ac906985",
+    "tsan": "ed8427c601393f41dbf256f088de726976598ebcc954501720794d46c4315ced",
 }
 
 def _installed_apple_sdk(ctx):
