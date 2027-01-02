@@ -1938,6 +1938,7 @@ def svm_native_rules(directory):
         + ", llvm_layouts = " + json.dumps({"//" + dep: path for dep, path in components["llvm_layouts"].items()}, sort_keys=True)
         + (f", builder_libs = {json.dumps(builder_libs)}" if builder_libs else "")
         + ")\n"
+        + ('exports_files(["mx.substratevm/suite.py"])\n' if "SVM_GUEST_SNIPPETS" in suite["distributions"] else "")
         + svm_graalvm_support(directory)
     )
 
@@ -2257,8 +2258,9 @@ def support_layout_rules(directory, names):
                     qualified, _, member = value.partition("/")
                     owner, colon, dist = qualified.partition(":")
                     label = f"//{owner}:{dist}" if colon else f":{qualified}"
-                    if kind == "dependency" and not member and not is_directory:
-                        members.setdefault(label, []).append(destination)
+                    if kind == "dependency" and not member:
+                        filename = (dist if colon else qualified).lower().replace("_", "-") + ".jar"
+                        members.setdefault(label, []).append(destination + filename if is_directory else destination)
                     elif kind == "extracted-dependency" and is_directory:
                         path = (
                             destination + Path(member).name if member else destination
@@ -3242,6 +3244,8 @@ def prepare_suite(suite, stage, peers=()):
         )
     elif suite == "espresso-shared":
         (directory / "BUILD.bazel").write_text(espresso_shared_rules(directory))
+    elif suite == "espresso-compiler-stub" and "ESPRESSO_VMACCESS_SUPPORT" in declared(directory):
+        (directory / "BUILD.bazel").write_text(support_layout_rules(directory, ["ESPRESSO_VMACCESS_SUPPORT"]))
     elif suite in ("regex", "tools"):
         targets = json.loads((directory / "mx-graph.json").read_text())["suite_targets"]
         layouts = []
