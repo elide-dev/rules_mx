@@ -3117,6 +3117,17 @@ def prepare_suite(suite, stage, peers=()):
         graph = json.loads((directory / "mx-graph.json").read_text())
         inventory = graph["suite_targets"]
         rules = []
+        if suite == "espresso-compiler-stub" and "ESPRESSO_VMACCESS_SUPPORT" in declared(directory):
+            support = "ESPRESSO_VMACCESS_SUPPORT"
+            if support not in inventory["distributions"]:
+                rules.append(support_layout_rules(directory, [support]))
+                inventory["distributions"].append(support)
+            # The native runner must grant the exports requested by this exact provider.
+            rules.append(
+                'filegroup(name = "vmaccess_provider_sources", '
+                'srcs = ["//espresso-compiler-stub/src/com.oracle.truffle.espresso.vmaccess/src/com/oracle/truffle/espresso/vmaccess:com.oracle.truffle.espresso.vmaccess.srcs"], '
+                'visibility = ["//ci/elide:__pkg__"])'
+            )
         if suite == "web-image":
             rules.extend(mx_library_rules(directory, ["JUNIT-JUPITER-API"])[2])
             metadata = runpy.run_path(str(directory / "mx.web-image/suite.py"))["suite"]
@@ -3244,8 +3255,6 @@ def prepare_suite(suite, stage, peers=()):
         )
     elif suite == "espresso-shared":
         (directory / "BUILD.bazel").write_text(espresso_shared_rules(directory))
-    elif suite == "espresso-compiler-stub" and "ESPRESSO_VMACCESS_SUPPORT" in declared(directory):
-        (directory / "BUILD.bazel").write_text(support_layout_rules(directory, ["ESPRESSO_VMACCESS_SUPPORT"]))
     elif suite in ("regex", "tools"):
         targets = json.loads((directory / "mx-graph.json").read_text())["suite_targets"]
         layouts = []
