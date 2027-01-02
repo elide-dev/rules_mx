@@ -1,6 +1,6 @@
 # Building the SubstrateVM GC libraries
 
-`@labs_openjdk` is the `substratevm-gcs` mx suite from the `elide-25.7.x` line of [elide-dev/labs-openjdk](https://github.com/elide-dev/labs-openjdk). It compiles HotSpot's Shenandoah and G1 collectors into the static libraries that Native Image links for `--gc=shenandoah` and G1. Bazel caches every object file, so a rebuild recompiles only the sources whose inputs changed. [Pinned source tree](https://github.com/elide-dev/labs-openjdk/tree/ffada49fbec3c3260102b1106c1ae3d5a923293d)
+`@labs_openjdk` is the `substratevm-gcs` mx suite from the `elide-25.7.x` line of [elide-dev/labs-openjdk](https://github.com/elide-dev/labs-openjdk). It compiles HotSpot's Shenandoah and G1 collectors into the static libraries that Native Image links for `--gc=shenandoah` and G1. Bazel caches every object file, so a rebuild recompiles only the sources whose inputs changed. [Pinned source tree](https://github.com/elide-dev/labs-openjdk/tree/2309a00d69c59d95601ea236aca43c5a1c9449ca)
 
 ```sh
 bazel build @labs_openjdk//:hotspot/libshenandoahgc-cr.a @labs_openjdk//:hotspot/libshenandoahgc-fastdebug-cr.a
