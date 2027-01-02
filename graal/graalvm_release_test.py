@@ -112,7 +112,10 @@ def main(archive, jdwp_script=None):
             "public class Layered { public static void main(String[] args) { System.out.println(middle.Value.text()); } }"
         )
         run(home / "bin/javac", "-cp", jars, "-d", "app", "Layered.java", cwd=work)
-        run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
+        # Match substratevm/src/native-image-tests/sl-layer/run.sh. The Linux
+        # base layer resolves SHA256 from the system library at the final link.
+        link = ["-H:NativeLinkerOption=-Wl,--no-as-needed", "-H:NativeLinkerOption=-lcrypto"] if system == "linux" else []
+        run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil", *link,
             "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
             "Layered", "layered", cwd=work)
         library_path = {"darwin": "DYLD_LIBRARY_PATH", "win32": "PATH"}.get(sys.platform, "LD_LIBRARY_PATH")
