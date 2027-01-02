@@ -2636,7 +2636,10 @@ def prepare_suite(suite, stage, peers=()):
         )
         return
     if suite == "graal-js":
+        metadata = runpy.run_path(str(directory / "mx.graal-js/suite.py"))["suite"]
+        typescript = "GRAALJS_TYPESCRIPT" in metadata["distributions"]
         export_options = [
+            *(["GRAALJS_TYPESCRIPT"] if typescript else []),
             "GRAALJS", "GRAALJS_LAUNCHER", "GRAALJS_SCRIPTENGINE", "SDK_JS_TESTS",
             "com.oracle.truffle.js.factory.processor",
             *(
@@ -2646,6 +2649,7 @@ def prepare_suite(suite, stage, peers=()):
             "--javac-only-processor", "graal-js:TRUFFLE_JS_FACTORY_PROCESSOR",
             "--whole-project", "com.oracle.truffle.js.shell",
             "--archive-dist", "GRAALJS",
+            *(["--archive-dist", "GRAALJS_TYPESCRIPT"] if typescript else []),
             "--archive-dist", "GRAALJS_LAUNCHER",
             "--archive-dist", "GRAALJS_SCRIPTENGINE",
             "--archive-dist", "SDK_JS_TESTS",
@@ -2926,7 +2930,6 @@ def prepare_suite(suite, stage, peers=()):
             "Graph discovery unexpectedly populated the mx artifact cache"
         )
     if suite == "graal-js":
-        metadata = runpy.run_path(str(directory / "mx.graal-js/suite.py"))["suite"]
         main_class = metadata["distributions"]["GRAALJS_LAUNCHER"]["mainClass"]
         # Gazelle cannot infer package ownership from the optional java_import.
         # Older peers do not declare JSpecify, so only resolve an exported library.
