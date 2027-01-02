@@ -717,6 +717,12 @@ WASM_OPEN_TESTS = {
 
 def java_library_names(suite):
     """Resolve JARs used by the suite's projects, distributions and mx layouts."""
+    if suite["name"] == "graal-js":
+        # The peer exports the language, launcher and SDK tests. Keep the Jackson test
+        # libraries out of this graph. The compiler needs excluded optional JARs for
+        # the language module's requires static directives.
+        dist = suite["distributions"]["GRAALJS"]
+        return sorted(set(dist.get("optionalDependencies", ())).intersection(dist.get("exclude", ())))
     libraries = suite.get("libraries", {})
     required = set()
 
@@ -1086,7 +1092,7 @@ def shading_inputs(directory):
                 flags.extend(
                     ["--shaded-input", f"{qualified}=@graal_shaded_inputs//:{filename}"]
                 )
-    imported = java_library_names(suite) if directory.name in (*SUITES, *PARTIAL_SUITES) else []
+    imported = java_library_names(suite) if directory.name in (*SUITES, *PARTIAL_SUITES, "graal-js") else []
     for name in imported:
         lib = suite["libraries"][name]
         if "maven" in lib:
@@ -2671,7 +2677,10 @@ def prepare_suite(suite, stage, peers=()):
         )
         return
     if suite == "graal-js":
+        metadata = runpy.run_path(str(directory / "mx.graal-js/suite.py"))["suite"]
+        typescript = "GRAALJS_TYPESCRIPT" in metadata["distributions"]
         export_options = [
+            *(["GRAALJS_TYPESCRIPT"] if typescript else []),
             "GRAALJS", "GRAALJS_LAUNCHER", "GRAALJS_SCRIPTENGINE", "SDK_JS_TESTS",
             "com.oracle.truffle.js.factory.processor",
             *(
@@ -2681,6 +2690,7 @@ def prepare_suite(suite, stage, peers=()):
             "--javac-only-processor", "graal-js:TRUFFLE_JS_FACTORY_PROCESSOR",
             "--whole-project", "com.oracle.truffle.js.shell",
             "--archive-dist", "GRAALJS",
+            *(["--project-release", "com.oracle.truffle.js.typescript=25", "--archive-dist", "GRAALJS_TYPESCRIPT"] if typescript else []),
             "--archive-dist", "GRAALJS_LAUNCHER",
             "--archive-dist", "GRAALJS_SCRIPTENGINE",
             "--archive-dist", "SDK_JS_TESTS",
@@ -2961,10 +2971,15 @@ def prepare_suite(suite, stage, peers=()):
             "Graph discovery unexpectedly populated the mx artifact cache"
         )
     if suite == "graal-js":
-        metadata = runpy.run_path(str(directory / "mx.graal-js/suite.py"))["suite"]
         main_class = metadata["distributions"]["GRAALJS_LAUNCHER"]["mainClass"]
+        # Gazelle cannot infer package ownership from the optional java_import.
+        # Older peers do not declare JSpecify, so only resolve an exported library.
+        resolve = ""
+        if "JSPECIFY" in java_library_names(metadata):
+            resolve = "# gazelle:resolve java org.jspecify.annotations //graal-js:JSPECIFY\n"
         (directory / "BUILD.bazel").write_text(
-            'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
+            resolve
+            + 'load("@rules_java//java:java_binary.bzl", "java_binary")\n'
             'load("@rules_java//java:java_plugin.bzl", "java_plugin")\n'
             'load("@rules_python//python:py_test.bzl", "py_test")\n'
             + "".join(
@@ -3713,10 +3728,13 @@ def main():
         selected.extend(suite for suite in peer_order if suite not in selected)
         for suite in dict.fromkeys([*providers, *selected]):
             prepare_suite(suite, stage, peers)
-            if suite in (*SUITES, *PARTIAL_SUITES) and suite != "vm":
+            if suite in (*SUITES, *PARTIAL_SUITES, "graal-js") and suite != "vm":
                 directory = stage / suite
                 imports = library_rules(directory)
                 if imports:
+                    if suite == "graal-js":
+                        emit(output / "graaljs_inputs.json", json.dumps(shading_inputs(directory)[0], indent=2, sort_keys=True) + "\n",
+                             args.check, "Regenerate the GraalJS Maven inputs with tools/generate-graal --peer")
                     build = directory / "BUILD.bazel"
                     build.write_text(imports + build.read_text())
         generate_build_files(selected, stage)

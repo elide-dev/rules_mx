@@ -1,5 +1,6 @@
 """Unpack the GraalVM release archive and check it as the Elide release smoke tests do."""
 
+import ctypes.util
 import os
 import platform
 from pathlib import Path
@@ -112,7 +113,15 @@ def main(archive, jdwp_script=None):
             "public class Layered { public static void main(String[] args) { System.out.println(middle.Value.text()); } }"
         )
         run(home / "bin/javac", "-cp", jars, "-d", "app", "Layered.java", cwd=work)
-        run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil",
+        # Match substratevm/src/native-image-tests/sl-layer/run.sh. The Linux
+        # base layer resolves SHA256 from the system library at the final link.
+        link = []
+        if system == "linux":
+            # RBE images may only have the versioned runtime library.
+            library = ctypes.util.find_library("crypto")
+            flag = f"-l:{library}" if library else "-lcrypto"
+            link = ["-H:NativeLinkerOption=-Wl,--no-as-needed", f"-H:NativeLinkerOption={flag}"]
+        run(native_image, "-H:+UnlockExperimentalVMOptions", "-H:LayerUse=libmiddle.nil", *link,
             "-H:-UnlockExperimentalVMOptions", "-cp", jars + os.pathsep + "app",
             "Layered", "layered", cwd=work)
         library_path = {"darwin": "DYLD_LIBRARY_PATH", "win32": "PATH"}.get(sys.platform, "LD_LIBRARY_PATH")

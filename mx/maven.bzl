@@ -11,6 +11,18 @@ def _repository_impl(ctx):
         if distribution in entries:
             fail("Duplicate Maven distribution " + distribution)
         [jar] = target.files.to_list()
+        if distribution == "graalpython:GRAALPYTHON_RESOURCES" and ctx.attr.graalpy:
+            compiled = ctx.actions.declare_file(ctx.label.name + ".graalpy.jar")
+            launcher = ctx.attr.graalpy[DefaultInfo].files_to_run
+            ctx.actions.run(
+                executable = ctx.executable._compile_graalpy,
+                tools = [launcher],
+                inputs = [jar],
+                outputs = [compiled],
+                arguments = [launcher.executable.path, jar.path, compiled.path],
+                mnemonic = "GraalPyCompileResources",
+            )
+            jar = compiled
         [sources] = target[JavaInfo].source_jars
         entries[distribution] = {"jar": jar.path, "sources": sources.path}
         files.extend([jar, sources])
@@ -36,6 +48,8 @@ mx_maven_repository = rule(
         "manifest": attr.label(mandatory = True, allow_single_file = [".json"], doc = "Output of mx bazel-maven for the release version."),
         "distributions": attr.label_keyed_string_dict(providers = [JavaInfo], doc = "Bazel distribution targets mapped to suite:name."),
         "javadocs": attr.label_keyed_string_dict(allow_files = [".jar"], doc = "Rendered Javadoc jars mapped to suite:name."),
+        "graalpy": attr.label(executable = True, cfg = "exec", doc = "Compile checked-hash caches with this GraalPy launcher."),
+        "_compile_graalpy": attr.label(default = "//mx:compile_graalpy", executable = True, cfg = "exec"),
         "_stage": attr.label(default = "//mx:stage_maven", executable = True, cfg = "exec"),
     },
 )

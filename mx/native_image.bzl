@@ -13,6 +13,8 @@ def mx_native_image_layer(name, image_args = [], classpath = [], modulepath = []
         modulepath = modulepath,
         data = data,
         extra_args = image_args,
+        # The registered Darwin driver supplies its own SDK and works with Command Line Tools.
+        use_apple_support = False,
         **kwargs
     )
 
@@ -25,6 +27,8 @@ def _mx_image(name, binary, image_args, classpath, modulepath, data = [], **kwar
         data = data,
         deps = [],
         extra_args = image_args,
+        # The registered Darwin driver supplies its own SDK and works with Command Line Tools.
+        use_apple_support = False,
         **kwargs
     )
 
