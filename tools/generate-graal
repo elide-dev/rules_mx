@@ -2649,7 +2649,7 @@ def prepare_suite(suite, stage, peers=()):
             "--javac-only-processor", "graal-js:TRUFFLE_JS_FACTORY_PROCESSOR",
             "--whole-project", "com.oracle.truffle.js.shell",
             "--archive-dist", "GRAALJS",
-            *(["--archive-dist", "GRAALJS_TYPESCRIPT"] if typescript else []),
+            *(["--project-release", "com.oracle.truffle.js.typescript=25", "--archive-dist", "GRAALJS_TYPESCRIPT"] if typescript else []),
             "--archive-dist", "GRAALJS_LAUNCHER",
             "--archive-dist", "GRAALJS_SCRIPTENGINE",
             "--archive-dist", "SDK_JS_TESTS",
