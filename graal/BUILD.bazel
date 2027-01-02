@@ -272,6 +272,8 @@ java_test(
     name = "sdk_classpath_test",
     size = "small",
     srcs = ["SdkClasspathTest.java"],
+    data = ["@graal//sdk:VERSION.files/version"],
+    jvm_flags = ["-Dtest.sdk.version=$${TEST_SRCDIR}/$(rlocationpath @graal//sdk:VERSION.files/version)"],
     test_class = "graal.SdkClasspathTest",
     runtime_deps = [
         "@graal//sdk:GRAAL_SDK",
